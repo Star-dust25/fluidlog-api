@@ -1,33 +1,22 @@
-HELP.md
+# Java / Spring Boot
 target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
+*.class
+*.jar
+*.war
+.gradle/
 build/
-!**/src/main/**/build/
-!**/src/test/**/build/
 
-### VS Code ###
+# Node / React Native
+node_modules/
+.expo/
+npm-debug.log*
+yarn-error.log*
+android/build/
+ios/build/
+
+# IDEs y Sistema
 .vscode/
+.idea/
+*.swp
+*.DS_Store
+.env
