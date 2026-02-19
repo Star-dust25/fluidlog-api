@@ -1,0 +1,80 @@
+package com.gaswater.gaswater.service;
+
+import com.gaswater.gaswater.dto.auth.AuthResponse;
+import com.gaswater.gaswater.dto.auth.LoginRequest;
+import com.gaswater.gaswater.dto.auth.RegisterRequest;
+import com.gaswater.gaswater.entity.Persona;
+import com.gaswater.gaswater.entity.Usuario;
+import com.gaswater.gaswater.repository.UsuarioRepository;
+import com.gaswater.gaswater.security.JwtService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request, Persona persona) {
+        if (usuarioRepository.existsByUsername(request.getUsername())) {
+            throw new RuntimeException("El username ya existe");
+        }
+
+        Usuario usuario = Usuario.builder()
+                .username(request.getUsername())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .rol(request.getRol())
+                .persona(persona)
+                .activo(true)
+                .build();
+
+        usuario = usuarioRepository.save(usuario);
+
+        String jwtToken = jwtService.generateToken(usuario);
+
+        return AuthResponse.builder()
+                .token(jwtToken)
+                .usuarioId(usuario.getId())
+                .username(usuario.getUsername())
+                .rol(usuario.getRol())
+                .personaId(usuario.getPersona().getId())
+                .nombreCompleto(usuario.getPersona().getNombreCompleto())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse login(LoginRequest request) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getUsername(),
+                        request.getPassword()));
+
+        Usuario usuario = usuarioRepository.findByUsername(request.getUsername())
+                .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
+
+        if (!usuario.getActivo()) {
+            throw new RuntimeException("Usuario inactivo");
+        }
+
+        String jwtToken = jwtService.generateToken(usuario);
+
+        return AuthResponse.builder()
+                .token(jwtToken)
+                .usuarioId(usuario.getId())
+                .username(usuario.getUsername())
+                .rol(usuario.getRol())
+                .personaId(usuario.getPersona().getId())
+                .nombreCompleto(usuario.getPersona().getNombreCompleto())
+                .build();
+    }
+}
