@@ -6,9 +6,15 @@ target/
 .gradle/
 build/
 
+# Maven
+.mvn/wrapper/maven-wrapper.jar
+
 # Node / React Native
 node_modules/
 .expo/
+.expo-shared/
+dist/
+web-build/
 npm-debug.log*
 yarn-error.log*
 android/build/
@@ -19,4 +25,12 @@ ios/build/
 .idea/
 *.swp
 *.DS_Store
+Thumbs.db
+
+# Variables de entorno y configuración sensible
 .env
+*.env
+.env.local
+.env.production
+application-prod.properties
+application-local.properties

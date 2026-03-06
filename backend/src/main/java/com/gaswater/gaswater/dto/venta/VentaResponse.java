@@ -1,26 +1,23 @@
 package com.gaswater.gaswater.dto.venta;
 
-import lombok.AllArgsConstructor;
+import com.gaswater.gaswater.entity.enums.TipoVenta;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.Value;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class VentaResponse {
 
-    private Long id;
-    private LocalDateTime fechaVenta;
-    private BigDecimal total;
-    private Long usuarioId;
-    private String usuarioNombre;
-    private Long clienteId;
-    private String clienteNombre;
-    private List<DetalleVentaResponse> detalles;
+    Long id;
+    LocalDateTime fechaVenta;
+    BigDecimal total;
+    TipoVenta tipoVenta;
+    Long usuarioId;
+    String usuarioNombre;
+    Long clienteId;
+    String clienteNombre;
+    List<DetalleVentaResponse> detalles;
 }

@@ -15,26 +15,34 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/ventas-credito")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
 public class VentaCreditoController {
 
     private final VentaCreditoService ventaCreditoService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<VentaCreditoResponse> crear(@Valid @RequestBody VentaCreditoRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ventaCreditoService.crear(request));
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<VentaCreditoResponse> obtenerPorId(@PathVariable Long id) {
         return ResponseEntity.ok(ventaCreditoService.obtenerPorId(id));
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<VentaCreditoResponse>> obtenerTodas() {
-        return ResponseEntity.ok(ventaCreditoService.listarTodas());
+        return ResponseEntity.ok(ventaCreditoService.obtenerSegunRol());
+    }
+
+    @GetMapping("/proximas-vencer")
+    public ResponseEntity<List<VentaCreditoResponse>> obtenerProximasAVencer() {
+        return ResponseEntity.ok(ventaCreditoService.obtenerProximasAVencer());
+    }
+
+    @PatchMapping("/{id}/marcar-pagado")
+    public ResponseEntity<VentaCreditoResponse> marcarComoPagado(@PathVariable Long id) {
+        return ResponseEntity.ok(ventaCreditoService.marcarComoPagado(id));
     }
 
     @GetMapping("/estado/{estado}")
@@ -47,18 +55,6 @@ public class VentaCreditoController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<VentaCreditoResponse>> obtenerPorCliente(@PathVariable Long clienteCreditoId) {
         return ResponseEntity.ok(ventaCreditoService.listarPorCliente(clienteCreditoId));
-    }
-
-    @PatchMapping("/{id}/marcar-pagado")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
-    public ResponseEntity<VentaCreditoResponse> marcarComoPagado(@PathVariable Long id) {
-        return ResponseEntity.ok(ventaCreditoService.marcarComoPagado(id));
-    }
-
-    @GetMapping("/proximas-vencer")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<VentaCreditoResponse>> obtenerProximasAVencer() {
-        return ResponseEntity.ok(ventaCreditoService.obtenerProximasAVencer());
     }
 
     @PostMapping("/{id}/recordatorio")

@@ -18,26 +18,24 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/ventas")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
 public class VentaController {
 
     private final VentaService ventaService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<VentaResponse> crear(@Valid @RequestBody VentaRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ventaService.crear(request));
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<VentaResponse> obtenerPorId(@PathVariable Long id) {
         return ResponseEntity.ok(ventaService.obtenerPorId(id));
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<VentaResponse>> obtenerTodas() {
-        return ResponseEntity.ok(ventaService.obtenerTodas());
+        return ResponseEntity.ok(ventaService.obtenerSegunRol());
     }
 
     @GetMapping("/cliente/{clienteId}")

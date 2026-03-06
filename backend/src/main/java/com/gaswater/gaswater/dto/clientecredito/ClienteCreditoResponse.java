@@ -1,20 +1,16 @@
 package com.gaswater.gaswater.dto.clientecredito;
 
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.Value;
 import java.time.LocalDateTime;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class ClienteCreditoResponse {
-    private Long id;
-    private String nombre;
-    private String telefono;
-    private Boolean activo;
-    private LocalDateTime fechaRegistro;
+
+    Long id;
+    String nombre;
+    String telefono;
+    Boolean activo;
+    LocalDateTime fechaRegistro;
 }

@@ -1,25 +1,26 @@
 package com.gaswater.gaswater.dto.egreso;
 
 import com.gaswater.gaswater.entity.enums.TipoEgreso;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.Value;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class EgresoResponse {
 
-    private Long id;
-    private LocalDateTime fechaEgreso;
-    private String descripcion;
-    private BigDecimal monto;
-    private TipoEgreso tipo;
-    private Long usuarioRegistroId;
-    private String usuarioRegistroNombre;
+    Long id;
+    LocalDateTime fechaEgreso;
+    String descripcion;
+    BigDecimal monto;
+    TipoEgreso tipo;
+    Long usuarioRegistroId;
+    String usuarioRegistroNombre;
+    Long proveedorId;
+    String proveedorNombre;
+    Long empleadoId;
+    String empleadoNombre;
+    List<DetalleEgresoResponse> detalles;
 }

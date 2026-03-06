@@ -5,7 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.time.LocalDate;
 
 @Data
@@ -14,7 +13,6 @@ import java.time.LocalDate;
 @Builder
 public class ClienteRequest {
 
-    @NotBlank(message = "El DNI es obligatorio")
     @Pattern(regexp = "\\d{8}", message = "El DNI debe tener 8 dígitos")
     private String dni;
 
@@ -29,6 +27,7 @@ public class ClienteRequest {
     @Size(max = 100, message = "El apellido materno no puede exceder 100 caracteres")
     private String apellidoMaterno;
 
+    @NotBlank(message = "El teléfono es obligatorio")
     @Pattern(regexp = "\\d{9}", message = "El teléfono debe tener 9 dígitos")
     private String telefono;
 

@@ -1,13 +1,10 @@
 package com.gaswater.gaswater.entity;
 
+import com.gaswater.gaswater.entity.enums.TipoVenta;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -15,17 +12,20 @@ import java.util.List;
 
 @Entity
 @Table(name = "ventas")
-@Data
+@Getter
+@Setter
+@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Venta {
 
+    @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull(message = "La fecha de venta es obligatoria")
     @Column(name = "fecha_venta", nullable = false)
     private LocalDateTime fechaVenta;
 
@@ -33,6 +33,10 @@ public class Venta {
     @DecimalMin(value = "0.0", inclusive = false, message = "El total debe ser mayor que 0")
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal total;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_venta", nullable = false, length = 20)
+    private TipoVenta tipoVenta;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id", nullable = false)

@@ -2,41 +2,35 @@ package com.gaswater.gaswater.entity;
 
 import com.gaswater.gaswater.entity.enums.TipoEgreso;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "egresos")
-@Data
+@Getter
+@Setter
+@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Egreso {
 
+    @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull(message = "La fecha de egreso es obligatoria")
     @Column(name = "fecha_egreso", nullable = false)
     private LocalDateTime fechaEgreso;
 
-    @NotBlank(message = "La descripción es obligatoria")
-    @Size(min = 5, max = 500, message = "La descripción debe tener entre 5 y 500 caracteres")
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String descripcion;
 
-    @NotNull(message = "El monto es obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false, message = "El monto debe ser mayor que 0")
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal monto;
 
@@ -49,10 +43,27 @@ public class Egreso {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuarioRegistro;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "proveedor_id")
+    private Proveedor proveedor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empleado_id")
+    private Empleado empleado;
+
+    @OneToMany(mappedBy = "egreso", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<DetalleEgreso> detalles = new ArrayList<>();
+
     @PrePersist
     protected void onCreate() {
         if (fechaEgreso == null) {
             fechaEgreso = LocalDateTime.now();
         }
+    }
+
+    public void addDetalle(DetalleEgreso detalle) {
+        detalles.add(detalle);
+        detalle.setEgreso(this);
     }
 }

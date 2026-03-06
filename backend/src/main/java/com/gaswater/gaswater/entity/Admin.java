@@ -14,6 +14,4 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @SuperBuilder
 public class Admin extends Persona {
-    // De ser necesario, se pueden agregar campos adicionales para el admin si se
-    // necesitan en el futuro XD
 }

@@ -4,21 +4,21 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.*;
 import java.math.BigDecimal;
 
 @Entity
 @Table(name = "detalle_ventas")
-@Data
+@Getter
+@Setter
+@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class DetalleVenta {
 
+    @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -27,7 +27,7 @@ public class DetalleVenta {
     @JoinColumn(name = "venta_id", nullable = false)
     private Venta venta;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "producto_id", nullable = false)
     private Producto producto;
 
@@ -41,16 +41,26 @@ public class DetalleVenta {
     @Column(name = "precio_unitario", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitario;
 
-    @NotNull(message = "El subtotal es obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false, message = "El subtotal debe ser mayor que 0")
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal subtotal;
+
+    @Builder.Default
+    @Column(name = "entrega_envase_vacio", nullable = false)
+    private Boolean entregaEnvaseVacio = true;
+
+    @Builder.Default
+    @Column(name = "precio_envase_aplicado", nullable = false, precision = 10, scale = 2)
+    private BigDecimal precioEnvaseAplicado = BigDecimal.ZERO;
 
     @PrePersist
     @PreUpdate
     protected void calcularSubtotal() {
-        if (cantidad != null && precioUnitario != null) {
-            subtotal = precioUnitario.multiply(BigDecimal.valueOf(cantidad));
+        if (cantidad != null && precioUnitario != null && precioEnvaseAplicado != null) {
+            BigDecimal costoEnvase = Boolean.TRUE.equals(entregaEnvaseVacio)
+                    ? BigDecimal.ZERO
+                    : precioEnvaseAplicado;
+            subtotal = precioUnitario.add(costoEnvase)
+                    .multiply(BigDecimal.valueOf(cantidad));
         }
     }
 }

@@ -7,9 +7,7 @@ import com.gaswater.gaswater.repository.ClienteCreditoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -17,22 +15,23 @@ public class ClienteCreditoService {
 
     private final ClienteCreditoRepository clienteCreditoRepository;
 
+    @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> listarActivos() {
         return clienteCreditoRepository.findByActivoTrue().stream()
                 .map(this::convertirAResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> listarTodos() {
         return clienteCreditoRepository.findAll().stream()
                 .map(this::convertirAResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public ClienteCreditoResponse obtenerPorId(Long id) {
-        ClienteCredito cliente = clienteCreditoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente a crédito no encontrado con id: " + id));
-        return convertirAResponse(cliente);
+        return convertirAResponse(findClienteCreditoById(id));
     }
 
     @Transactional
@@ -43,36 +42,36 @@ public class ClienteCreditoService {
                 .activo(true)
                 .build();
 
-        ClienteCredito guardado = clienteCreditoRepository.save(cliente);
-        return convertirAResponse(guardado);
+        return convertirAResponse(clienteCreditoRepository.save(cliente));
     }
 
     @Transactional
     public ClienteCreditoResponse actualizar(Long id, ClienteCreditoRequest request) {
-        ClienteCredito cliente = clienteCreditoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente a crédito no encontrado con id: " + id));
-
+        ClienteCredito cliente = findClienteCreditoById(id);
         cliente.setNombre(request.getNombre());
         cliente.setTelefono(request.getTelefono());
-
-        ClienteCredito actualizado = clienteCreditoRepository.save(cliente);
-        return convertirAResponse(actualizado);
+        return convertirAResponse(clienteCreditoRepository.save(cliente));
     }
 
     @Transactional
     public void cambiarEstado(Long id, Boolean activo) {
-        ClienteCredito cliente = clienteCreditoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente a crédito no encontrado con id: " + id));
+        ClienteCredito cliente = findClienteCreditoById(id);
         cliente.setActivo(activo);
         clienteCreditoRepository.save(cliente);
     }
 
+    @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> buscar(String termino) {
         return clienteCreditoRepository
                 .findByNombreContainingIgnoreCaseOrTelefonoContaining(termino, termino)
                 .stream()
                 .map(this::convertirAResponse)
-                .collect(Collectors.toList());
+                .toList();
+    }
+
+    private ClienteCredito findClienteCreditoById(Long id) {
+        return clienteCreditoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Cliente a crédito no encontrado con id: " + id));
     }
 
     private ClienteCreditoResponse convertirAResponse(ClienteCredito cliente) {

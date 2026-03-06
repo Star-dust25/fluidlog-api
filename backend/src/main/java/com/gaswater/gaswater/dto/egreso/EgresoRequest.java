@@ -1,17 +1,15 @@
 package com.gaswater.gaswater.dto.egreso;
 
 import com.gaswater.gaswater.entity.enums.TipoEgreso;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -19,16 +17,15 @@ import java.time.LocalDateTime;
 @Builder
 public class EgresoRequest {
 
-    @NotBlank(message = "La descripción es obligatoria")
-    @Size(min = 5, max = 500, message = "La descripción debe tener entre 5 y 500 caracteres")
     private String descripcion;
-
-    @NotNull(message = "El monto es obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false, message = "El monto debe ser mayor que 0")
-    private BigDecimal monto;
 
     @NotNull(message = "El tipo de egreso es obligatorio")
     private TipoEgreso tipo;
-
     private LocalDateTime fechaEgreso;
+    private BigDecimal monto;
+    private Long proveedorId;
+    private Long empleadoId;
+
+    @Builder.Default
+    private List<DetalleEgresoRequest> detalles = new ArrayList<>();
 }

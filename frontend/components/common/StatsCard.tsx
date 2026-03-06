@@ -7,16 +7,24 @@ interface StatsCardProps {
   title: string;
   value: string | number;
   icon?: keyof typeof Ionicons.glyphMap;
+  customIcon?: ReactNode;
   subtitle?: string;
-  color?: 'primary' | 'success' | 'warning' | 'error';
+  color?: 'primary' | 'success' | 'warning' | 'error' | 'secondary';
+  /** Tamaño de fuente del valor principal. Por defecto 24. */
+  valueSize?: number;
+  /** Tamaño de fuente del título. Por defecto 12. */
+  titleSize?: number;
 }
 
 export default function StatsCard({
   title,
   value,
   icon,
+  customIcon,
   subtitle,
   color = 'primary',
+  valueSize,
+  titleSize,
 }: StatsCardProps) {
   const getIconBackgroundColor = () => {
     switch (color) {
@@ -28,6 +36,8 @@ export default function StatsCard({
         return '#F59E0B';
       case 'error':
         return '#EF4444';
+      case 'secondary':
+        return '#2563EB';
       default:
         return '#315762';
     }
@@ -37,17 +47,21 @@ export default function StatsCard({
     <Card style={styles.container}>
       <View style={styles.content}>
         <View style={styles.textContainer}>
-          <Text style={styles.title}>
+          <Text style={[styles.title, titleSize ? { fontSize: titleSize } : undefined]}>
             {title}
           </Text>
-          <Text style={styles.value}>{value}</Text>
+          <Text style={[styles.value, valueSize ? { fontSize: valueSize } : undefined]}>{value}</Text>
           {subtitle && (
             <Text style={styles.subtitle}>{subtitle}</Text>
           )}
         </View>
-        {icon && (
+        {(customIcon || icon) && (
           <View style={[styles.iconContainer, { backgroundColor: getIconBackgroundColor() }]}>
-            <Ionicons name={icon} size={24} color="#FFFFFF" />
+            {customIcon
+              ? customIcon
+              : icon
+              ? <Ionicons name={icon} size={24} color="#FFFFFF" />
+              : null}
           </View>
         )}
       </View>

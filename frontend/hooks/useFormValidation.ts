@@ -1,42 +1,25 @@
-import { useState } from 'react';
-
-interface ValidationErrors {
-  [key: string]: string;
-}
+import { useRef, useState } from 'react';
 
 export function useFormValidation() {
-  const [errors, setErrors] = useState<ValidationErrors>({});
+  const [, forceUpdate] = useState(0);
+  const errorsRef = useRef<{ [key: string]: string }>({});
 
   const setFieldError = (field: string, message: string) => {
-    setErrors((prev) => ({ ...prev, [field]: message }));
+    errorsRef.current[field] = message;
+    forceUpdate(n => n + 1);
   };
 
   const clearFieldError = (field: string) => {
-    setErrors((prev) => {
-      const newErrors = { ...prev };
-      delete newErrors[field];
-      return newErrors;
-    });
+    delete errorsRef.current[field];
+    // Sin setState → sin re-render → el input no pierde el foco
   };
 
   const clearAllErrors = () => {
-    setErrors({});
+    errorsRef.current = {};
   };
 
-  const hasError = (field: string): boolean => {
-    return !!errors[field];
-  };
+  const getError = (field: string) => errorsRef.current[field];
+  const hasError = (field: string) => !!errorsRef.current[field];
 
-  const getError = (field: string): string | undefined => {
-    return errors[field];
-  };
-
-  return {
-    errors,
-    setFieldError,
-    clearFieldError,
-    clearAllErrors,
-    hasError,
-    getError,
-  };
+  return { setFieldError, clearFieldError, clearAllErrors, getError, hasError };
 }

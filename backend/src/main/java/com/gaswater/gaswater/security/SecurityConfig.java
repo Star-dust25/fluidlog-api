@@ -1,6 +1,7 @@
 package com.gaswater.gaswater.security;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -26,6 +27,9 @@ public class SecurityConfig {
 
         private final JwtAuthenticationFilter jwtAuthFilter;
 
+        @Value("${app.cors.allowed-origins:http://localhost:8081}")
+        private List<String> allowedOrigins;
+
         @Bean
         public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
                 http
@@ -50,12 +54,7 @@ public class SecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration configuration = new CorsConfiguration();
-                configuration
-                                .setAllowedOrigins(List.of(
-                                                "http://localhost:19006",
-                                                "http://localhost:8081",
-                                                "http://192.168.1.24:8081", // IP del server de mi PC
-                                                "exp://192.168.1.*"));
+                configuration.setAllowedOriginPatterns(allowedOrigins);
                 configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
                 configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With"));
                 configuration.setExposedHeaders(List.of("Authorization"));

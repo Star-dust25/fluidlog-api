@@ -2,9 +2,15 @@ package com.gaswater.gaswater.service;
 
 import com.gaswater.gaswater.dto.dashboard.DashboardAdminResponse;
 import com.gaswater.gaswater.dto.dashboard.DashboardEmpleadoResponse;
+import com.gaswater.gaswater.entity.Usuario;
+import com.gaswater.gaswater.entity.enums.EstadoProducto;
+import com.gaswater.gaswater.entity.enums.EstadoPrestamo;
+import com.gaswater.gaswater.entity.enums.TipoMovimientoPrestamo;
 import com.gaswater.gaswater.entity.enums.TipoProducto;
 import com.gaswater.gaswater.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,63 +28,69 @@ public class DashboardService {
     private final ProductoService productoService;
     private final ClienteRepository clienteRepository;
     private final EmpleadoRepository empleadoRepository;
+    private final PrestamoEnvaseRepository prestamoEnvaseRepository;
 
     @Transactional(readOnly = true)
     public DashboardAdminResponse obtenerDashboardAdmin() {
-        LocalDateTime hoy = LocalDate.now().atStartOfDay();
-        LocalDateTime finHoy = LocalDate.now().atTime(LocalTime.MAX);
-        LocalDateTime inicioMes = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        LocalDateTime finMes = LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth()).atTime(LocalTime.MAX);
+        LocalDateTime[] hoy = periodoHoy();
+        LocalDateTime[] mes = periodoMes();
 
-        BigDecimal totalVentasMes = ventaService.obtenerTotalPorPeriodo(inicioMes, finMes);
-        BigDecimal totalVentasHoy = ventaService.obtenerTotalPorPeriodo(hoy, finHoy);
-        BigDecimal totalEgresosMes = egresoService.obtenerTotalPorPeriodo(inicioMes, finMes);
-        BigDecimal totalEgresosHoy = egresoService.obtenerTotalPorPeriodo(hoy, finHoy);
-
-        Long cantidadVentasMes = ventaService.obtenerCantidadPorPeriodo(inicioMes, finMes);
-        Long cantidadVentasHoy = ventaService.obtenerCantidadPorPeriodo(hoy, finHoy);
-
-        Integer stockBidonesAgua = productoService.obtenerStockPorTipo(TipoProducto.BIDON_AGUA);
-        Integer stockBalonesGas = productoService.obtenerStockPorTipo(TipoProducto.BALON_GAS);
-
-        Integer totalClientes = Math.toIntExact(clienteRepository.count());
-        Integer totalEmpleados = Math.toIntExact(empleadoRepository.count());
-
-        BigDecimal gananciaMes = totalVentasMes.subtract(totalEgresosMes);
-        BigDecimal gananciaHoy = totalVentasHoy.subtract(totalEgresosHoy);
+        BigDecimal totalVentasMes = ventaService.obtenerTotalPorPeriodo(mes[0], mes[1]);
+        BigDecimal totalVentasHoy = ventaService.obtenerTotalPorPeriodo(hoy[0], hoy[1]);
+        BigDecimal totalEgresosMes = egresoService.obtenerTotalPorPeriodo(mes[0], mes[1]);
+        BigDecimal totalEgresosHoy = egresoService.obtenerTotalPorPeriodo(hoy[0], hoy[1]);
 
         return DashboardAdminResponse.builder()
                 .totalVentasMes(totalVentasMes)
                 .totalVentasHoy(totalVentasHoy)
                 .totalEgresosMes(totalEgresosMes)
                 .totalEgresosHoy(totalEgresosHoy)
-                .gananciaMes(gananciaMes)
-                .gananciaHoy(gananciaHoy)
-                .cantidadVentasMes(cantidadVentasMes)
-                .cantidadVentasHoy(cantidadVentasHoy)
-                .stockBidonesAgua(stockBidonesAgua)
-                .stockBalonesGas(stockBalonesGas)
-                .totalClientes(totalClientes)
-                .totalEmpleados(totalEmpleados)
+                .gananciaMes(totalVentasMes.subtract(totalEgresosMes))
+                .gananciaHoy(totalVentasHoy.subtract(totalEgresosHoy))
+                .cantidadVentasMes(ventaService.obtenerCantidadPorPeriodo(mes[0], mes[1]))
+                .cantidadVentasHoy(ventaService.obtenerCantidadPorPeriodo(hoy[0], hoy[1]))
+                .stockBidonesAgua(productoService.obtenerStockPorTipo(TipoProducto.BIDON_AGUA))
+                .stockBalonesGas(productoService.obtenerStockPorTipo(TipoProducto.BALON_GAS))
+                .stockListoParaVenta(productoService.obtenerStockPorEstado(EstadoProducto.CARGA))
+                .stockVacio(productoService.obtenerStockPorEstado(EstadoProducto.VACIO))
+                .totalClientes(Math.toIntExact(clienteRepository.count()))
+                .totalEmpleados(Math.toIntExact(empleadoRepository.count()))
+                .envasesPrestados(Math.toIntExact(prestamoEnvaseRepository
+                        .countByEstadoAndTipoMovimiento(
+                                EstadoPrestamo.PENDIENTE,
+                                TipoMovimientoPrestamo.DAMOS_PRESTADO)))
                 .build();
     }
 
     @Transactional(readOnly = true)
     public DashboardEmpleadoResponse obtenerDashboardEmpleado() {
-        LocalDateTime inicioMes = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        LocalDateTime finMes = LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth()).atTime(LocalTime.MAX);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Long usuarioId = ((Usuario) authentication.getPrincipal()).getId();
 
-        BigDecimal totalVentasMes = ventaService.obtenerTotalPorPeriodo(inicioMes, finMes);
-        Long cantidadVentasMes = ventaService.obtenerCantidadPorPeriodo(inicioMes, finMes);
-
-        Integer stockBidonesAgua = productoService.obtenerStockPorTipo(TipoProducto.BIDON_AGUA);
-        Integer stockBalonesGas = productoService.obtenerStockPorTipo(TipoProducto.BALON_GAS);
+        LocalDateTime[] hoy = periodoHoy();
+        LocalDateTime[] mes = periodoMes();
 
         return DashboardEmpleadoResponse.builder()
-                .totalVentasMes(totalVentasMes)
-                .cantidadVentasMes(cantidadVentasMes)
-                .stockBidonesAgua(stockBidonesAgua)
-                .stockBalonesGas(stockBalonesGas)
+                .totalVentasHoy(ventaService.obtenerTotalPorPeriodoYUsuario(usuarioId, hoy[0], hoy[1]))
+                .cantidadVentasHoy(ventaService.obtenerCantidadPorPeriodoYUsuario(usuarioId, hoy[0], hoy[1]))
+                .totalVentasMes(ventaService.obtenerTotalPorPeriodoYUsuario(usuarioId, mes[0], mes[1]))
+                .cantidadVentasMes(ventaService.obtenerCantidadPorPeriodoYUsuario(usuarioId, mes[0], mes[1]))
+                .stockListoParaVenta(productoService.obtenerStockPorEstado(EstadoProducto.CARGA))
+                .stockBidonesAgua(productoService.obtenerStockPorTipo(TipoProducto.BIDON_AGUA))
+                .stockBalonesGas(productoService.obtenerStockPorTipo(TipoProducto.BALON_GAS))
                 .build();
+    }
+
+    private LocalDateTime[] periodoHoy() {
+        LocalDate hoy = LocalDate.now();
+        return new LocalDateTime[] { hoy.atStartOfDay(), hoy.atTime(LocalTime.MAX) };
+    }
+
+    private LocalDateTime[] periodoMes() {
+        LocalDate hoy = LocalDate.now();
+        return new LocalDateTime[] {
+                hoy.withDayOfMonth(1).atStartOfDay(),
+                hoy.withDayOfMonth(hoy.lengthOfMonth()).atTime(LocalTime.MAX)
+        };
     }
 }

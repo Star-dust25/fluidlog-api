@@ -11,6 +11,11 @@
       "type": "java.lang.Long",
       "description": "Tiempo de expiración del token JWT en milisegundos. Por defecto: 86400000ms (24 horas).",
       "defaultValue": 86400000
+    },
+    {
+      "name": "app.cors.allowed-origins",
+      "type": "java.lang.String",
+      "description": "Orígenes permitidos para CORS, separados por comas. Ejemplo: http://localhost:8081,http://192.168.1.1:8081"
     }
   ]
 }

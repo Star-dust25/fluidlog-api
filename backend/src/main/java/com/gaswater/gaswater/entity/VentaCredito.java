@@ -1,12 +1,10 @@
 package com.gaswater.gaswater.entity;
 
+import com.gaswater.gaswater.entity.enums.EstadoCredito;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,12 +14,16 @@ import java.util.List;
 
 @Entity
 @Table(name = "ventas_credito")
-@Data
+@Getter
+@Setter
+@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class VentaCredito {
 
+    @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,9 +38,9 @@ public class VentaCredito {
     @Column(name = "monto_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal montoTotal;
 
+    @Builder.Default
     @DecimalMin(value = "0.0", message = "El monto pagado no puede ser negativo")
     @Column(name = "monto_pagado", nullable = false, precision = 10, scale = 2)
-    @Builder.Default
     private BigDecimal montoPagado = BigDecimal.ZERO;
 
     @Column(name = "fecha_venta", nullable = false)
@@ -49,8 +51,8 @@ public class VentaCredito {
     private LocalDate fechaVencimiento;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     @Builder.Default
+    @Column(nullable = false, length = 20)
     private EstadoCredito estado = EstadoCredito.PENDIENTE;
 
     @Column(name = "ultimo_recordatorio")
@@ -73,11 +75,5 @@ public class VentaCredito {
         if (fechaVenta == null) {
             fechaVenta = LocalDateTime.now();
         }
-    }
-
-    public enum EstadoCredito {
-        PENDIENTE,
-        PAGADO,
-        VENCIDO
     }
 }

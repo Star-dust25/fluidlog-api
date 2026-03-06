@@ -7,8 +7,11 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { BalonGasIcon, BidonAguaIcon } from '@/components/ui/custom-icons';
 import Input from '@/components/common/Input';
 import Button from '@/components/common/Button';
 import { useFormValidation } from '@/hooks/useFormValidation';
@@ -27,12 +30,13 @@ export default function AddProductoModal({
   onSuccess,
 }: AddProductoModalProps) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [precio, setPrecio] = useState('');
   const [stockActual, setStockActual] = useState('');
+  const [stockVacio, setStockVacio] = useState('');
   const [tipo, setTipo] = useState<'BALON_GAS' | 'BIDON_AGUA'>('BALON_GAS');
-  const [estado, setEstado] = useState<'CARGA' | 'VACIO'>('CARGA');
   const [loading, setLoading] = useState(false);
   
   const { getError, setFieldError, clearFieldError, clearAllErrors } = useFormValidation();
@@ -51,8 +55,13 @@ export default function AddProductoModal({
       isValid = false;
     }
 
-    if (!stockActual.trim() || parseInt(stockActual) < 0) {
+    if (parseInt(stockActual || '0', 10) < 0) {
       setFieldError('stockActual', 'Ingresa una cantidad válida');
+      isValid = false;
+    }
+
+    if (parseInt(stockVacio || '0', 10) < 0) {
+      setFieldError('stockVacio', 'Ingresa una cantidad válida (mínimo 0)');
       isValid = false;
     }
 
@@ -76,9 +85,9 @@ export default function AddProductoModal({
           nombre: nombre.trim(),
           descripcion: descripcion.trim() || null,
           precio: parseFloat(precio),
-          stockActual: parseInt(stockActual),
+          stockActual: parseInt(stockActual) || 0,
+          cantidadInicialVacio: parseInt(stockVacio, 10) || 0,
           tipo,
-          estado,
           activo: true,
         }),
       });
@@ -87,8 +96,13 @@ export default function AddProductoModal({
         handleClose();
         onSuccess();
       } else {
-        const error = await response.json();
-        Alert.alert('Error', error.message || 'Error al agregar producto');
+        const errorData = await response.json();
+        const msg: string = errorData.message || 'Error al agregar producto';
+        if (msg.toLowerCase().includes('ya existe')) {
+          setFieldError('nombre', msg);
+        } else {
+          Alert.alert('Error', msg);
+        }
       }
     } catch (error) {
       Alert.alert('Error', 'No se pudo conectar con el servidor');
@@ -102,8 +116,8 @@ export default function AddProductoModal({
     setDescripcion('');
     setPrecio('');
     setStockActual('');
+    setStockVacio('');
     setTipo('BALON_GAS');
-    setEstado('CARGA');
     clearAllErrors();
     onClose();
   };
@@ -138,8 +152,7 @@ export default function AddProductoModal({
                   ]}
                   onPress={() => setTipo('BALON_GAS')}
                 >
-                  <Ionicons
-                    name="flame"
+                  <BalonGasIcon
                     size={24}
                     color={tipo === 'BALON_GAS' ? '#FFFFFF' : '#6B7280'}
                   />
@@ -160,8 +173,7 @@ export default function AddProductoModal({
                   ]}
                   onPress={() => setTipo('BIDON_AGUA')}
                 >
-                  <Ionicons
-                    name="water"
+                  <BidonAguaIcon
                     size={24}
                     color={tipo === 'BIDON_AGUA' ? '#FFFFFF' : '#6B7280'}
                   />
@@ -177,54 +189,12 @@ export default function AddProductoModal({
               </View>
             </View>
 
-            {/* Estado */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Estado del Producto</Text>
-              <View style={styles.tipoButtons}>
-                <TouchableOpacity
-                  style={[
-                    styles.tipoButton,
-                    estado === 'CARGA' && styles.tipoButtonActive,
-                  ]}
-                  onPress={() => setEstado('CARGA')}
-                >
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={24}
-                    color={estado === 'CARGA' ? '#FFFFFF' : '#10B981'}
-                  />
-                  <Text
-                    style={[
-                      styles.tipoButtonText,
-                      estado === 'CARGA' && styles.tipoButtonTextActive,
-                    ]}
-                  >
-                    Carga
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.tipoButton,
-                    estado === 'VACIO' && styles.tipoButtonActive,
-                  ]}
-                  onPress={() => setEstado('VACIO')}
-                >
-                  <Ionicons
-                    name="close-circle"
-                    size={24}
-                    color={estado === 'VACIO' ? '#FFFFFF' : '#EF4444'}
-                  />
-                  <Text
-                    style={[
-                      styles.tipoButtonText,
-                      estado === 'VACIO' && styles.tipoButtonTextActive,
-                    ]}
-                  >
-                    Vacío
-                  </Text>
-                </TouchableOpacity>
-              </View>
+            {/* Aviso informativo */}
+            <View style={styles.infoBox}>
+              <Ionicons name="information-circle-outline" size={18} color="#315762" />
+              <Text style={styles.infoText}>
+                Si no hay registros de CARGA o VACIO para esta marca, se crearán automáticamente.
+              </Text>
             </View>
 
             {/* Nombre/Marca */}
@@ -270,13 +240,12 @@ export default function AddProductoModal({
               editable={!loading}
             />
 
-            {/* Stock Inicial */}
+            {/* Stock Inicial CARGA */}
             <Input
-              label="Cantidad Inicial"
+              label="Cantidad Inicial (CARGA)"
               placeholder="0"
               value={stockActual}
               onChangeText={(text) => {
-                // Solo permite números enteros
                 const numericText = text.replace(/[^0-9]/g, '');
                 setStockActual(numericText);
                 if (getError('stockActual')) clearFieldError('stockActual');
@@ -286,24 +255,39 @@ export default function AddProductoModal({
               editable={!loading}
             />
 
-            {/* Botones */}
-            <View style={styles.buttonsContainer}>
-              <Button
-                title="Cancelar"
-                variant="outline"
-                onPress={handleClose}
-                disabled={loading}
-                style={styles.button}
-              />
-              <Button
-                title="Agregar"
-                variant="primary"
-                onPress={handleSubmit}
-                isLoading={loading}
-                style={styles.button}
-              />
-            </View>
+            {/* Stock Inicial VACÍO */}
+            <Input
+              label="Cantidad Inicial (VACÍO)"
+              placeholder="0"
+              value={stockVacio}
+              onChangeText={(text) => {
+                const numericText = text.replace(/[^0-9]/g, '');
+                setStockVacio(numericText);
+                if (getError('stockVacio')) clearFieldError('stockVacio');
+              }}
+              error={getError('stockVacio')}
+              keyboardType="number-pad"
+              editable={!loading}
+            />
           </ScrollView>
+
+          {/* Botones — fuera del scroll para no quedar pegados al borde */}
+          <View style={[styles.buttonsContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <Button
+              title="Cancelar"
+              variant="outline"
+              onPress={handleClose}
+              disabled={loading}
+              style={styles.button}
+            />
+            <Button
+              title="Agregar"
+              variant="primary"
+              onPress={handleSubmit}
+              isLoading={loading}
+              style={styles.button}
+            />
+          </View>
         </View>
       </View>
     </Modal>
@@ -315,12 +299,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   modalContainer: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    width: '100%',
+    maxWidth: 700,
+    alignSelf: 'center',
     maxHeight: '90%',
+    paddingBottom: 36,
   },
   header: {
     flexDirection: 'row',
@@ -378,10 +371,29 @@ const styles = StyleSheet.create({
   buttonsContainer: {
     flexDirection: 'row',
     gap: 12,
-    marginTop: 24,
-    marginBottom: 20,
+    paddingTop: 16,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
   },
   button: {
     flex: 1,
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 4,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#1E40AF',
+    lineHeight: 18,
   },
 });

@@ -2,19 +2,22 @@ package com.gaswater.gaswater.service;
 
 import com.gaswater.gaswater.dto.venta.*;
 import com.gaswater.gaswater.entity.*;
+import com.gaswater.gaswater.entity.enums.EstadoProducto;
+import com.gaswater.gaswater.entity.enums.Rol;
 import com.gaswater.gaswater.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VentaService {
@@ -30,17 +33,22 @@ public class VentaService {
                 Usuario usuario = (Usuario) authentication.getPrincipal();
 
                 Cliente cliente = clienteRepository.findById(request.getClienteId())
-                                .orElseThrow(() -> new RuntimeException(
+                                .orElseThrow(() -> new IllegalArgumentException(
                                                 "Cliente no encontrado con id: " + request.getClienteId()));
 
+                if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
+                        throw new IllegalArgumentException("La venta debe tener al menos un producto");
+                }
+
+                // Validar stock antes de procesar
                 for (DetalleVentaRequest detalleRequest : request.getDetalles()) {
                         Producto producto = productoRepository.findById(detalleRequest.getProductoId())
-                                        .orElseThrow(() -> new RuntimeException(
+                                        .orElseThrow(() -> new IllegalArgumentException(
                                                         "Producto no encontrado con id: "
                                                                         + detalleRequest.getProductoId()));
 
                         if (producto.getStockActual() < detalleRequest.getCantidad()) {
-                                throw new RuntimeException(
+                                throw new IllegalArgumentException(
                                                 "Stock insuficiente para el producto: " + producto.getNombre() +
                                                                 ". Stock disponible: " + producto.getStockActual());
                         }
@@ -50,6 +58,7 @@ public class VentaService {
                                 .fechaVenta(LocalDateTime.now())
                                 .usuario(usuario)
                                 .cliente(cliente)
+                                .tipoVenta(request.getTipoVenta())
                                 .detalles(new ArrayList<>())
                                 .build();
 
@@ -57,22 +66,42 @@ public class VentaService {
 
                 for (DetalleVentaRequest detalleRequest : request.getDetalles()) {
                         Producto producto = productoRepository.findById(detalleRequest.getProductoId())
-                                        .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Producto no encontrado con id: "
+                                                                        + detalleRequest.getProductoId()));
 
-                        BigDecimal subtotal = producto.getPrecio()
-                                        .multiply(BigDecimal.valueOf(detalleRequest.getCantidad()));
+                        boolean esCanje = Boolean.TRUE.equals(detalleRequest.getCanje());
+
+                        BigDecimal precioEnvaseAplicado = detalleRequest.getPrecioEnvaseAplicado() != null
+                                        ? detalleRequest.getPrecioEnvaseAplicado()
+                                        : producto.getPrecioEnvase();
+
+                        BigDecimal precioEfectivo = esCanje
+                                        ? producto.getPrecio()
+                                        : producto.getPrecio().add(precioEnvaseAplicado);
+
+                        BigDecimal subtotal = precioEfectivo.multiply(BigDecimal.valueOf(detalleRequest.getCantidad()));
 
                         DetalleVenta detalle = DetalleVenta.builder()
                                         .producto(producto)
                                         .cantidad(detalleRequest.getCantidad())
                                         .precioUnitario(producto.getPrecio())
+                                        .precioEnvaseAplicado(esCanje ? BigDecimal.ZERO : precioEnvaseAplicado)
                                         .subtotal(subtotal)
+                                        .entregaEnvaseVacio(esCanje)
                                         .build();
 
                         venta.addDetalle(detalle);
                         total = total.add(subtotal);
 
                         productoService.actualizarStock(producto.getId(), -detalleRequest.getCantidad());
+
+                        if (esCanje) {
+                                procesarCanjeEnvase(producto, detalleRequest.getCantidad());
+                        } else {
+                                log.info("Canje omitido para producto '{}' (id={}): el cliente no entregó envase vacío.",
+                                                producto.getNombre(), producto.getId());
+                        }
                 }
 
                 venta.setTotal(total);
@@ -84,32 +113,51 @@ public class VentaService {
                 return mapToResponse(venta);
         }
 
+        private void procesarCanjeEnvase(Producto productoCarga, int cantidad) {
+                Optional<Producto> productoVacioOpt = productoRepository
+                                .findEquivalentePorTipoNombreYEstado(
+                                                productoCarga.getTipo(),
+                                                productoCarga.getNombre(),
+                                                EstadoProducto.VACIO);
+
+                if (productoVacioOpt.isPresent()) {
+                        Producto productoVacio = productoVacioOpt.get();
+                        productoService.actualizarStock(productoVacio.getId(), cantidad);
+                        log.info("Canje registrado: +{} al producto VACIO '{}' (id={}).",
+                                        cantidad, productoVacio.getNombre(), productoVacio.getId());
+                } else {
+                        log.warn("No se encontró producto VACIO equivalente para '{}' (tipo={}). " +
+                                        "El canje de envases no fue registrado en inventario.",
+                                        productoCarga.getNombre(), productoCarga.getTipo());
+                }
+        }
+
         @Transactional(readOnly = true)
         public VentaResponse obtenerPorId(Long id) {
-                Venta venta = ventaRepository.findById(id)
-                                .orElseThrow(() -> new RuntimeException("Venta no encontrada con id: " + id));
+                Venta venta = ventaRepository.findByIdWithDetails(id)
+                                .orElseThrow(() -> new IllegalArgumentException("Venta no encontrada con id: " + id));
                 return mapToResponse(venta);
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerTodas() {
-                return ventaRepository.findAll().stream()
+                return ventaRepository.findAllWithDetails().stream()
                                 .map(this::mapToResponse)
-                                .collect(Collectors.toList());
+                                .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorCliente(Long clienteId) {
                 return ventaRepository.findByClienteId(clienteId).stream()
                                 .map(this::mapToResponse)
-                                .collect(Collectors.toList());
+                                .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorVendedor(Long usuarioId) {
                 return ventaRepository.findByUsuarioId(usuarioId).stream()
                                 .map(this::mapToResponse)
-                                .collect(Collectors.toList());
+                                .toList();
         }
 
         @Transactional(readOnly = true)
@@ -117,14 +165,14 @@ public class VentaService {
                         LocalDateTime inicio, LocalDateTime fin) {
                 return ventaRepository.buscarConFiltros(usuarioId, clienteId, productoId, inicio, fin).stream()
                                 .map(this::mapToResponse)
-                                .collect(Collectors.toList());
+                                .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                return ventaRepository.findVentasPorPeriodo(inicio, fin).stream()
+                return ventaRepository.findByFechaVentaBetween(inicio, fin).stream()
                                 .map(this::mapToResponse)
-                                .collect(Collectors.toList());
+                                .toList();
         }
 
         @Transactional(readOnly = true)
@@ -139,6 +187,33 @@ public class VentaService {
                 return count != null ? count : 0L;
         }
 
+        @Transactional(readOnly = true)
+        public BigDecimal obtenerTotalPorPeriodoYUsuario(Long usuarioId, LocalDateTime inicio, LocalDateTime fin) {
+                BigDecimal total = ventaRepository.getTotalVentasPorPeriodoYUsuario(usuarioId, inicio, fin);
+                return total != null ? total : BigDecimal.ZERO;
+        }
+
+        @Transactional(readOnly = true)
+        public Long obtenerCantidadPorPeriodoYUsuario(Long usuarioId, LocalDateTime inicio, LocalDateTime fin) {
+                Long count = ventaRepository.getCountVentasPorPeriodoYUsuario(usuarioId, inicio, fin);
+                return count != null ? count : 0L;
+        }
+
+        @Transactional(readOnly = true)
+        public List<VentaResponse> obtenerSegunRol() {
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                Usuario usuario = (Usuario) auth.getPrincipal();
+
+                if (usuario.getRol() == Rol.ADMIN) {
+                        return ventaRepository.findAllWithDetails().stream()
+                                        .map(this::mapToResponse)
+                                        .toList();
+                }
+                return ventaRepository.findByUsuarioId(usuario.getId()).stream()
+                                .map(this::mapToResponse)
+                                .toList();
+        }
+
         private VentaResponse mapToResponse(Venta venta) {
                 List<DetalleVentaResponse> detalles = venta.getDetalles().stream()
                                 .map(detalle -> DetalleVentaResponse.builder()
@@ -147,14 +222,17 @@ public class VentaService {
                                                 .productoNombre(detalle.getProducto().getNombre())
                                                 .cantidad(detalle.getCantidad())
                                                 .precioUnitario(detalle.getPrecioUnitario())
+                                                .precioEnvaseAplicado(detalle.getPrecioEnvaseAplicado())
                                                 .subtotal(detalle.getSubtotal())
+                                                .canje(detalle.getEntregaEnvaseVacio())
                                                 .build())
-                                .collect(Collectors.toList());
+                                .toList();
 
                 return VentaResponse.builder()
                                 .id(venta.getId())
                                 .fechaVenta(venta.getFechaVenta())
                                 .total(venta.getTotal())
+                                .tipoVenta(venta.getTipoVenta())
                                 .usuarioId(venta.getUsuario().getId())
                                 .usuarioNombre(venta.getUsuario().getPersona().getNombreCompleto())
                                 .clienteId(venta.getCliente().getId())

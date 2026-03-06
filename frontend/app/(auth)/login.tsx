@@ -2,95 +2,96 @@ import React from 'react';
 import {
   View,
   Text,
+  Image,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
-  Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import LoginForm from '@/components/auth/LoginForm';
 
-const { width } = Dimensions.get('window');
+const Wrapper = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
 
 export default function LoginScreen() {
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <Wrapper
+      {...(Platform.OS === 'ios' ? { behavior: 'padding' } : {})}
       style={styles.container}
     >
-      <StatusBar style="dark" />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.content}>
-          {/* Logo/Título */}
-          <View style={styles.header}>
-            <Text style={styles.title}>Distribuidora Panchito Gas</Text>
-            <Text style={styles.subtitle}>
-              Sistema de inventario y ventas
-            </Text>
-          </View>
-
-          {/* Formulario */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Iniciar Sesión</Text>
-            <LoginForm />
-          </View>
+      <StatusBar style="light" />
+      <View style={styles.content}>
+        {/* Cabecera con logo */}
+        <View style={styles.header}>
+          <Image
+            source={require('../../assets/images/pngwing.com.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Text style={styles.titleLight}>Distribuidora</Text>
+          <Text style={styles.titleBold}>Panchito Gas</Text>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        {/* Tarjeta del formulario */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Iniciar sesión</Text>
+          <LoginForm />
+        </View>
+      </View>
+    </Wrapper>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#EFEFEF',
-  },
-  scrollContent: {
-    flexGrow: 1,
+    backgroundColor: '#1C3D47',
   },
   content: {
-    flex: 1,
-    justifyContent: 'center',
+    paddingTop: 60,
     paddingHorizontal: 24,
-    paddingVertical: 48,
-    maxWidth: 480,
+    maxWidth: 400,
     width: '100%',
     alignSelf: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 24,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#315762',
-    textAlign: 'center',
+  logo: {
+    width: 64,
+    height: 64,
+    marginBottom: 10,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginTop: 8,
-    textAlign: 'center',
+  titleLight: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.65)',
+    letterSpacing: 2.5,
+    textTransform: 'uppercase',
+  },
+  titleBold: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+    marginTop: 2,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: 20,
+    paddingHorizontal: 28,
+    paddingTop: 28,
+    paddingBottom: 28,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
   },
   cardTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#315762',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1C3D47',
     marginBottom: 24,
   },
 });

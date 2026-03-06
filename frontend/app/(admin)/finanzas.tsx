@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   ActivityIndicator,
   Alert,
   RefreshControl,
@@ -12,24 +13,38 @@ import {
   ScrollView,
   Platform,
   Modal,
+  Pressable,
+  Animated,
+  useWindowDimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  FluentMoneyCalculator20RegularIcon,
+  VaadinStockIcon,
+  WhhCashregisterIcon,
+} from '@/components/ui/custom-icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_BASE_URL, API_ENDPOINTS } from '@/constants/api';
 import { useFocusEffect } from 'expo-router';
 import NuevoEgreso from './nuevo-egreso';
+import FechaPersonalizadaModal from '@/components/productos/FechaPersonalizadaModal';
 
 interface Venta {
   id: number;
   fechaVenta: string;
   total: number;
+  tipoVenta: 'CONTADO' | 'CREDITO';
+  estado?: string;          // solo crédito: 'PENDIENTE' | 'PAGADO' | 'VENCIDO'
   usuarioId: number;
   usuarioNombre: string;
   clienteId: number;
   clienteNombre: string;
   detalles: DetalleVenta[];
+  // Solo ventas a crédito
+  montoPagado?: number;
+  saldoPendiente?: number;
 }
 
 interface DetalleVenta {
@@ -38,7 +53,22 @@ interface DetalleVenta {
   productoNombre: string;
   cantidad: number;
   precioUnitario: number;
+  precioEnvaseAplicado: number;
   subtotal: number;
+  /** true = cliente entregó envase vacío (canje); false = sin canje */
+  canje: boolean;
+}
+
+interface DetalleEgreso {
+  id: number;
+  productoId: number;
+  productoNombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+  precioEnvaseAplicado?: number;
+  entregaEnvaseVacio?: boolean;
+  cantidadCanje?: number;
 }
 
 interface Cliente {
@@ -61,22 +91,53 @@ interface Egreso {
   fechaEgreso: string;
   descripcion: string;
   monto: number;
-  tipo: 'COMPRA_PRODUCTOS' | 'SUELDO_EMPLEADO' | 'SERVICIOS' | 'OTROS';
+  tipo: 'COMPRA_PRODUCTOS' | 'SUELDO_EMPLEADO';
   usuarioRegistroId: number;
   usuarioRegistroNombre: string;
+  proveedorId?: number;
+  proveedorNombre?: string;
+  empleadoId?: number;
+  empleadoNombre?: string;
+  detalles?: DetalleEgreso[];
 }
 
 type TabType = 'ingresos' | 'egresos';
 
 export default function FinanzasScreen() {
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const esPC = width > 768;
+
+  // Drawer KPI
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  const drawerAnim = useRef(new Animated.Value(-400)).current;
+  const DRAWER_WIDTH = esPC ? 420 : 300;
+
+  const abrirDrawer = () => {
+    setDrawerVisible(true);
+    Animated.timing(drawerAnim, {
+      toValue: 0,
+      duration: 280,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const cerrarDrawer = () => {
+    Animated.timing(drawerAnim, {
+      toValue: -400,
+      duration: 240,
+      useNativeDriver: true,
+    }).start(() => setDrawerVisible(false));
+  };
+
   const [activeTab, setActiveTab] = useState<TabType>('ingresos');
   
   // Datos de ventas
-  const [ventas, setVentas] = useState<Venta[]>([]);
-  const [ventasSeleccionadas, setVentasSeleccionadas] = useState<Set<number>>(new Set());
+  const [ventasSeleccionadas, setVentasSeleccionadas] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Paginación local (no afecta los totales, solo la vista)
+  const [paginaVentas, setPaginaVentas] = useState(1);
   
   // Datos de egresos
   const [egresos, setEgresos] = useState<Egreso[]>([]);
@@ -86,17 +147,27 @@ export default function FinanzasScreen() {
   // Filtros
   const [fechaInicio, setFechaInicio] = useState<Date | null>(null);
   const [fechaFin, setFechaFin] = useState<Date | null>(null);
-  const [searchCliente, setSearchCliente] = useState('');
-  const [searchProducto, setSearchProducto] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'CONTADO' | 'CREDITO'>('TODOS');
+  const [filtroFechaRapida, setFiltroFechaRapida] = useState<'TODOS' | 'HOY' | 'AYER' | 'PERSONALIZADO'>('TODOS');
   const [searchDescripcion, setSearchDescripcion] = useState('');
-  const [tipoEgreso, setTipoEgreso] = useState<string>('');
+  const [tipoEgreso, setTipoEgreso] = useState<string>('');  
   
   // Datos originales sin filtrar
   const [todasLasVentas, setTodasLasVentas] = useState<Venta[]>([]);
   
-  // Controles del DatePicker
+  // Controles del DatePicker (usados en la pestaña Egresos)
   const [mostrarPickerInicio, setMostrarPickerInicio] = useState(false);
   const [mostrarPickerFin, setMostrarPickerFin] = useState(false);
+
+  // Modal de fecha personalizada para Ingresos
+  const [mostrarModalFechaPersonalizada, setMostrarModalFechaPersonalizada] = useState(false);
+  const [modalFiltrosIngresosVisible, setModalFiltrosIngresosVisible] = useState(false);
+  const [modalFiltrosEgresosVisible, setModalFiltrosEgresosVisible] = useState(false);
+  const [filtroFechaEgresos, setFiltroFechaEgresos] = useState<'TODOS' | 'HOY' | 'AYER' | 'PERSONALIZADO'>('TODOS');
+  const [fechaInicioEgresos, setFechaInicioEgresos] = useState<Date | null>(null);
+  const [fechaFinEgresos, setFechaFinEgresos] = useState<Date | null>(null);
+  const [mostrarFechaPersonalizadaEgresos, setMostrarFechaPersonalizadaEgresos] = useState(false);
   
   // Modal de resumen
   const [mostrarModalResumen, setMostrarModalResumen] = useState(false);
@@ -105,63 +176,177 @@ export default function FinanzasScreen() {
   // Modal de registro de egreso
   const [mostrarModalRegistroEgreso, setMostrarModalRegistroEgreso] = useState(false);
   
+  // Modal de detalle de venta
+  const [ventaDetalleVisible, setVentaDetalleVisible] = useState(false);
+  const [ventaDetalleItem, setVentaDetalleItem] = useState<Venta | null>(null);
+
+  // Modal de detalle de egreso
+  const [egresoDetalleVisible, setEgresoDetalleVisible] = useState(false);
+  const [egresoDetalleItem, setEgresoDetalleItem] = useState<Egreso | null>(null);
+
+  // Paginación local egresos
+  const [paginaEgresos, setPaginaEgresos] = useState(1);
+
+  // Silent-fetch refs: evitan closure obsoleto y bucle infinito
+  const hasVentasRef = useRef(false);
+  const hasEgresosRef = useRef(false);
+  // Cleanup ref: evita setState en componente que perdió foco
+  const isActiveRef = useRef(true);
+
   // Carga inicial
   useFocusEffect(
     React.useCallback(() => {
+      isActiveRef.current = true;
       if (activeTab === 'ingresos') {
-        cargarVentas();
+        cargarVentas(hasVentasRef.current);
       } else {
-        cargarEgresos();
+        cargarEgresos(hasEgresosRef.current);
       }
-    }, [activeTab])
+      return () => {
+        isActiveRef.current = false;
+      };
+    }, [activeTab])  // solo activeTab: cambiar pestaña no actualiza estado → sin bucle
   );
 
-  // Aplicar filtros en tiempo real
-  useEffect(() => {
-    if (activeTab === 'ingresos') {
-      aplicarFiltrosLocales();
+  // ventasFiltradas: memo reactivo — totales siempre sobre el array completo filtrado
+  const ventasFiltradas = useMemo(() => {
+    let base = [...todasLasVentas];
+
+    // Filtro tipo (Contado / Crédito)
+    if (filtroTipo !== 'TODOS') {
+      base = base.filter(v => v.tipoVenta === filtroTipo);
     }
-  }, [searchCliente, searchProducto, fechaInicio, fechaFin, todasLasVentas]);
+
+    // Filtro de fecha rápido
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const manana = new Date(hoy); manana.setDate(hoy.getDate() + 1);
+    const ayer = new Date(hoy); ayer.setDate(hoy.getDate() - 1);
+
+    if (filtroFechaRapida === 'HOY') {
+      base = base.filter(v => {
+        const f = new Date(v.fechaVenta);
+        return f >= hoy && f < manana;
+      });
+    } else if (filtroFechaRapida === 'AYER') {
+      base = base.filter(v => {
+        const f = new Date(v.fechaVenta);
+        return f >= ayer && f < hoy;
+      });
+    } else if (filtroFechaRapida === 'PERSONALIZADO') {
+      if (fechaInicio) {
+        base = base.filter(v => {
+          const f = new Date(v.fechaVenta);
+          const inicio = new Date(fechaInicio); inicio.setHours(0, 0, 0, 0);
+          return f >= inicio;
+        });
+      }
+      if (fechaFin) {
+        base = base.filter(v => {
+          const f = new Date(v.fechaVenta);
+          const fin = new Date(fechaFin); fin.setHours(23, 59, 59, 999);
+          return f <= fin;
+        });
+      }
+    }
+
+    // Búsqueda unificada: cliente O producto
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      base = base.filter(v =>
+        v.clienteNombre.toLowerCase().includes(q) ||
+        v.detalles.some(d => d.productoNombre.toLowerCase().includes(q))
+      );
+    }
+
+    return base.sort((a, b) =>
+      new Date(b.fechaVenta).getTime() - new Date(a.fechaVenta).getTime()
+    );
+  }, [todasLasVentas, searchQuery, fechaInicio, fechaFin, filtroTipo, filtroFechaRapida]);
+
+  // Resetear página siempre que cambien los filtros
+  useEffect(() => { setPaginaVentas(1); }, [searchQuery, fechaInicio, fechaFin, filtroTipo, filtroFechaRapida, todasLasVentas]);
+  useEffect(() => { setPaginaEgresos(1); }, [searchDescripcion, tipoEgreso, fechaInicioEgresos, fechaFinEgresos, filtroFechaEgresos, todosLosEgresos]);
 
   useEffect(() => {
     if (activeTab === 'egresos') {
       aplicarFiltrosLocalesEgresos();
     }
-  }, [searchDescripcion, tipoEgreso, fechaInicio, fechaFin, todosLosEgresos]);
+  }, [searchDescripcion, tipoEgreso, fechaInicioEgresos, fechaFinEgresos, filtroFechaEgresos, todosLosEgresos]);
 
-  const cargarVentas = async () => {
-    setLoading(true);
+  const cargarVentas = async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS}`, {
-        headers: {
-          'Authorization': `Bearer ${user?.token}`,
-          'Content-Type': 'application/json',
-        },
+      const headers = {
+        'Authorization': `Bearer ${user?.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      // Cargamos ventas al contado Y ventas a crédito en paralelo
+      const [resVentas, resCreditos] = await Promise.all([
+        fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS}`, { headers }),
+        fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS_CREDITO}`, { headers }),
+      ]);
+
+      if (!isActiveRef.current) return;
+
+      let combined: Venta[] = [];
+
+      if (resVentas.ok) {
+        const data = await resVentas.json();
+        const mapped: Venta[] = (data as any[]).map((v) => ({
+          ...v,
+          tipoVenta: 'CONTADO' as const,
+        }));
+        combined = [...combined, ...mapped];
+      }
+
+      if (resCreditos.ok) {
+        const data = await resCreditos.json();
+        const mapped: Venta[] = (data as any[]).map((c) => ({
+          id: c.id,
+          fechaVenta: c.fechaVenta,
+          total: Number(c.montoTotal ?? 0),
+          tipoVenta: 'CREDITO' as const,
+          estado: c.estado ?? 'PENDIENTE',
+          usuarioId: c.usuarioRegistroId ?? 0,
+          usuarioNombre: c.usuarioRegistroNombre ?? '',
+          clienteId: c.clienteCreditoId ?? 0,
+          clienteNombre: c.clienteCreditoNombre ?? '',
+          montoPagado: Number(c.montoPagado ?? 0),
+          saldoPendiente: Number(c.saldoPendiente ?? 0),
+          detalles: (c.detalles ?? []).map((d: any) => ({
+            id: d.id,
+            productoId: d.productoId,
+            productoNombre: d.productoNombre,
+            cantidad: d.cantidad,
+            precioUnitario: Number(d.precioUnitario ?? 0),
+            subtotal: Number(d.subtotal ?? 0),
+            entregaEnvaseVacio: d.canje ?? false,
+          })),
+        }));
+        combined = [...combined, ...mapped];
+      }
+
+      // Ordenar combinado por fecha descendente
+      const sorted = combined.sort((a, b) => {
+        const ta = a.fechaVenta ? new Date(a.fechaVenta).getTime() : 0;
+        const tb = b.fechaVenta ? new Date(b.fechaVenta).getTime() : 0;
+        return tb - ta;
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        // Ordenar por fecha más reciente primero
-        const sortedData = data.sort((a: Venta, b: Venta) => {
-          const fechaA = a.fechaVenta ? new Date(a.fechaVenta).getTime() : 0;
-          const fechaB = b.fechaVenta ? new Date(b.fechaVenta).getTime() : 0;
-          return fechaB - fechaA; // Descendente (más reciente primero)
-        });
-        setTodasLasVentas(sortedData);
-        setVentas(sortedData);
-      } else {
-        Alert.alert('Error', 'No se pudieron cargar las ventas');
-      }
+      if (!isActiveRef.current) return;
+      setTodasLasVentas(sorted);
+      hasVentasRef.current = true;
     } catch (error) {
-      Alert.alert('Error', 'No se pudo conectar con el servidor');
+      if (isActiveRef.current) Alert.alert('Error', 'No se pudo conectar con el servidor');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isActiveRef.current) { setLoading(false); setRefreshing(false); }
     }
   };
 
-  const cargarEgresos = async () => {
-    setLoading(true);
+  const cargarEgresos = async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
     try {
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.EGRESOS}`, {
         headers: {
@@ -170,6 +355,7 @@ export default function FinanzasScreen() {
         },
       });
 
+      if (!isActiveRef.current) return;
       if (response.ok) {
         const data = await response.json();
         // Ordenar por fecha más reciente primero
@@ -178,74 +364,32 @@ export default function FinanzasScreen() {
           const fechaB = b.fechaEgreso ? new Date(b.fechaEgreso).getTime() : 0;
           return fechaB - fechaA; // Descendente (más reciente primero)
         });
+        if (!isActiveRef.current) return;
         setTodosLosEgresos(sortedData);
         setEgresos(sortedData);
+        hasEgresosRef.current = true;
       } else {
-        Alert.alert('Error', 'No se pudieron cargar los egresos');
+        if (isActiveRef.current) Alert.alert('Error', 'No se pudieron cargar los egresos');
       }
     } catch (error) {
-      Alert.alert('Error', 'No se pudo conectar con el servidor');
+      if (isActiveRef.current) Alert.alert('Error', 'No se pudo conectar con el servidor');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isActiveRef.current) { setLoading(false); setRefreshing(false); }
     }
-  };
-
-  const aplicarFiltrosLocales = () => {
-    let ventasFiltradas = [...todasLasVentas];
-
-    // Filtrar por cliente
-    if (searchCliente.trim()) {
-      ventasFiltradas = ventasFiltradas.filter(venta =>
-        venta.clienteNombre.toLowerCase().includes(searchCliente.toLowerCase())
-      );
-    }
-
-    // Filtrar por producto 
-    if (searchProducto.trim()) {
-      ventasFiltradas = ventasFiltradas.filter(venta =>
-        venta.detalles.some(detalle =>
-          detalle.productoNombre.toLowerCase().includes(searchProducto.toLowerCase())
-        )
-      );
-    }
-
-    // Filtrar por rango de fechas
-    if (fechaInicio) {
-      ventasFiltradas = ventasFiltradas.filter(venta => {
-        const fechaVenta = new Date(venta.fechaVenta);
-        const inicio = new Date(fechaInicio);
-        inicio.setHours(0, 0, 0, 0);
-        return fechaVenta >= inicio;
-      });
-    }
-
-    if (fechaFin) {
-      ventasFiltradas = ventasFiltradas.filter(venta => {
-        const fechaVenta = new Date(venta.fechaVenta);
-        const fin = new Date(fechaFin);
-        fin.setHours(23, 59, 59, 999);
-        return fechaVenta <= fin;
-      });
-    }
-
-    // Ordenar por fecha más reciente primero
-    ventasFiltradas.sort((a, b) => {
-      const fechaA = a.fechaVenta ? new Date(a.fechaVenta).getTime() : 0;
-      const fechaB = b.fechaVenta ? new Date(b.fechaVenta).getTime() : 0;
-      return fechaB - fechaA; // Descendente (más reciente primero)
-    });
-
-    setVentas(ventasFiltradas);
   };
 
   const limpiarFiltros = () => {
     setFechaInicio(null);
     setFechaFin(null);
-    setSearchCliente('');
-    setSearchProducto('');
+    setSearchQuery('');
+    setFiltroTipo('TODOS');
+    setFiltroFechaRapida('TODOS');
     setSearchDescripcion('');
     setTipoEgreso('');
+    setFiltroFechaEgresos('TODOS');
+    setFechaInicioEgresos(null);
+    setFechaFinEgresos(null);
+    setPaginaVentas(1);
     setVentasSeleccionadas(new Set());
     setEgresosSeleccionados(new Set());
   };
@@ -268,19 +412,19 @@ export default function FinanzasScreen() {
     }
 
     // Filtrar por rango de fechas
-    if (fechaInicio) {
+    if (fechaInicioEgresos) {
       egresosFiltrados = egresosFiltrados.filter(egreso => {
         const fechaEgreso = new Date(egreso.fechaEgreso);
-        const inicio = new Date(fechaInicio);
+        const inicio = new Date(fechaInicioEgresos);
         inicio.setHours(0, 0, 0, 0);
         return fechaEgreso >= inicio;
       });
     }
 
-    if (fechaFin) {
+    if (fechaFinEgresos) {
       egresosFiltrados = egresosFiltrados.filter(egreso => {
         const fechaEgreso = new Date(egreso.fechaEgreso);
-        const fin = new Date(fechaFin);
+        const fin = new Date(fechaFinEgresos);
         fin.setHours(23, 59, 59, 999);
         return fechaEgreso <= fin;
       });
@@ -350,12 +494,12 @@ export default function FinanzasScreen() {
     }
   };
 
-  const toggleSeleccionVenta = (id: number) => {
+  const toggleSeleccionVenta = (idUnico: string) => {
     const nuevasSeleccionadas = new Set(ventasSeleccionadas);
-    if (nuevasSeleccionadas.has(id)) {
-      nuevasSeleccionadas.delete(id);
+    if (nuevasSeleccionadas.has(idUnico)) {
+      nuevasSeleccionadas.delete(idUnico);
     } else {
-      nuevasSeleccionadas.add(id);
+      nuevasSeleccionadas.add(idUnico);
     }
     setVentasSeleccionadas(nuevasSeleccionadas);
   };
@@ -370,8 +514,22 @@ export default function FinanzasScreen() {
     setEgresosSeleccionados(nuevasSeleccionadas);
   };
 
-  const calcularTotalGeneral = () => {
-    return ventas.reduce((sum, venta) => sum + venta.total, 0);
+  const calcularResumenFinanciero = () => {
+    return ventasFiltradas.reduce(
+      (acc, venta) => {
+        const monto = venta.total ?? 0;
+        if (venta.tipoVenta === 'CREDITO') {
+          acc.credito += monto;
+          // saldoPendiente = montoTotal - montoPagado (lo devuelve el backend)
+          acc.porCobrar += venta.saldoPendiente ?? 0;
+        } else {
+          acc.contado += monto;
+        }
+        acc.total += monto;
+        return acc;
+      },
+      { contado: 0, credito: 0, total: 0, porCobrar: 0 }
+    );
   };
 
   const calcularTotalEgresos = () => {
@@ -379,8 +537,8 @@ export default function FinanzasScreen() {
   };
 
   const calcularTotalSeleccionadas = () => {
-    return ventas
-      .filter(venta => ventasSeleccionadas.has(venta.id))
+    return todasLasVentas
+      .filter(venta => ventasSeleccionadas.has(`${venta.tipoVenta}-${venta.id}`))
       .reduce((sum, venta) => sum + venta.total, 0);
   };
 
@@ -391,7 +549,7 @@ export default function FinanzasScreen() {
   };
 
   const obtenerVentasSeleccionadasDetalle = () => {
-    return ventas.filter(venta => ventasSeleccionadas.has(venta.id));
+    return todasLasVentas.filter(venta => ventasSeleccionadas.has(`${venta.tipoVenta}-${venta.id}`));
   };
 
   const obtenerEgresosSeleccionadosDetalle = () => {
@@ -400,15 +558,36 @@ export default function FinanzasScreen() {
 
   const calcularDesglosePorProducto = () => {
     const ventasSelec = obtenerVentasSeleccionadasDetalle();
-    const desglose: { [key: string]: { cantidad: number; total: number } } = {};
+    const desglose: {
+      [key: string]: {
+        cantidad: number;
+        total: number;
+        intercambio: { cantidad: number; total: number };
+        pagado: { cantidad: number; total: number };
+      };
+    } = {};
 
     ventasSelec.forEach(venta => {
       venta.detalles.forEach(detalle => {
         if (!desglose[detalle.productoNombre]) {
-          desglose[detalle.productoNombre] = { cantidad: 0, total: 0 };
+          desglose[detalle.productoNombre] = {
+            cantidad: 0, total: 0,
+            intercambio: { cantidad: 0, total: 0 },
+            pagado: { cantidad: 0, total: 0 },
+          };
         }
         desglose[detalle.productoNombre].cantidad += detalle.cantidad;
         desglose[detalle.productoNombre].total += detalle.subtotal;
+        if (esEnvaseEntregado(detalle)) {
+          desglose[detalle.productoNombre].intercambio.cantidad += detalle.cantidad;
+          desglose[detalle.productoNombre].intercambio.total += detalle.subtotal;
+        } else {
+          desglose[detalle.productoNombre].pagado.cantidad += detalle.cantidad;
+          desglose[detalle.productoNombre].pagado.total += detalle.subtotal;
+          if ((desglose[detalle.productoNombre] as any).precioEnvaseUnit === undefined) {
+            (desglose[detalle.productoNombre] as any).precioEnvaseUnit = detalle.precioEnvaseAplicado ?? 0;
+          }
+        }
       });
     });
 
@@ -416,6 +595,9 @@ export default function FinanzasScreen() {
       nombre,
       cantidad: datos.cantidad,
       total: datos.total,
+      intercambio: datos.intercambio,
+      pagado: datos.pagado,
+      precioEnvaseUnit: (datos as any).precioEnvaseUnit ?? 0,
     }));
   };
 
@@ -427,7 +609,6 @@ export default function FinanzasScreen() {
       'COMPRA_PRODUCTOS': 'Compra de Productos',
       'SUELDO_EMPLEADO': 'Sueldo de Empleado',
       'SERVICIOS': 'Servicios',
-      'OTROS': 'Otros'
     };
 
     egresosSelec.forEach(egreso => {
@@ -457,95 +638,144 @@ export default function FinanzasScreen() {
     });
   };
 
-  const renderVentaItem = ({ item }: { item: Venta }) => (
-    <View style={styles.ventaCard}>
-      <View style={styles.ventaHeader}>
-        <TouchableOpacity
-          onPress={() => toggleSeleccionVenta(item.id)}
-          style={styles.checkbox}
-        >
-          <Ionicons
-            name={ventasSeleccionadas.has(item.id) ? 'checkbox' : 'square-outline'}
-            size={24}
-            color={ventasSeleccionadas.has(item.id) ? '#315762' : '#9CA3AF'}
-          />
-        </TouchableOpacity>
-        <View style={styles.ventaInfo}>
-          <Text style={styles.ventaId}>Venta #{item.id}</Text>
-          <Text style={styles.ventaFecha}>{formatearFecha(item.fechaVenta)}</Text>
-        </View>
-        <Text style={styles.ventaTotal}>S/ {item.total.toFixed(2)}</Text>
-      </View>
-      
-      <View style={styles.ventaDetalles}>
-        <View style={styles.ventaDetalle}>
-          <Ionicons name="person-outline" size={16} color="#6B7280" />
-          <Text style={styles.ventaDetalleText}>Vendedor: {item.usuarioNombre}</Text>
-        </View>
-        <View style={styles.ventaDetalle}>
-          <Ionicons name="people-outline" size={16} color="#6B7280" />
-          <Text style={styles.ventaDetalleText}>Cliente: {item.clienteNombre}</Text>
-        </View>
-        <View style={styles.ventaDetalle}>
-          <Ionicons name="cube-outline" size={16} color="#6B7280" />
-          <Text style={styles.ventaDetalleText}>
-            Productos: {item.detalles.map(d => d.productoNombre).join(', ')}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
+  // Elimina partes 'NA' o 'null' que son placeholders del backend
+  const limpiarNombre = (nombre: string): string =>
+    (nombre ?? '')
+      .split(' ')
+      .filter(p => p.toLowerCase() !== 'na' && p.toLowerCase() !== 'null' && p.trim() !== '')
+      .join(' ')
+      .trim() || 'Cliente General';
 
-  const renderEgresoItem = ({ item }: { item: Egreso }) => {
-    const tipoLabels = {
-      'COMPRA_PRODUCTOS': 'Compra de Productos',
-      'SUELDO_EMPLEADO': 'Sueldo de Empleado',
-      'SERVICIOS': 'Servicios',
-      'OTROS': 'Otros'
+  /**
+   * Parsea fechas del backend (LocalDateTime sin zona horaria).
+   * El backend guarda en UTC → appendar 'Z' para que JS lo trate como UTC
+   * y la conversión a hora local (América/Lima UTC-5) sea correcta.
+   */
+  const parseFechaEgreso = (str: string): Date => {
+    if (!str) return new Date();
+    // Si ya tiene info de zona horaria, parsear directo
+    if (str.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(str)) return new Date(str);
+    // Sin zona → asumir UTC
+    return new Date(str + 'Z');
+  };
+
+  /**
+   * Candado de seguridad: si canje es true OR el precio del envase es 0,
+   * tratamos el detalle como 'Envase entregado'.
+   * Solo mostramos 'Sin envase' cuando hay un cargo real (precioEnvaseAplicado > 0).
+   */
+  const esEnvaseEntregado = (d: DetalleVenta): boolean =>
+    d.canje === true || (d.precioEnvaseAplicado ?? 0) === 0;
+
+  const renderVentaItem = ({ item }: { item: Venta }) => {
+    const esCredito = item.tipoVenta === 'CREDITO';
+    const nombreCliente = limpiarNombre(item.clienteNombre ?? '');
+    const idUnico = `${item.tipoVenta}-${item.id}`;
+    const isSelected = ventasSeleccionadas.has(idUnico);
+
+    const fecha = new Date(item.fechaVenta);
+    const fechaCorta = fecha.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const horaCorta = fecha.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+
+    const modoSeleccion = ventasSeleccionadas.size > 0;
+
+    const handlePress = () => {
+      if (modoSeleccion) {
+        toggleSeleccionVenta(idUnico);
+      } else {
+        setVentaDetalleItem(item);
+        setVentaDetalleVisible(true);
+      }
     };
 
     return (
-      <View style={styles.ventaCard}>
-        <View style={styles.ventaHeader}>
-          <TouchableOpacity
-            onPress={() => toggleSeleccionEgreso(item.id)}
-            style={styles.checkbox}
-          >
-            <Ionicons
-              name={egresosSeleccionados.has(item.id) ? 'checkbox' : 'square-outline'}
-              size={24}
-              color={egresosSeleccionados.has(item.id) ? '#315762' : '#9CA3AF'}
-            />
-          </TouchableOpacity>
-          <View style={styles.ventaInfo}>
-            <Text style={styles.ventaId}>Egreso #{item.id}</Text>
-            <Text style={styles.ventaFecha}>{formatearFecha(item.fechaEgreso)}</Text>
-          </View>
-          <Text style={[styles.ventaTotal, {color: '#EF4444'}]}>-S/ {item.monto.toFixed(2)}</Text>
+      <TouchableOpacity
+        style={[styles.ventaCard, isSelected && styles.ventaCardSelected]}
+        onPress={handlePress}
+        onLongPress={() => toggleSeleccionVenta(idUnico)}
+        delayLongPress={200}
+        activeOpacity={0.82}
+      >
+        {/* Fila 1: Nombre cliente + Fecha/Hora */}
+        <View style={styles.ventaCardRow}>
+          <Text style={[styles.ventaCardCliente, { flex: 1 }]} numberOfLines={1}>
+            {nombreCliente}
+          </Text>
+          <Text style={styles.ventaCardFechaHora}>{fechaCorta}  {horaCorta}</Text>
         </View>
-        
-        <View style={styles.ventaDetalles}>
-          <View style={styles.ventaDetalle}>
-            <Ionicons name="document-text-outline" size={16} color="#6B7280" />
-            <Text style={styles.ventaDetalleText}>{item.descripcion}</Text>
+
+        {/* Fila 2: Badge tipo + Total */}
+        <View style={[styles.ventaCardRow, { marginTop: 6 }]}>
+          <View style={[styles.ventaCardBadge, esCredito ? styles.ventaCardBadgeCredito : styles.ventaCardBadgeContado]}>
+            <Text style={[styles.ventaCardBadgeText, { color: esCredito ? '#92400E' : '#065F46' }]}>
+              {esCredito ? 'Crédito' : 'Contado'}
+            </Text>
           </View>
-          <View style={styles.ventaDetalle}>
-            <Ionicons name="pricetag-outline" size={16} color="#6B7280" />
-            <Text style={styles.ventaDetalleText}>Tipo: {tipoLabels[item.tipo]}</Text>
-          </View>
-          <View style={styles.ventaDetalle}>
-            <Ionicons name="person-outline" size={16} color="#6B7280" />
-            <Text style={styles.ventaDetalleText}>Registrado por: {item.usuarioRegistroNombre}</Text>
-          </View>
+          <Text style={[styles.ventaCardTotal, { color: esCredito ? '#D97706' : '#059669' }]}>
+            S/ {item.total.toFixed(2)}
+          </Text>
         </View>
-      </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderEgresoItem = ({ item }: { item: Egreso }) => {
+    const esCompra = item.tipo === 'COMPRA_PRODUCTOS';
+    const nombrePrincipal = esCompra
+      ? (limpiarNombre(item.proveedorNombre ?? '') || 'Proveedor')
+      : (limpiarNombre(item.empleadoNombre ?? '') || 'Empleado');
+    const isSelected = egresosSeleccionados.has(item.id);
+    const modoSeleccion = egresosSeleccionados.size > 0;
+
+    const fecha = parseFechaEgreso(item.fechaEgreso);
+    const fechaCorta = fecha.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const horaCorta = fecha.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+
+    const handlePress = () => {
+      if (modoSeleccion) {
+        toggleSeleccionEgreso(item.id);
+      } else {
+        setEgresoDetalleItem(item);
+        setEgresoDetalleVisible(true);
+      }
+    };
+
+    return (
+      <TouchableOpacity
+        style={[styles.ventaCard, isSelected && styles.egresoCardSelected]}
+        onPress={handlePress}
+        onLongPress={() => toggleSeleccionEgreso(item.id)}
+        delayLongPress={200}
+        activeOpacity={0.82}
+      >
+        {/* Fila 1: Nombre + Fecha/Hora */}
+        <View style={styles.ventaCardRow}>
+          <Text style={[styles.ventaCardCliente, { flex: 1 }]} numberOfLines={1}>
+            {nombrePrincipal}
+          </Text>
+          <Text style={styles.ventaCardFechaHora}>{fechaCorta}  {horaCorta}</Text>
+        </View>
+
+        {/* Fila 2: Badge tipo + Monto */}
+        <View style={[styles.ventaCardRow, { marginTop: 6 }]}>
+          <View style={[styles.ventaCardBadge, esCompra ? styles.egresoCardBadgeCompra : styles.egresoCardBadgeSueldo]}>
+            <Text style={[styles.ventaCardBadgeText, { color: esCompra ? '#1D4ED8' : '#92400E' }]}>
+              {esCompra ? 'Compra' : 'Sueldo'}
+            </Text>
+          </View>
+          <Text style={[styles.ventaCardTotal, { color: '#EF4444' }]}>
+            -S/ {item.monto.toFixed(2)}
+          </Text>
+        </View>
+      </TouchableOpacity>
     );
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       {/* Tabs */}
-      <View style={styles.tabsContainer}>
+      <View style={[styles.tabsContainer, esPC && styles.tabsContainerPC]}>
+        <View style={[styles.tabsInner, esPC && styles.tabsInnerPC]}>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'ingresos' && styles.tabActive]}
           onPress={() => setActiveTab('ingresos')}
@@ -573,511 +803,685 @@ export default function FinanzasScreen() {
             Egresos
           </Text>
         </TouchableOpacity>
+        </View>
       </View>
 
       {/* Contenido según tab activo */}
       {activeTab === 'egresos' ? (
         <>
-          {/* Filtros */}
-          <View style={styles.filtrosContainer}>
-            <View style={styles.filtrosRow}>
-              {/* Selector Fecha Inicio */}
-              {Platform.OS === 'web' ? (
-                <View style={[styles.filtroChip, fechaInicio && styles.filtroChipActive]}>
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaInicio ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <input
-                    type="date"
-                    value={fechaInicio ? formatearFechaInput(fechaInicio) : ''}
-                    onChange={handleFechaInicioWeb}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: fechaInicio ? '#FFFFFF' : '#6B7280',
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                    placeholder="Desde"
-                  />
-                  {fechaInicio && (
-                    <TouchableOpacity onPress={() => setFechaInicio(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                <TouchableOpacity 
-                  style={[styles.filtroChip, fechaInicio && styles.filtroChipActive]}
-                  onPress={() => setMostrarPickerInicio(true)}
-                >
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaInicio ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <Text style={[styles.filtroChipText, fechaInicio && styles.filtroChipTextActive]}>
-                    {fechaInicio ? formatearFechaCorta(fechaInicio) : 'Desde'}
-                  </Text>
-                  {fechaInicio && (
-                    <TouchableOpacity onPress={() => setFechaInicio(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              )}
-
-              {/* Selector Fecha Fin */}
-              {Platform.OS === 'web' ? (
-                <View style={[styles.filtroChip, fechaFin && styles.filtroChipActive]}>
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaFin ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <input
-                    type="date"
-                    value={fechaFin ? formatearFechaInput(fechaFin) : ''}
-                    onChange={handleFechaFinWeb}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: fechaFin ? '#FFFFFF' : '#6B7280',
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                    placeholder="Hasta"
-                  />
-                  {fechaFin && (
-                    <TouchableOpacity onPress={() => setFechaFin(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                <TouchableOpacity 
-                  style={[styles.filtroChip, fechaFin && styles.filtroChipActive]}
-                  onPress={() => setMostrarPickerFin(true)}
-                >
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaFin ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <Text style={[styles.filtroChipText, fechaFin && styles.filtroChipTextActive]}>
-                    {fechaFin ? formatearFechaCorta(fechaFin) : 'Hasta'}
-                  </Text>
-                  {fechaFin && (
-                    <TouchableOpacity onPress={() => setFechaFin(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              )}
-
-              {/* Botón Limpiar */}
-              <TouchableOpacity style={styles.btnLimpiar} onPress={limpiarFiltros}>
-                <Ionicons name="close-circle-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.btnLimpiarText}>Limpiar</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Campo de Búsqueda por Descripción */}
-            <View style={styles.filtrosRowBusqueda}>
+          {/* Búsqueda + Filtros + Registrar */}
+          <View style={[styles.searchFiltrosRow, esPC && styles.searchFiltrosRowPC]}>
+            <View style={[styles.searchFiltrosInner, esPC && styles.searchFiltrosInnerPC]}>
+            <View style={[styles.searchInputWrapper, { flex: 1 }]}>
+              <Ionicons name="search-outline" size={15} color="#9CA3AF" style={{ marginRight: 6 }} />
               <TextInput
-                style={[styles.btnLimpiar, {backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#D1D5DB'}]}
+                style={[styles.searchInputInner, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
                 value={searchDescripcion}
                 onChangeText={setSearchDescripcion}
-                placeholder="Buscar descripción del egreso..."
+                placeholder="Buscar por descripción..."
                 placeholderTextColor="#9CA3AF"
               />
+              {searchDescripcion.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchDescripcion('')}>
+                  <Ionicons name="close-circle" size={17} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
             </View>
-
-            {/* Filtros de Tipo de Egreso */}
-            <View style={styles.separadorFiltros} />
-            
-            <View style={styles.filtrosRow}>
-              <TouchableOpacity 
-                style={[styles.filtroChip, tipoEgreso === '' && styles.filtroChipActive]}
-                onPress={() => setTipoEgreso('')}
-              >
-                <Ionicons 
-                  name="apps-outline" 
-                  size={18} 
-                  color={tipoEgreso === '' ? '#FFFFFF' : '#6B7280'} 
-                />
-                <Text style={[styles.filtroChipText, tipoEgreso === '' && styles.filtroChipTextActive]}>
-                  Todos
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.filtroChip, tipoEgreso === 'COMPRA_PRODUCTOS' && styles.filtroChipActive]}
-                onPress={() => setTipoEgreso('COMPRA_PRODUCTOS')}
-              >
-                <Ionicons 
-                  name="cart-outline" 
-                  size={18} 
-                  color={tipoEgreso === 'COMPRA_PRODUCTOS' ? '#FFFFFF' : '#6B7280'} 
-                />
-                <Text style={[styles.filtroChipText, tipoEgreso === 'COMPRA_PRODUCTOS' && styles.filtroChipTextActive]}>
-                  Compras
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.filtroChip, tipoEgreso === 'SUELDO_EMPLEADO' && styles.filtroChipActive]}
-                onPress={() => setTipoEgreso('SUELDO_EMPLEADO')}
-              >
-                <Ionicons 
-                  name="cash-outline" 
-                  size={18} 
-                  color={tipoEgreso === 'SUELDO_EMPLEADO' ? '#FFFFFF' : '#6B7280'} 
-                />
-                <Text style={[styles.filtroChipText, tipoEgreso === 'SUELDO_EMPLEADO' && styles.filtroChipTextActive]}>
-                  Sueldos
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.filtroChip, tipoEgreso === 'SERVICIOS' && styles.filtroChipActive]}
-                onPress={() => setTipoEgreso('SERVICIOS')}
-              >
-                <Ionicons 
-                  name="build-outline" 
-                  size={18} 
-                  color={tipoEgreso === 'SERVICIOS' ? '#FFFFFF' : '#6B7280'} 
-                />
-                <Text style={[styles.filtroChipText, tipoEgreso === 'SERVICIOS' && styles.filtroChipTextActive]}>
-                  Servicios
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.filtroChip, tipoEgreso === 'OTROS' && styles.filtroChipActive]}
-                onPress={() => setTipoEgreso('OTROS')}
-              >
-                <Ionicons 
-                  name="ellipsis-horizontal-outline" 
-                  size={18} 
-                  color={tipoEgreso === 'OTROS' ? '#FFFFFF' : '#6B7280'} 
-                />
-                <Text style={[styles.filtroChipText, tipoEgreso === 'OTROS' && styles.filtroChipTextActive]}>
-                  Otros
-                </Text>
-              </TouchableOpacity>
-
-              {/* Botón Registrar Egreso */}
-              <TouchableOpacity 
-                style={styles.btnRegistrarEgreso}
-                onPress={() => setMostrarModalRegistroEgreso(true)}
-              >
-                <Ionicons name="add-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.btnRegistrarEgresoText}>Registrar</Text>
-              </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.kpiBtnCompacto}
+              onPress={abrirDrawer}
+            >
+              <Ionicons name="stats-chart-outline" size={17} color="#315762" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.filtrosBtnCompacto}
+              onPress={() => setModalFiltrosEgresosVisible(true)}
+            >
+              <Ionicons name="options-outline" size={17} color="#315762" />
+              <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
+              {(filtroFechaEgresos !== 'TODOS' || tipoEgreso !== '') && (
+                <View style={styles.filtrosBadge} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.egresosAddBtn}
+              onPress={() => setMostrarModalRegistroEgreso(true)}
+            >
+              <Ionicons name="add" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
             </View>
-          </View>
-
-          {/* DatePicker Fecha Inicio (solo móvil) */}
-          {Platform.OS !== 'web' && mostrarPickerInicio && (
-            <DateTimePicker
-              value={fechaInicio || new Date()}
-              mode="date"
-              display="default"
-              onChange={onChangeFechaInicio}
-            />
-          )}
-
-          {/* DatePicker Fecha Fin (solo móvil) */}
-          {Platform.OS !== 'web' && mostrarPickerFin && (
-            <DateTimePicker
-              value={fechaFin || new Date()}
-              mode="date"
-              display="default"
-              onChange={onChangeFechaFin}
-            />
-          )}
-
-          {/* Totales */}
-          <View style={styles.totalesContainer}>
-            <View style={styles.totalItem}>
-              <Text style={styles.totalLabel}>Total Gastado:</Text>
-              <Text style={[styles.totalValue, {color: '#EF4444'}]}>-S/ {calcularTotalEgresos().toFixed(2)}</Text>
-            </View>
-            {egresosSeleccionados.size > 0 && (
-              <View style={styles.totalItem}>
-                <Text style={styles.totalLabel}>
-                  Seleccionados ({egresosSeleccionados.size}):
-                </Text>
-                <Text style={[styles.totalValue, styles.totalValueSelected, {color: '#EF4444'}]}>
-                  -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
-                </Text>
-              </View>
-            )}
           </View>
 
           {/* Lista de egresos */}
-          {loading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color="#315762" />
-            </View>
-          ) : (
-            <FlatList
-              data={egresos}
-              renderItem={renderEgresoItem}
-              keyExtractor={(item) => item.id.toString()}
-              contentContainerStyle={styles.listContainer}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={() => {
-                    setRefreshing(true);
-                    cargarEgresos();
-                  }}
-                  colors={['#315762']}
-                />
-              }
-              ListEmptyComponent={
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="wallet-outline" size={80} color="#D1D5DB" />
-                  <Text style={styles.emptyText}>No hay egresos registrados</Text>
+          <View style={{ flex: 1 }}>
+            {loading && todosLosEgresos.length === 0 ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color="#315762" />
+              </View>
+            ) : esPC ? (
+              // ── PC: ScrollView + grid 2 columnas ──
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ flexGrow: 1 }}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={() => { setRefreshing(true); cargarEgresos(); }}
+                    colors={['#315762']}
+                  />
+                }
+              >
+                <View style={styles.listContentPC}>
+                  {egresos.slice((paginaEgresos - 1) * 10, paginaEgresos * 10).length === 0 ? (
+                    <View style={styles.emptyContainer}>
+                      <Ionicons name="wallet-outline" size={80} color="#D1D5DB" />
+                      <Text style={styles.emptyText}>No hay egresos registrados</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.pcGrid}>
+                      {egresos.slice((paginaEgresos - 1) * 10, paginaEgresos * 10).map((item) => (
+                        <View key={item.id} style={styles.pcGridItem}>
+                          {renderEgresoItem({ item })}
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
-              }
-            />
-          )}
+
+                {/* Paginación DENTRO del ScrollView */}
+                {(() => {
+                  const totalPaginasEgresos = Math.max(1, Math.ceil(egresos.length / 10));
+                  if (totalPaginasEgresos <= 1) return null;
+                  return (
+                    <View style={styles.paginationContainer}>
+                      <View style={[styles.paginationInner, styles.paginationInnerPC]}>
+                        <TouchableOpacity
+                          disabled={paginaEgresos === 1}
+                          onPress={() => setPaginaEgresos(p => p - 1)}
+                          style={[styles.pageBtn, paginaEgresos === 1 && styles.pageBtnDisabled]}
+                        >
+                          <Ionicons name="chevron-back" size={16} color={paginaEgresos === 1 ? '#D1D5DB' : '#315762'} />
+                          <Text style={[styles.pageBtnText, paginaEgresos === 1 && styles.pageBtnTextDisabled]}>Anterior</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.pageInfo}>Página {paginaEgresos} de {totalPaginasEgresos}</Text>
+                        <TouchableOpacity
+                          disabled={paginaEgresos === totalPaginasEgresos}
+                          onPress={() => setPaginaEgresos(p => p + 1)}
+                          style={[styles.pageBtn, paginaEgresos === totalPaginasEgresos && styles.pageBtnDisabled]}
+                        >
+                          <Text style={[styles.pageBtnText, paginaEgresos === totalPaginasEgresos && styles.pageBtnTextDisabled]}>Siguiente</Text>
+                          <Ionicons name="chevron-forward" size={16} color={paginaEgresos === totalPaginasEgresos ? '#D1D5DB' : '#315762'} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })()}
+              </ScrollView>
+            ) : (
+              // ── Mobile: FlatList original sin cambios ──
+              <FlatList
+                data={egresos.slice((paginaEgresos - 1) * 10, paginaEgresos * 10)}
+                renderItem={renderEgresoItem}
+                keyExtractor={(item) => item.id.toString()}
+                contentContainerStyle={styles.listContainer}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={() => {
+                      setRefreshing(true);
+                      cargarEgresos();
+                    }}
+                    colors={['#315762']}
+                  />
+                }
+                ListFooterComponent={() => {
+                  const totalPaginasEgresos = Math.max(1, Math.ceil(egresos.length / 10));
+                  if (totalPaginasEgresos <= 1) return null;
+                  return (
+                    <View style={styles.paginationRow}>
+                      <TouchableOpacity
+                        disabled={paginaEgresos === 1}
+                        onPress={() => setPaginaEgresos(p => p - 1)}
+                        style={[styles.pageBtn, paginaEgresos === 1 && styles.pageBtnDisabled]}
+                      >
+                        <Ionicons name="chevron-back" size={16} color={paginaEgresos === 1 ? '#D1D5DB' : '#315762'} />
+                        <Text style={[styles.pageBtnText, paginaEgresos === 1 && styles.pageBtnTextDisabled]}>Anterior</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.pageInfo}>Página {paginaEgresos} de {totalPaginasEgresos}</Text>
+                      <TouchableOpacity
+                        disabled={paginaEgresos === totalPaginasEgresos}
+                        onPress={() => setPaginaEgresos(p => p + 1)}
+                        style={[styles.pageBtn, paginaEgresos === totalPaginasEgresos && styles.pageBtnDisabled]}
+                      >
+                        <Text style={[styles.pageBtnText, paginaEgresos === totalPaginasEgresos && styles.pageBtnTextDisabled]}>Siguiente</Text>
+                        <Ionicons name="chevron-forward" size={16} color={paginaEgresos === totalPaginasEgresos ? '#D1D5DB' : '#315762'} />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                }}
+                ListEmptyComponent={
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="wallet-outline" size={80} color="#D1D5DB" />
+                    <Text style={styles.emptyText}>No hay egresos registrados</Text>
+                  </View>
+                }
+              />
+            )}
+          </View>
         </>
       ) : (
         <>
-          {/* Filtros */}
-          <View style={styles.filtrosContainer}>
-            <View style={styles.filtrosRow}>
-              {/* Selector Fecha Inicio */}
-              {Platform.OS === 'web' ? (
-                <View style={[styles.filtroChip, fechaInicio && styles.filtroChipActive]}>
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaInicio ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <input
-                    type="date"
-                    value={fechaInicio ? formatearFechaInput(fechaInicio) : ''}
-                    onChange={handleFechaInicioWeb}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: fechaInicio ? '#FFFFFF' : '#6B7280',
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                    placeholder="Desde"
-                  />
-                  {fechaInicio && (
-                    <TouchableOpacity onPress={() => setFechaInicio(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                <TouchableOpacity 
-                  style={[styles.filtroChip, fechaInicio && styles.filtroChipActive]}
-                  onPress={() => setMostrarPickerInicio(true)}
-                >
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaInicio ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <Text style={[styles.filtroChipText, fechaInicio && styles.filtroChipTextActive]}>
-                    {fechaInicio ? formatearFechaCorta(fechaInicio) : 'Desde'}
-                  </Text>
-                  {fechaInicio && (
-                    <TouchableOpacity onPress={() => setFechaInicio(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              )}
-
-              {/* Selector Fecha Fin */}
-              {Platform.OS === 'web' ? (
-                <View style={[styles.filtroChip, fechaFin && styles.filtroChipActive]}>
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaFin ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <input
-                    type="date"
-                    value={fechaFin ? formatearFechaInput(fechaFin) : ''}
-                    onChange={handleFechaFinWeb}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: fechaFin ? '#FFFFFF' : '#6B7280',
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                    placeholder="Hasta"
-                  />
-                  {fechaFin && (
-                    <TouchableOpacity onPress={() => setFechaFin(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                <TouchableOpacity 
-                  style={[styles.filtroChip, fechaFin && styles.filtroChipActive]}
-                  onPress={() => setMostrarPickerFin(true)}
-                >
-                  <Ionicons 
-                    name="calendar-outline" 
-                    size={18} 
-                    color={fechaFin ? '#FFFFFF' : '#6B7280'} 
-                  />
-                  <Text style={[styles.filtroChipText, fechaFin && styles.filtroChipTextActive]}>
-                    {fechaFin ? formatearFechaCorta(fechaFin) : 'Hasta'}
-                  </Text>
-                  {fechaFin && (
-                    <TouchableOpacity onPress={() => setFechaFin(null)}>
-                      <Ionicons name="close-circle" size={16} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              )}
-
-              {/* Botón Limpiar */}
-              <TouchableOpacity style={styles.btnLimpiar} onPress={limpiarFiltros}>
-                <Ionicons name="close-circle-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.btnLimpiarText}>Limpiar</Text>
-              </TouchableOpacity>
-
-              {/* Campo de Cliente */}
+          {/* Búsqueda + Filtros */}
+          <View style={[styles.searchFiltrosRow, esPC && styles.searchFiltrosRowPC]}>
+            <View style={[styles.searchFiltrosInner, esPC && styles.searchFiltrosInnerPC]}>
+            <View style={[styles.searchInputWrapper, { flex: 1 }]}>
+              <Ionicons name="search-outline" size={15} color="#9CA3AF" style={{ marginRight: 6 }} />
               <TextInput
-                style={styles.filtroInputBusqueda}
-                value={searchCliente}
-                onChangeText={setSearchCliente}
-                placeholder="Buscar cliente"
+                style={[styles.searchInputInner, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Buscar por cliente o producto..."
                 placeholderTextColor="#9CA3AF"
               />
-
-              {/* Campo de Producto */}
-              <TextInput
-                style={styles.filtroInputBusqueda}
-                value={searchProducto}
-                onChangeText={setSearchProducto}
-                placeholder="Buscar producto"
-                placeholderTextColor="#9CA3AF"
-              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={17} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
+            </View>
+            <TouchableOpacity
+              style={styles.kpiBtnCompacto}
+              onPress={abrirDrawer}
+            >
+              <Ionicons name="stats-chart-outline" size={17} color="#315762" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.filtrosBtnCompacto}
+              onPress={() => setModalFiltrosIngresosVisible(true)}
+            >
+              <Ionicons name="options-outline" size={17} color="#315762" />
+              <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
+              {(filtroFechaRapida !== 'TODOS' || filtroTipo !== 'TODOS') && (
+                <View style={styles.filtrosBadge} />
+              )}
+            </TouchableOpacity>
             </View>
           </View>
 
-          {/* DatePicker Fecha Inicio (solo móvil) */}
-          {Platform.OS !== 'web' && mostrarPickerInicio && (
-            <DateTimePicker
-              value={fechaInicio || new Date()}
-              mode="date"
-              display="default"
-              onChange={onChangeFechaInicio}
-            />
-          )}
-
-          {/* DatePicker Fecha Fin (solo móvil) */}
-          {Platform.OS !== 'web' && mostrarPickerFin && (
-            <DateTimePicker
-              value={fechaFin || new Date()}
-              mode="date"
-              display="default"
-              onChange={onChangeFechaFin}
-            />
-          )}
-
-      {/* Totales */}
-      <View style={styles.totalesContainer}>
-        <View style={styles.totalItem}>
-          <Text style={styles.totalLabel}>Total General:</Text>
-          <Text style={styles.totalValue}>S/ {calcularTotalGeneral().toFixed(2)}</Text>
-        </View>
-        {ventasSeleccionadas.size > 0 && (
-          <View style={styles.totalItem}>
-            <Text style={styles.totalLabel}>
-              Seleccionadas ({ventasSeleccionadas.size}):
-            </Text>
-            <Text style={[styles.totalValue, styles.totalValueSelected]}>
-              S/ {calcularTotalSeleccionadas().toFixed(2)}
-            </Text>
+      {/* Lista de ventas */}
+      <View style={{ flex: 1 }}>
+        {loading && todasLasVentas.length === 0 ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#315762" />
           </View>
+        ) : esPC ? (
+          // ── PC: ScrollView + grid 2 columnas ──
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => { setRefreshing(true); cargarVentas(); }}
+                colors={['#315762']}
+              />
+            }
+          >
+            <View style={styles.listContentPC}>
+              {ventasFiltradas.slice((paginaVentas - 1) * 10, paginaVentas * 10).length === 0 ? (
+                <View style={styles.emptyContainer}>
+                  <Ionicons name="receipt-outline" size={80} color="#D1D5DB" />
+                  <Text style={styles.emptyText}>No hay ventas registradas</Text>
+                </View>
+              ) : (
+                <View style={styles.pcGrid}>
+                  {ventasFiltradas.slice((paginaVentas - 1) * 10, paginaVentas * 10).map((item) => (
+                    <View key={`${item.tipoVenta}-${item.id}`} style={styles.pcGridItem}>
+                      {renderVentaItem({ item })}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            {/* Paginación DENTRO del ScrollView — patrón ventas.tsx */}
+            {(() => {
+              const totalPaginasVentas = Math.max(1, Math.ceil(ventasFiltradas.length / 10));
+              if (totalPaginasVentas <= 1) return null;
+              return (
+                <View style={styles.paginationContainer}>
+                  <View style={[styles.paginationInner, styles.paginationInnerPC]}>
+                    <TouchableOpacity
+                      disabled={paginaVentas === 1}
+                      onPress={() => setPaginaVentas(p => p - 1)}
+                      style={[styles.pageBtn, paginaVentas === 1 && styles.pageBtnDisabled]}
+                    >
+                      <Ionicons name="chevron-back" size={16} color={paginaVentas === 1 ? '#D1D5DB' : '#315762'} />
+                      <Text style={[styles.pageBtnText, paginaVentas === 1 && styles.pageBtnTextDisabled]}>Anterior</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.pageInfo}>Página {paginaVentas} de {totalPaginasVentas}</Text>
+                    <TouchableOpacity
+                      disabled={paginaVentas === totalPaginasVentas}
+                      onPress={() => setPaginaVentas(p => p + 1)}
+                      style={[styles.pageBtn, paginaVentas === totalPaginasVentas && styles.pageBtnDisabled]}
+                    >
+                      <Text style={[styles.pageBtnText, paginaVentas === totalPaginasVentas && styles.pageBtnTextDisabled]}>Siguiente</Text>
+                      <Ionicons name="chevron-forward" size={16} color={paginaVentas === totalPaginasVentas ? '#D1D5DB' : '#315762'} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })()}
+          </ScrollView>
+        ) : (
+          // ── Mobile: FlatList original sin cambios ──
+          <FlatList
+            data={ventasFiltradas.slice((paginaVentas - 1) * 10, paginaVentas * 10)}
+            renderItem={renderVentaItem}
+            keyExtractor={(item) => `${item.tipoVenta}-${item.id}`}
+            contentContainerStyle={styles.listContainer}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  cargarVentas();
+                }}
+                colors={['#315762']}
+              />
+            }
+            ListFooterComponent={() => {
+              const totalPaginasVentas = Math.max(1, Math.ceil(ventasFiltradas.length / 10));
+              if (totalPaginasVentas <= 1) return null;
+              return (
+                <View style={styles.paginationRow}>
+                  <TouchableOpacity
+                    disabled={paginaVentas === 1}
+                    onPress={() => setPaginaVentas(p => p - 1)}
+                    style={[styles.pageBtn, paginaVentas === 1 && styles.pageBtnDisabled]}
+                  >
+                    <Ionicons name="chevron-back" size={16} color={paginaVentas === 1 ? '#D1D5DB' : '#315762'} />
+                    <Text style={[styles.pageBtnText, paginaVentas === 1 && styles.pageBtnTextDisabled]}>Anterior</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.pageInfo}>Página {paginaVentas} de {totalPaginasVentas}</Text>
+                  <TouchableOpacity
+                    disabled={paginaVentas === totalPaginasVentas}
+                    onPress={() => setPaginaVentas(p => p + 1)}
+                    style={[styles.pageBtn, paginaVentas === totalPaginasVentas && styles.pageBtnDisabled]}
+                  >
+                    <Text style={[styles.pageBtnText, paginaVentas === totalPaginasVentas && styles.pageBtnTextDisabled]}>Siguiente</Text>
+                    <Ionicons name="chevron-forward" size={16} color={paginaVentas === totalPaginasVentas ? '#D1D5DB' : '#315762'} />
+                  </TouchableOpacity>
+                </View>
+              );
+            }}
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Ionicons name="receipt-outline" size={80} color="#D1D5DB" />
+                <Text style={styles.emptyText}>No hay ventas registradas</Text>
+              </View>
+            }
+          />
         )}
       </View>
 
-      {/* Lista de ventas */}
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#315762" />
+      {/* Footer de selección inteligente (ingresos) */}
+      {ventasSeleccionadas.size > 0 && activeTab === 'ingresos' && (
+        <View style={styles.selectionFooter}>
+          <View style={[styles.selectionFooterInner, esPC && styles.selectionFooterInnerPC]}>
+          <View style={styles.selectionFooterInfo}>
+            <Text style={styles.selectionFooterCount}>{ventasSeleccionadas.size} selec.</Text>
+            <Text style={styles.selectionFooterTotal}>S/ {calcularTotalSeleccionadas().toFixed(2)}</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnPage}
+            onPress={() => {
+              const datosPaginados = ventasFiltradas.slice((paginaVentas - 1) * 10, paginaVentas * 10);
+              setVentasSeleccionadas(prev => {
+                const nuevas = new Set(prev);
+                datosPaginados.forEach(v => nuevas.add(`${v.tipoVenta}-${v.id}`));
+                return nuevas;
+              });
+            }}
+          >
+            <Ionicons name="checkmark-done-outline" size={15} color="#315762" />
+            <Text style={styles.selectionFooterBtnPageText}>Página</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnClear}
+            onPress={() => setVentasSeleccionadas(new Set())}
+          >
+            <Ionicons name="close-outline" size={15} color="#6B7280" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnResumen}
+            onPress={() => setMostrarModalResumen(true)}
+          >
+            <Ionicons name="stats-chart" size={15} color="#FFFFFF" />
+            <Text style={styles.selectionFooterBtnResumenText}>Resumen</Text>
+          </TouchableOpacity>
+          </View>
         </View>
-      ) : (
-        <FlatList
-          data={ventas}
-          renderItem={renderVentaItem}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                cargarVentas();
-              }}
-              colors={['#315762']}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="receipt-outline" size={80} color="#D1D5DB" />
-              <Text style={styles.emptyText}>No hay ventas registradas</Text>
-            </View>
-          }
-        />
       )}
         </>
       )}
 
-      {/* Botón flotante de resumen (solo cuando hay selecciones) */}
-      {ventasSeleccionadas.size > 0 && activeTab === 'ingresos' && (
-        <TouchableOpacity 
-          style={styles.btnFlotante}
-          onPress={() => setMostrarModalResumen(true)}
-        >
-          <Ionicons name="stats-chart" size={24} color="#FFFFFF" />
-          <View style={styles.badgeFlotante}>
-            <Text style={styles.badgeFlotanteText}>{ventasSeleccionadas.size}</Text>
+      {/* Modal Fecha Personalizada — Ingresos */}
+      <FechaPersonalizadaModal
+        visible={mostrarModalFechaPersonalizada}
+        onClose={() => setMostrarModalFechaPersonalizada(false)}
+        onAplicar={(inicio, fin) => {
+          setFiltroFechaRapida('PERSONALIZADO');
+          setFechaInicio(new Date(inicio + 'T00:00:00'));
+          setFechaFin(new Date(fin + 'T23:59:59'));
+          setMostrarModalFechaPersonalizada(false);
+        }}
+      />
+
+      {/* Footer de selección de egresos */}
+      {egresosSeleccionados.size > 0 && activeTab === 'egresos' && (
+        <View style={styles.selectionFooter}>
+          <View style={[styles.selectionFooterInner, esPC && styles.selectionFooterInnerPC]}>
+          <View style={styles.selectionFooterInfo}>
+            <Text style={styles.selectionFooterCount}>{egresosSeleccionados.size} selec.</Text>
+            <Text style={[styles.selectionFooterTotal, { color: '#EF4444' }]}>-S/ {calcularTotalEgresosSeleccionados().toFixed(2)}</Text>
           </View>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnPage}
+            onPress={() => {
+              const datosPaginados = egresos.slice((paginaEgresos - 1) * 10, paginaEgresos * 10);
+              setEgresosSeleccionados(prev => {
+                const nuevas = new Set(prev);
+                datosPaginados.forEach(e => nuevas.add(e.id));
+                return nuevas;
+              });
+            }}
+          >
+            <Ionicons name="checkmark-done-outline" size={15} color="#315762" />
+            <Text style={styles.selectionFooterBtnPageText}>Página</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnClear}
+            onPress={() => setEgresosSeleccionados(new Set())}
+          >
+            <Ionicons name="close-outline" size={15} color="#6B7280" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.selectionFooterBtnResumen}
+            onPress={() => setMostrarModalResumenEgresos(true)}
+          >
+            <Ionicons name="stats-chart" size={15} color="#FFFFFF" />
+            <Text style={styles.selectionFooterBtnResumenText}>Resumen</Text>
+          </TouchableOpacity>
+          </View>
+        </View>
       )}
 
-      {/* Botón flotante de resumen de egresos */}
-      {egresosSeleccionados.size > 0 && activeTab === 'egresos' && (
-        <TouchableOpacity 
-          style={styles.btnFlotante}
-          onPress={() => setMostrarModalResumenEgresos(true)}
-        >
-          <Ionicons name="wallet" size={24} color="#FFFFFF" />
-          <View style={styles.badgeFlotante}>
-            <Text style={styles.badgeFlotanteText}>{egresosSeleccionados.size}</Text>
-          </View>
-        </TouchableOpacity>
-      )}
+      {/* Modal de Detalle de Venta */}
+      <Modal
+        visible={ventaDetalleVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setVentaDetalleVisible(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setVentaDetalleVisible(false)}>
+          <Pressable onPress={() => {}} style={styles.detalleVentaContent}>
+            {/* Header */}
+            <View style={styles.detalleVentaHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.detalleVentaCliente} numberOfLines={1}>
+                  {limpiarNombre(ventaDetalleItem?.clienteNombre ?? '')}
+                </Text>
+                <Text style={styles.detalleVentaFecha}>
+                  {ventaDetalleItem ? new Date(ventaDetalleItem.fechaVenta).toLocaleString('es-PE', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit',
+                  }) : ''}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[
+                  styles.ventaCardBadge,
+                  ventaDetalleItem?.tipoVenta === 'CREDITO' ? styles.ventaCardBadgeCredito : styles.ventaCardBadgeContado,
+                ]}>
+                  <Text style={[
+                    styles.ventaCardBadgeText,
+                    { color: ventaDetalleItem?.tipoVenta === 'CREDITO' ? '#92400E' : '#065F46' },
+                  ]}>
+                    {ventaDetalleItem?.tipoVenta === 'CREDITO' ? 'Crédito' : 'Contado'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setVentaDetalleVisible(false)}>
+                  <Ionicons name="close" size={26} color="#6B7280" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Cuerpo */}
+            <ScrollView style={styles.detalleVentaBody} showsVerticalScrollIndicator={false}>
+              {/* Estado crédito */}
+              {ventaDetalleItem?.tipoVenta === 'CREDITO' && (
+                <View style={styles.detalleVentaCreditoCard}>
+                  <Ionicons
+                    name={ventaDetalleItem.estado === 'PAGADO' ? 'checkmark-circle' : 'time'}
+                    size={18}
+                    color={ventaDetalleItem.estado === 'PAGADO' ? '#059669' : '#D97706'}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[
+                      styles.detalleVentaCreditoEstado,
+                      { color: ventaDetalleItem.estado === 'PAGADO' ? '#059669' : '#D97706' },
+                    ]}>
+                      {ventaDetalleItem.estado === 'PAGADO' ? 'Cobrado' : 'Pendiente de cobro'}
+                    </Text>
+                    {ventaDetalleItem.estado !== 'PAGADO' && (
+                      <Text style={styles.detalleVentaCreditoSaldo}>
+                        Por cobrar: S/ {(ventaDetalleItem.saldoPendiente ?? 0).toFixed(2)}
+                      </Text>
+                    )}
+                    {(ventaDetalleItem.montoPagado ?? 0) > 0 && (
+                      <Text style={styles.detalleVentaCreditoPagado}>
+                        Pagado: S/ {(ventaDetalleItem.montoPagado ?? 0).toFixed(2)}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              )}
+
+              {/* Productos */}
+              <Text style={[styles.detalleVentaSeccionTitulo, ventaDetalleItem?.tipoVenta === 'CREDITO' ? { marginTop: 12 } : {}]}>Productos</Text>
+              {(ventaDetalleItem?.detalles ?? []).map((d, idx) => {
+                const precioEnvaseUnit = d.precioEnvaseAplicado ?? 0;
+                const envaseGratis = esEnvaseEntregado(d);
+                const costoGas = d.precioUnitario * d.cantidad;
+                const costoEnvase = envaseGratis ? 0 : precioEnvaseUnit * d.cantidad;
+                return (
+                  <View key={idx} style={styles.detalleVentaProductoRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.detalleVentaProductoNombre}>{d.productoNombre}</Text>
+                      <View style={styles.detalleVentaTicketPrecioRow}>
+                        <Text style={styles.detalleVentaProductoPrecio}>
+                          {d.cantidad} × S/ {d.precioUnitario.toFixed(2)}
+                        </Text>
+                        <Text style={styles.detalleVentaProductoSubtotal}>
+                          S/ {costoGas.toFixed(2)}
+                        </Text>
+                      </View>
+                      {!envaseGratis && costoEnvase > 0 && (
+                        <View style={styles.detalleVentaTicketPrecioRow}>
+                          <Text style={[styles.detalleVentaProductoPrecio, { color: '#D97706' }]}>
+                            Sin envase (+S/ {precioEnvaseUnit.toFixed(2)} × {d.cantidad})
+                          </Text>
+                          <Text style={[styles.detalleVentaProductoSubtotal, { color: '#D97706' }]}>
+                            +S/ {costoEnvase.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
+                      {esEnvaseEntregado(d) ? (
+                        <View style={styles.envaseEntregadoRow}>
+                          <Ionicons name="checkmark-circle" size={14} color="#10B981" />
+                          <Text style={styles.envaseEntregadoText}>Envase entregado</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.envaseNoRow}>
+                          <Ionicons name="alert-circle" size={14} color="#F59E0B" />
+                          <Text style={styles.envaseNoText}>Sin envase</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+
+              {/* Separador punteado */}
+              <View style={styles.detalleSeparadorPunteado} />
+
+              {/* Total al fondo */}
+              <View style={styles.detalleTotalFilaFinal}>
+                <Text style={styles.detalleTotalEtiquetaFinal}>TOTAL</Text>
+                <Text style={styles.detalleTotalMontoFinal}>
+                  S/ {(ventaDetalleItem?.total ?? 0).toFixed(2)}
+                </Text>
+              </View>
+
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal de Detalle de Egreso */}
+      <Modal
+        visible={egresoDetalleVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setEgresoDetalleVisible(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setEgresoDetalleVisible(false)}>
+          <Pressable onPress={() => {}} style={styles.detalleVentaContent}>
+            {/* Header */}
+            <View style={styles.detalleVentaHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.detalleVentaCliente} numberOfLines={1}>
+                  {egresoDetalleItem?.tipo === 'COMPRA_PRODUCTOS'
+                    ? (limpiarNombre(egresoDetalleItem?.proveedorNombre ?? '') || 'Proveedor')
+                    : (limpiarNombre(egresoDetalleItem?.empleadoNombre ?? '') || 'Empleado')}
+                </Text>
+                <Text style={styles.detalleVentaFecha}>
+                  {egresoDetalleItem ? parseFechaEgreso(egresoDetalleItem.fechaEgreso).toLocaleString('es-PE', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit',
+                  }) : ''}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[
+                  styles.ventaCardBadge,
+                  egresoDetalleItem?.tipo === 'COMPRA_PRODUCTOS' ? styles.egresoCardBadgeCompra : styles.egresoCardBadgeSueldo,
+                ]}>
+                  <Text style={[
+                    styles.ventaCardBadgeText,
+                    { color: egresoDetalleItem?.tipo === 'COMPRA_PRODUCTOS' ? '#1D4ED8' : '#92400E' },
+                  ]}>
+                    {egresoDetalleItem?.tipo === 'COMPRA_PRODUCTOS' ? 'Compra' : 'Sueldo'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setEgresoDetalleVisible(false)}>
+                  <Ionicons name="close" size={26} color="#6B7280" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Cuerpo */}
+            <ScrollView style={styles.detalleVentaBody} showsVerticalScrollIndicator={false}>
+              {/* Contenido dinámico */}
+              {egresoDetalleItem?.tipo === 'COMPRA_PRODUCTOS' ? (
+                <>
+                  <Text style={styles.detalleVentaSeccionTitulo}>Productos</Text>
+                  {(egresoDetalleItem?.detalles ?? []).map((d, idx) => {
+                    const esCanje = d.entregaEnvaseVacio === true;
+                    const cantidadCanje = d.cantidadCanje ?? 0;
+                    const cantSinCanje = d.cantidad - cantidadCanje;
+                    const precioEnvase = d.precioEnvaseAplicado ?? 0;
+                    const costoEnvaseExtra = precioEnvase * cantSinCanje;
+                    return (
+                      <View key={idx} style={styles.detalleVentaProductoRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.detalleVentaProductoNombre}>{d.productoNombre}</Text>
+
+                          {/* Subtotal gas */}
+                          <View style={styles.detalleVentaTicketPrecioRow}>
+                            <Text style={styles.detalleVentaProductoPrecio}>
+                              {d.cantidad} × S/ {d.precioUnitario.toFixed(2)}
+                            </Text>
+                            <Text style={styles.detalleVentaProductoSubtotal}>
+                              S/ {(d.precioUnitario * d.cantidad).toFixed(2)}
+                            </Text>
+                          </View>
+
+                          {/* Línea ámbar: costo de envíos sin canje */}
+                          {cantSinCanje > 0 && precioEnvase > 0 && (
+                            <View style={styles.detalleVentaTicketPrecioRow}>
+                              <Text style={[styles.detalleVentaProductoPrecio, { color: '#D97706' }]}>
+                                {esCanje
+                                  ? `Env. nuevos (+S/ ${precioEnvase.toFixed(2)} × ${cantSinCanje})`
+                                  : `Sin envase (+S/ ${precioEnvase.toFixed(2)} × ${cantSinCanje})`}
+                              </Text>
+                              <Text style={[styles.detalleVentaProductoSubtotal, { color: '#D97706' }]}>
+                                +S/ {costoEnvaseExtra.toFixed(2)}
+                              </Text>
+                            </View>
+                          )}
+
+                          {/* Etiqueta de canje */}
+                          {esCanje && cantidadCanje === d.cantidad ? (
+                            <View style={styles.envaseEntregadoRow}>
+                              <Ionicons name="checkmark-circle" size={14} color="#10B981" />
+                              <Text style={styles.envaseEntregadoText}>Canje total</Text>
+                            </View>
+                          ) : esCanje && cantidadCanje > 0 ? (
+                            <View style={styles.envaseEntregadoRow}>
+                              <Ionicons name="checkmark-circle" size={14} color="#F59E0B" />
+                              <Text style={[styles.envaseEntregadoText, { color: '#D97706' }]}>
+                                Canje parcial ({cantidadCanje} entregado{cantidadCanje !== 1 ? 's' : ''})
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={styles.envaseNoRow}>
+                              <Ionicons name="close-circle" size={14} color="#9CA3AF" />
+                              <Text style={[styles.envaseNoText, { color: '#9CA3AF' }]}>Sin canje</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  <Text style={styles.detalleVentaSeccionTitulo}>Concepto</Text>
+                  <View style={styles.detalleVentaProductoRow}>
+                    <Text style={styles.detalleVentaProductoNombre}>
+                      {egresoDetalleItem?.descripcion || 'Sin descripción'}
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              {/* Separador punteado */}
+              <View style={styles.detalleSeparadorPunteado} />
+
+              {/* Total al fondo */}
+              <View style={styles.detalleTotalFilaFinal}>
+                <Text style={styles.detalleTotalEtiquetaFinal}>TOTAL</Text>
+                <Text style={[styles.detalleTotalMontoFinal, { color: '#EF4444' }]}>
+                  -S/ {(egresoDetalleItem?.monto ?? 0).toFixed(2)}
+                </Text>
+              </View>
+
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Modal de Resumen de Ventas Seleccionadas */}
       <Modal
@@ -1087,6 +1491,9 @@ export default function FinanzasScreen() {
         onRequestClose={() => setMostrarModalResumen(false)}
       >
         <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setMostrarModalResumen(false)}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
           <View style={styles.modalResumenContent}>
             {/* Header del Modal */}
             <View style={styles.modalResumenHeader}>
@@ -1105,7 +1512,7 @@ export default function FinanzasScreen() {
               {/* Total General */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="cash" size={24} color="#10B981" />
+                  <FluentMoneyCalculator20RegularIcon size={24} color="#10B981" />
                   <Text style={styles.resumenCardTitle}>Total Generado</Text>
                 </View>
                 <Text style={styles.resumenTotalAmount}>
@@ -1119,16 +1526,32 @@ export default function FinanzasScreen() {
               {/* Desglose por Producto */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="cube" size={24} color="#3B82F6" />
+                  <VaadinStockIcon size={24} color="#3B82F6" />
                   <Text style={styles.resumenCardTitle}>Desglose por Producto</Text>
                 </View>
                 {calcularDesglosePorProducto().map((producto, index) => (
                   <View key={index} style={styles.resumenProductoItem}>
                     <View style={styles.resumenProductoInfo}>
-                      <Text style={styles.resumenProductoNombre}>{producto.nombre}</Text>
-                      <Text style={styles.resumenProductoCantidad}>
-                        {producto.cantidad} unidad{producto.cantidad !== 1 ? 'es' : ''}
+                      <Text style={styles.resumenProductoNombre}>
+                        {producto.nombre}{' '}
+                        <Text style={styles.resumenProductoCantidad}>— {producto.cantidad} unid.</Text>
                       </Text>
+                      {producto.intercambio.cantidad > 0 && (
+                        <View style={styles.resumenDesgloseSubrow}>
+                          <Text style={styles.resumenDesgloseArrow}>↳</Text>
+                          <Text style={styles.resumenDesgloseIntercambio}>
+                            {producto.intercambio.cantidad} Envase entregado
+                          </Text>
+                        </View>
+                      )}
+                      {producto.pagado.cantidad > 0 && (
+                        <View style={styles.resumenDesgloseSubrow}>
+                          <Text style={styles.resumenDesgloseArrow}>↳</Text>
+                          <Text style={styles.resumenDesglosePagado}>
+                            {producto.pagado.cantidad} Sin envase (+S/ {producto.precioEnvaseUnit.toFixed(2)} c/u)
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     <Text style={styles.resumenProductoTotal}>
                       S/ {producto.total.toFixed(2)}
@@ -1140,40 +1563,73 @@ export default function FinanzasScreen() {
               {/* Lista de Ventas */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="receipt" size={24} color="#8B5CF6" />
+                  <WhhCashregisterIcon size={24} color="#8B5CF6" />
                   <Text style={styles.resumenCardTitle}>Ventas Incluidas</Text>
                 </View>
-                {obtenerVentasSeleccionadasDetalle().map((venta) => (
-                  <View key={venta.id} style={styles.resumenVentaItem}>
-                    <View style={styles.resumenVentaInfo}>
-                      <Text style={styles.resumenVentaId}>Venta #{venta.id}</Text>
-                      <Text style={styles.resumenVentaFecha}>
-                        {formatearFecha(venta.fechaVenta)}
-                      </Text>
-                      <Text style={styles.resumenVentaCliente}>
-                        {venta.clienteNombre}
-                      </Text>
+                {obtenerVentasSeleccionadasDetalle().map((venta) => {
+                  const esCredito = venta.tipoVenta === 'CREDITO';
+                  const todosEntregados = venta.detalles.length > 0 && venta.detalles.every(d => esEnvaseEntregado(d));
+                  const sinEnvaseDetalles = venta.detalles.filter(d => !esEnvaseEntregado(d));
+                  const sinEnvase = sinEnvaseDetalles.length > 0;
+                  const sinEnvasePrecioUnit = sinEnvaseDetalles[0]?.precioEnvaseAplicado ?? 0;
+                  const sinEnvaseCantidad = sinEnvaseDetalles.reduce((s, d) => s + d.cantidad, 0);
+                  const envaseLabel = todosEntregados
+                    ? 'Envase entregado'
+                    : sinEnvase
+                      ? `Sin envase (+S/ ${sinEnvasePrecioUnit.toFixed(2)} x ${sinEnvaseCantidad})`
+                      : '';
+                  const envaseColor = todosEntregados ? '#10B981' : '#D97706';
+                  const envaseIcon: 'checkmark-circle' | 'alert-circle' = todosEntregados ? 'checkmark-circle' : 'alert-circle';
+                  return (
+                    <View key={`${venta.tipoVenta}-${venta.id}`} style={[
+                      styles.resumenTicketItem,
+                      { borderWidth: 1, borderColor: '#9CA3AF', borderRadius: 10, marginBottom: 10, backgroundColor: '#FFFFFF' },
+                    ]}>
+                      {/* Bloque izquierdo */}
+                      <View style={{ flex: 1, marginRight: 10 }}>
+                        <Text style={styles.resumenTicketCliente} numberOfLines={1}>
+                          {limpiarNombre(venta.clienteNombre)}
+                        </Text>
+                        {/* Productos vendidos */}
+                        {venta.detalles.length > 0 && (
+                          <Text style={styles.resumenTicketProductos} numberOfLines={2}>
+                            {venta.detalles.map(d => `${d.productoNombre} x${d.cantidad}`).join(' · ')}
+                          </Text>
+                        )}
+                        <Text style={styles.resumenTicketFecha}>
+                          {new Date(venta.fechaVenta).toLocaleString('es-PE', {
+                            day: '2-digit', month: '2-digit', year: 'numeric',
+                            hour: '2-digit', minute: '2-digit',
+                          })}
+                        </Text>
+                        {envaseLabel.length > 0 && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                            <Ionicons name={envaseIcon} size={12} color={envaseColor} />
+                            <Text style={[styles.resumenTicketEnvase, { color: envaseColor }]}>
+                              {envaseLabel}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      {/* Bloque derecho */}
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <Text style={[styles.resumenTicketMonto, { color: esCredito ? '#D97706' : '#059669' }]}>
+                          S/ {venta.total.toFixed(2)}
+                        </Text>
+                        <View style={[styles.ventaCardBadge, esCredito ? styles.ventaCardBadgeCredito : styles.ventaCardBadgeContado]}>
+                          <Text style={[styles.ventaCardBadgeText, { color: esCredito ? '#92400E' : '#065F46' }]}>
+                            {esCredito ? 'Cr\u00e9dito' : 'Contado'}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
-                    <Text style={styles.resumenVentaTotal}>
-                      S/ {venta.total.toFixed(2)}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             </ScrollView>
-
-            {/* Botón de cerrar */}
-            <TouchableOpacity 
-              style={styles.modalResumenBtnCerrar}
-              onPress={() => setMostrarModalResumen(false)}
-            >
-              <Text style={styles.modalResumenBtnCerrarText}>Cerrar</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </Modal>
-
-      {/* Modal de Resumen de Egresos Seleccionados */}
       <Modal
         visible={mostrarModalResumenEgresos}
         animationType="slide"
@@ -1181,6 +1637,9 @@ export default function FinanzasScreen() {
         onRequestClose={() => setMostrarModalResumenEgresos(false)}
       >
         <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setMostrarModalResumenEgresos(false)}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
           <View style={styles.modalResumenContent}>
             {/* Header del Modal */}
             <View style={styles.modalResumenHeader}>
@@ -1191,80 +1650,119 @@ export default function FinanzasScreen() {
             </View>
 
             {/* Contenido del Modal */}
-            <ScrollView 
+            <ScrollView
               style={styles.modalResumenBody}
               contentContainerStyle={styles.modalResumenBodyContent}
               showsVerticalScrollIndicator={false}
             >
-              {/* Total General */}
+              {/* ── Tarjeta Total Gastado ── */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="wallet" size={24} color="#EF4444" />
+                  <Ionicons name="wallet-outline" size={22} color="#EF4444" />
                   <Text style={styles.resumenCardTitle}>Total Gastado</Text>
                 </View>
-                <Text style={[styles.resumenTotalAmount, {color: '#EF4444'}]}>
+                <Text style={[styles.resumenTotalAmount, { color: '#EF4444', fontSize: 36, letterSpacing: -0.5 }]}>
                   -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
                 </Text>
                 <Text style={styles.resumenSubtitle}>
-                  De {egresosSeleccionados.size} egreso{egresosSeleccionados.size !== 1 ? 's' : ''} seleccionado{egresosSeleccionados.size !== 1 ? 's' : ''}
+                  {egresosSeleccionados.size} registro{egresosSeleccionados.size !== 1 ? 's' : ''} seleccionado{egresosSeleccionados.size !== 1 ? 's' : ''}
                 </Text>
               </View>
 
-              {/* Desglose por Tipo */}
+              {/* ── Resumen por Categoría ── */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="pricetag" size={24} color="#F59E0B" />
-                  <Text style={styles.resumenCardTitle}>Desglose por Tipo</Text>
+                  <Ionicons name="pie-chart-outline" size={22} color="#F59E0B" />
+                  <Text style={styles.resumenCardTitle}>Resumen por Categoría</Text>
                 </View>
                 {calcularDesglosePorTipo().map((tipo, index) => (
-                  <View key={index} style={styles.resumenProductoItem}>
+                  <View
+                    key={index}
+                    style={[styles.resumenProductoItem, { paddingVertical: 10 }]}
+                  >
                     <View style={styles.resumenProductoInfo}>
-                      <Text style={styles.resumenProductoNombre}>{tipo.nombre}</Text>
-                      <Text style={styles.resumenProductoCantidad}>
-                        {tipo.cantidad} egreso{tipo.cantidad !== 1 ? 's' : ''}
+                      <Text style={[styles.resumenProductoNombre, { fontSize: 14, fontWeight: '600', color: '#374151' }]}>
+                        {tipo.nombre}
+                      </Text>
+                      <Text style={[styles.resumenProductoCantidad, { fontSize: 12, color: '#9CA3AF', marginTop: 2 }]}>
+                        {tipo.cantidad} registro{tipo.cantidad !== 1 ? 's' : ''}
                       </Text>
                     </View>
-                    <Text style={[styles.resumenProductoTotal, {color: '#EF4444'}]}>
+                    <Text style={[styles.resumenProductoTotal, { color: '#EF4444', fontWeight: '700' }]}>
                       -S/ {tipo.total.toFixed(2)}
                     </Text>
                   </View>
                 ))}
               </View>
 
-              {/* Lista de Egresos */}
+              {/* ── Registros Incluidos ── */}
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="list" size={24} color="#8B5CF6" />
-                  <Text style={styles.resumenCardTitle}>Egresos Incluidos</Text>
+                  <Ionicons name="receipt-outline" size={22} color="#6366F1" />
+                  <Text style={styles.resumenCardTitle}>Registros Incluidos</Text>
                 </View>
-                {obtenerEgresosSeleccionadosDetalle().map((egreso) => (
-                  <View key={egreso.id} style={styles.resumenVentaItem}>
-                    <View style={styles.resumenVentaInfo}>
-                      <Text style={styles.resumenVentaId}>Egreso #{egreso.id}</Text>
-                      <Text style={styles.resumenVentaFecha}>
-                        {formatearFecha(egreso.fechaEgreso)}
-                      </Text>
-                      <Text style={styles.resumenVentaCliente}>
-                        {egreso.descripcion.length > 40 
-                          ? egreso.descripcion.substring(0, 40) + '...' 
-                          : egreso.descripcion}
+                {obtenerEgresosSeleccionadosDetalle().map((egreso, idx, arr) => {
+                  const esCompra = egreso.tipo === 'COMPRA_PRODUCTOS';
+                  const iconName = esCompra ? 'cart-outline' : 'person-outline';
+                  const iconColor = esCompra ? '#3B82F6' : '#F59E0B';
+                  const iconBg = esCompra ? '#EFF6FF' : '#FFFBEB';
+                  const tipoLabel = esCompra ? 'Compra de Productos' : 'Sueldo de Empleado';
+                  const entidadNombre = esCompra
+                    ? limpiarNombre(egreso.proveedorNombre ?? '')
+                    : limpiarNombre(egreso.empleadoNombre ?? '');
+                  const tituloItem = entidadNombre || tipoLabel;
+                  const subtituloItem = entidadNombre ? tipoLabel : (egreso.descripcion || null);
+                  const fechaFormateada = parseFechaEgreso(egreso.fechaEgreso).toLocaleDateString('es-PE', {
+                    day: '2-digit', month: 'short', year: 'numeric',
+                  }).replace('.', '') + ', ' + parseFechaEgreso(egreso.fechaEgreso).toLocaleTimeString('es-PE', {
+                    hour: '2-digit', minute: '2-digit',
+                  });
+
+                  return (
+                    <View
+                      key={egreso.id}
+                      style={{
+                        flexDirection: 'row', alignItems: 'flex-start',
+                        paddingVertical: 14, paddingHorizontal: 16, gap: 10,
+                        borderWidth: 1, borderColor: '#9CA3AF',
+                        borderRadius: 10, marginBottom: 10,
+                        backgroundColor: '#FFFFFF',
+                      }}
+                    >
+                      {/* Icono dinámico */}
+                      <View style={{
+                        width: 38, height: 38, borderRadius: 10,
+                        backgroundColor: iconBg,
+                        justifyContent: 'center', alignItems: 'center',
+                        flexShrink: 0, marginTop: 1,
+                      }}>
+                        <Ionicons name={iconName as any} size={18} color={iconColor} />
+                      </View>
+
+                      {/* Texto */}
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 16, fontWeight: '600', color: '#111827' }} numberOfLines={1}>
+                          {tituloItem}
+                        </Text>
+                        {subtituloItem ? (
+                          <Text style={{ fontSize: 13, color: '#6B7280' }} numberOfLines={1}>
+                            {subtituloItem.length > 45 ? subtituloItem.substring(0, 45) + '…' : subtituloItem}
+                          </Text>
+                        ) : null}
+                        <Text style={{ fontSize: 13, color: '#9CA3AF', marginTop: 1 }}>
+                          {fechaFormateada}
+                        </Text>
+                      </View>
+
+                      {/* Monto */}
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#EF4444', flexShrink: 0, marginTop: 2 }}>
+                        -S/ {egreso.monto.toFixed(2)}
                       </Text>
                     </View>
-                    <Text style={[styles.resumenVentaTotal, {color: '#EF4444'}]}>
-                      -S/ {egreso.monto.toFixed(2)}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             </ScrollView>
-
-            {/* Botón de cerrar */}
-            <TouchableOpacity 
-              style={styles.modalResumenBtnCerrar}
-              onPress={() => setMostrarModalResumenEgresos(false)}
-            >
-              <Text style={styles.modalResumenBtnCerrarText}>Cerrar</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -1277,6 +1775,334 @@ export default function FinanzasScreen() {
           cargarEgresos();
         }}
       />
+
+      {/* Modal Filtros Ingresos */}
+      <Modal
+        visible={modalFiltrosIngresosVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModalFiltrosIngresosVisible(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setModalFiltrosIngresosVisible(false)}>
+          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+            <View style={styles.filtrosModalHeader}>
+              <Text style={styles.filtrosModalTitle}>Filtros</Text>
+              <TouchableOpacity onPress={() => setModalFiltrosIngresosVisible(false)}>
+                <Ionicons name="close" size={24} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.filtrosModalLabel}>Período</Text>
+            <View style={styles.filtrosChipsGroup}>
+              {([
+                { value: 'TODOS', label: 'Todos' },
+                { value: 'HOY', label: 'Hoy' },
+                { value: 'AYER', label: 'Ayer' },
+                { value: 'PERSONALIZADO', label: 'Personalizado' },
+              ] as { value: 'TODOS' | 'HOY' | 'AYER' | 'PERSONALIZADO'; label: string }[]).map(({ value, label }) => (
+                <TouchableOpacity
+                  key={value}
+                  style={[styles.filtroTipoChip, filtroFechaRapida === value && styles.filtroTipoChipActive]}
+                  onPress={() => {
+                    if (value === 'PERSONALIZADO') {
+                      setMostrarModalFechaPersonalizada(true);
+                    } else {
+                      setFiltroFechaRapida(value);
+                      setFechaInicio(null);
+                      setFechaFin(null);
+                    }
+                  }}
+                >
+                  <Text style={[styles.filtroTipoChipText, filtroFechaRapida === value && styles.filtroTipoChipTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.filtrosModalLabel}>Tipo de Venta</Text>
+            <View style={styles.filtrosChipsGroup}>
+              <TouchableOpacity
+                style={[styles.filtroTipoChip, filtroTipo === 'CONTADO' && styles.filtroTipoChipContado]}
+                onPress={() => setFiltroTipo(filtroTipo === 'CONTADO' ? 'TODOS' : 'CONTADO')}
+              >
+                <Text style={[styles.filtroTipoChipText, filtroTipo === 'CONTADO' && { color: '#065F46', fontWeight: '600' }]}>Contado</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filtroTipoChip, filtroTipo === 'CREDITO' && styles.filtroTipoChipCredito]}
+                onPress={() => setFiltroTipo(filtroTipo === 'CREDITO' ? 'TODOS' : 'CREDITO')}
+              >
+                <Text style={[styles.filtroTipoChipText, filtroTipo === 'CREDITO' && { color: '#92400E', fontWeight: '600' }]}>Crédito</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.filtrosLimpiarBtn}
+              onPress={() => {
+                setFiltroFechaRapida('TODOS');
+                setFiltroTipo('TODOS');
+                setFechaInicio(null);
+                setFechaFin(null);
+                setModalFiltrosIngresosVisible(false);
+              }}
+            >
+              <Text style={styles.filtrosLimpiarText}>Limpiar filtros</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal Filtros Egresos */}
+      <Modal
+        visible={modalFiltrosEgresosVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModalFiltrosEgresosVisible(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setModalFiltrosEgresosVisible(false)}>
+          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+            <View style={styles.filtrosModalHeader}>
+              <Text style={styles.filtrosModalTitle}>Filtros</Text>
+              <TouchableOpacity onPress={() => setModalFiltrosEgresosVisible(false)}>
+                <Ionicons name="close" size={24} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.filtrosModalLabel}>Período</Text>
+            <View style={styles.filtrosChipsGroup}>
+              {([
+                { value: 'TODOS' as const, label: 'Todos' },
+                { value: 'HOY' as const, label: 'Hoy' },
+                { value: 'AYER' as const, label: 'Ayer' },
+                { value: 'PERSONALIZADO' as const, label: 'Personalizado' },
+              ]).map(({ value, label }) => (
+                <TouchableOpacity
+                  key={value}
+                  style={[styles.filtroTipoChip, filtroFechaEgresos === value && styles.filtroTipoChipActive]}
+                  onPress={() => {
+                    if (value === 'PERSONALIZADO') {
+                      setMostrarFechaPersonalizadaEgresos(true);
+                    } else {
+                      setFiltroFechaEgresos(value);
+                      if (value === 'TODOS') {
+                        setFechaInicioEgresos(null);
+                        setFechaFinEgresos(null);
+                      } else if (value === 'HOY') {
+                        const ini = new Date(); ini.setHours(0, 0, 0, 0);
+                        const fin = new Date(); fin.setHours(23, 59, 59, 999);
+                        setFechaInicioEgresos(ini);
+                        setFechaFinEgresos(fin);
+                      } else if (value === 'AYER') {
+                        const ini = new Date(); ini.setDate(ini.getDate() - 1); ini.setHours(0, 0, 0, 0);
+                        const fin = new Date(); fin.setDate(fin.getDate() - 1); fin.setHours(23, 59, 59, 999);
+                        setFechaInicioEgresos(ini);
+                        setFechaFinEgresos(fin);
+                      }
+                    }
+                  }}
+                >
+                  <Text style={[styles.filtroTipoChipText, filtroFechaEgresos === value && styles.filtroTipoChipTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.filtrosModalLabel}>Tipo de Egreso</Text>
+            <View style={styles.filtrosChipsGroup}>
+              {([
+                { value: '', label: 'Todos' },
+                { value: 'COMPRA_PRODUCTOS', label: 'Compras' },
+                { value: 'SUELDO_EMPLEADO', label: 'Sueldos' },
+              ]).map(({ value, label }) => (
+                <TouchableOpacity
+                  key={value}
+                  style={[styles.filtroTipoChip, tipoEgreso === value && styles.filtroTipoChipActive]}
+                  onPress={() => setTipoEgreso(value)}
+                >
+                  <Text style={[styles.filtroTipoChipText, tipoEgreso === value && styles.filtroTipoChipTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              style={styles.filtrosLimpiarBtn}
+              onPress={() => {
+                setFiltroFechaEgresos('TODOS');
+                setFechaInicioEgresos(null);
+                setFechaFinEgresos(null);
+                setTipoEgreso('');
+                setModalFiltrosEgresosVisible(false);
+              }}
+            >
+              <Text style={styles.filtrosLimpiarText}>Limpiar filtros</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal Fecha Personalizada Egresos */}
+      <FechaPersonalizadaModal
+        visible={mostrarFechaPersonalizadaEgresos}
+        onClose={() => setMostrarFechaPersonalizadaEgresos(false)}
+        onAplicar={(inicio, fin) => {
+          setFiltroFechaEgresos('PERSONALIZADO');
+          setFechaInicioEgresos(new Date(inicio + 'T00:00:00'));
+          setFechaFinEgresos(new Date(fin + 'T23:59:59'));
+          setMostrarFechaPersonalizadaEgresos(false);
+        }}
+      />
+
+      {/* Drawer KPI lateral */}
+      {drawerVisible && (
+        <Pressable
+          style={styles.drawerOverlay}
+          onPress={cerrarDrawer}
+        >
+          <Animated.View
+            style={[
+              styles.drawerContainer,
+              {
+                width: DRAWER_WIDTH,
+                transform: [{ translateX: drawerAnim }],
+              },
+            ]}
+          >
+            <Pressable onPress={() => {}} style={{ flex: 1 }}>
+              {/* Header del drawer */}
+              <View style={styles.drawerHeader}>
+                <Text style={styles.drawerTitle}>
+                  {activeTab === 'ingresos' ? 'Resumen de Ingresos' : 'Resumen de Egresos'}
+                </Text>
+                <TouchableOpacity onPress={cerrarDrawer}>
+                  <Ionicons name="close" size={24} color="#6B7280" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 20, gap: 16 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {activeTab === 'ingresos' ? (
+                  (() => {
+                    const res = calcularResumenFinanciero();
+                    return (
+                      <>
+                        {/* Total */}
+                        <View style={styles.drawerKpiCard}>
+                          <Text style={styles.drawerKpiLabel}>Total Ingresos</Text>
+                          <Text style={[styles.drawerKpiValue, { color: '#315762' }]}>
+                            S/ {res.total.toFixed(2)}
+                          </Text>
+                          <Text style={styles.drawerKpiSub}>
+                            {ventasFiltradas.length} venta{ventasFiltradas.length !== 1 ? 's' : ''}
+                          </Text>
+                        </View>
+
+                        {/* Contado */}
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View style={[styles.drawerKpiDot, { backgroundColor: '#10B981' }]} />
+                            <Text style={styles.drawerKpiLabel}>Contado</Text>
+                          </View>
+                          <Text style={[styles.drawerKpiValue, { color: '#10B981' }]}>
+                            S/ {res.contado.toFixed(2)}
+                          </Text>
+                        </View>
+
+                        {/* Crédito */}
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View style={[styles.drawerKpiDot, { backgroundColor: '#F59E0B' }]} />
+                            <Text style={styles.drawerKpiLabel}>Crédito</Text>
+                          </View>
+                          <Text style={[styles.drawerKpiValue, { color: '#F59E0B' }]}>
+                            S/ {res.credito.toFixed(2)}
+                          </Text>
+                          {res.porCobrar > 0 && (
+                            <Text style={styles.drawerKpiSub}>
+                              Por cobrar: S/ {res.porCobrar.toFixed(2)}
+                            </Text>
+                          )}
+                        </View>
+
+                        {/* Seleccionadas */}
+                        {ventasSeleccionadas.size > 0 && (
+                          <View style={[styles.drawerKpiCard, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }]}>
+                            <Text style={styles.drawerKpiLabel}>
+                              Seleccionadas ({ventasSeleccionadas.size})
+                            </Text>
+                            <Text style={[styles.drawerKpiValue, { color: '#059669' }]}>
+                              S/ {calcularTotalSeleccionadas().toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : (
+                  (() => {
+                    const compras = egresos.filter(e => e.tipo === 'COMPRA_PRODUCTOS').reduce((s, e) => s + e.monto, 0);
+                    const sueldos = egresos.filter(e => e.tipo === 'SUELDO_EMPLEADO').reduce((s, e) => s + e.monto, 0);
+                    const total = compras + sueldos;
+                    return (
+                      <>
+                        {/* Total */}
+                        <View style={styles.drawerKpiCard}>
+                          <Text style={styles.drawerKpiLabel}>Total Egresos</Text>
+                          <Text style={[styles.drawerKpiValue, { color: '#EF4444' }]}>
+                            -S/ {total.toFixed(2)}
+                          </Text>
+                          <Text style={styles.drawerKpiSub}>
+                            {egresos.length} registro{egresos.length !== 1 ? 's' : ''}
+                          </Text>
+                        </View>
+
+                        {/* Compras */}
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View style={[styles.drawerKpiDot, { backgroundColor: '#3B82F6' }]} />
+                            <Text style={styles.drawerKpiLabel}>Compras</Text>
+                          </View>
+                          <Text style={[styles.drawerKpiValue, { color: '#3B82F6' }]}>
+                            S/ {compras.toFixed(2)}
+                          </Text>
+                        </View>
+
+                        {/* Sueldos */}
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View style={[styles.drawerKpiDot, { backgroundColor: '#D97706' }]} />
+                            <Text style={styles.drawerKpiLabel}>Sueldos</Text>
+                          </View>
+                          <Text style={[styles.drawerKpiValue, { color: '#D97706' }]}>
+                            S/ {sueldos.toFixed(2)}
+                          </Text>
+                        </View>
+
+                        {/* Seleccionados */}
+                        {egresosSeleccionados.size > 0 && (
+                          <View style={[styles.drawerKpiCard, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
+                            <Text style={styles.drawerKpiLabel}>
+                              Seleccionados ({egresosSeleccionados.size})
+                            </Text>
+                            <Text style={[styles.drawerKpiValue, { color: '#EF4444' }]}>
+                              -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()
+                )}
+              </ScrollView>
+            </Pressable>
+          </Animated.View>
+        </Pressable>
+      )}
     </SafeAreaView>
   );
 }
@@ -1315,10 +2141,100 @@ const styles = StyleSheet.create({
   },
   filtrosContainer: {
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
+  },
+  searchFiltrosRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  filtrosBtnCompacto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#315762',
+    backgroundColor: '#F0F9FF',
+    position: 'relative',
+  },
+  filtrosBtnCompactoText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#315762',
+  },
+  filtrosBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  filtrosModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 32,
+    maxWidth: 600,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  filtrosModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    marginBottom: 16,
+  },
+  filtrosModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  filtrosModalLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 10,
+  },
+  filtrosChipsGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 20,
+  },
+  filtrosLimpiarBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+  },
+  filtrosLimpiarText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6B7280',
   },
   filtrosRow: {
     flexDirection: 'row',
@@ -1379,6 +2295,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#111827',
   },
+  searchInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  searchInputInner: {
+    flex: 1,
+    fontSize: 14,
+    color: '#111827',
+    padding: 0,
+  },
+  filtroTipoChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#F9FAFB',
+  },
+  filtroTipoChipActive: {
+    backgroundColor: '#315762',
+    borderColor: '#315762',
+  },
+  filtroTipoChipContado: {
+    backgroundColor: '#D1FAE5',
+    borderColor: '#059669',
+  },
+  filtroTipoChipCredito: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  filtrosDivisorVertical: {
+    width: 1,
+    height: 20,
+    backgroundColor: '#D1D5DB',
+    marginHorizontal: 2,
+  },
+  filtroTipoChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#6B7280',
+  },
+  filtroTipoChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
   filtroInputBusquedaInline: {
     flex: 1,
     backgroundColor: '#F9FAFB',
@@ -1389,6 +2356,16 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 14,
     color: '#111827',
+  },
+  btnLimpiarIcono: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
   },
   btnLimpiar: {
     flexDirection: 'row',
@@ -1431,53 +2408,155 @@ const styles = StyleSheet.create({
   totalValueSelected: {
     color: '#315762',
   },
-  listContainer: {
-    padding: 16,
+  // Filtros ingresos: limpiar alineado a la derecha
+  filtrosLimpiarRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 8,
   },
-  ventaCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  ventaHeader: {
+  btnLimpiarSutil: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#F9FAFB',
   },
-  checkbox: {
-    marginRight: 12,
-  },
-  ventaInfo: {
-    flex: 1,
-  },
-  ventaId: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#111827',
-    marginBottom: 2,
-  },
-  ventaFecha: {
-    fontSize: 13,
+  btnLimpiarSutilText: {
+    fontSize: 12,
+    fontWeight: '500',
     color: '#6B7280',
   },
-  ventaTotal: {
-    fontSize: 18,
+  // Resumen financiero de ingresos (3 columnas) — ultra-compacto
+  totalesResumenCard: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  totalesResumenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  totalesResumenItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  totalesResumenDivider: {
+    width: 1,
+    height: 38,
+    backgroundColor: '#E5E7EB',
+  },
+  totalesResumenLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#9CA3AF',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  totalesResumenContado: {
+    fontSize: 16,
     fontWeight: '700',
     color: '#10B981',
   },
-  ventaDetalles: {
+  totalesResumenCredito: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#F59E0B',
+  },
+  totalesResumenPorCobrar: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#D97706',
+    marginTop: 1,
+  },
+  totalesResumenTotal: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#315762',
+  },
+  totalesResumenSelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 6,
+    paddingTop: 6,
     borderTopWidth: 1,
     borderTopColor: '#F3F4F6',
-    paddingTop: 12,
-    gap: 6,
   },
+  totalesResumenSelLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#6B7280',
+  },
+  totalesResumenSelValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#315762',
+  },
+  // Tarjeta venta: acordeón compacto
+  ventaCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    paddingHorizontal: 25,
+    paddingVertical: 15,
+    marginBottom: 13,
+    borderWidth: 1,
+    borderColor: '#6B7280',
+  },
+  ventaCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  ventaCardCliente: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+    flex: 1,
+    marginRight: 8,
+  },
+  ventaCardFechaHora: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    flexShrink: 0,
+  },
+  ventaCardBadge: {
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  ventaCardBadgeContado: {
+    backgroundColor: '#D1FAE5',
+  },
+  ventaCardBadgeCredito: {
+    backgroundColor: '#FEF3C7',
+  },
+  ventaCardBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  ventaCardTotal: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  // Tarjeta seleccionada (modo galería)
+  ventaCardSelected: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
+    borderWidth: 1.5,
+  },
+  // Fila de detalle (expandido)
   ventaDetalle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   ventaDetalleText: {
     fontSize: 13,
@@ -1552,6 +2631,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     height: '90%',
     paddingTop: 8,
+    maxWidth: 700,
+    alignSelf: 'center' as const,
+    width: '100%',
   },
   modalResumenHeader: {
     flexDirection: 'row',
@@ -1572,7 +2654,7 @@ const styles = StyleSheet.create({
   },
   modalResumenBodyContent: {
     padding: 16,
-    paddingBottom: 100,
+    paddingBottom: 8,
   },
   resumenCard: {
     backgroundColor: '#F9FAFB',
@@ -1587,8 +2669,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   resumenCardTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: '700',
     color: '#111827',
   },
   resumenTotalAmount: {
@@ -1606,9 +2688,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
+    borderRadius: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
   },
   resumenProductoInfo: {
     flex: 1,
@@ -1661,27 +2746,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#10B981',
   },
-  modalResumenBtnCerrar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+
+  egresosAddBtn: {
     backgroundColor: '#315762',
-    marginHorizontal: 16,
-    marginBottom: 16,
-    paddingVertical: 16,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  modalResumenBtnCerrarText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
   },
   separadorFiltros: {
     height: 1,
@@ -1700,9 +2772,503 @@ const styles = StyleSheet.create({
     gap: 6,
     minWidth: 110,
   },
+  listContainer: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 20,
+  },
   btnRegistrarEgresoText: {
     fontSize: 13,
     fontWeight: '500',
     color: '#FFFFFF',
+  },
+  // Paginación
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  pageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#315762',
+    minWidth: 130,       
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    borderColor: '#D1D5DB',
+  },
+  pageBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#315762',
+  },
+  pageBtnTextDisabled: {
+    color: '#D1D5DB',
+  },
+  pageInfo: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#6B7280',
+  },
+  // Footer de selección inteligente
+  selectionFooter: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  selectionFooterInner: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: 8,
+  },
+  selectionFooterInnerPC: {
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  selectionFooterInfo: {
+    flex: 1,
+  },
+  selectionFooterCount: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  selectionFooterTotal: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#315762',
+  },
+  selectionFooterBtnPage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#315762',
+  },
+  selectionFooterBtnPageText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#315762',
+  },
+  selectionFooterBtnClear: {
+    padding: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectionFooterBtnResumen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#315762',
+  },
+  selectionFooterBtnResumenText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  // Modal detalle de venta
+  detalleVentaContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '85%',
+    paddingTop: 8,
+    maxWidth: 700,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  detalleVentaHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    gap: 10,
+  },
+  detalleVentaCliente: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  detalleVentaFecha: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  detalleVentaBody: {
+    padding: 16,
+  },
+  detalleVentaTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 12,
+  },
+  detalleVentaTotalLabel: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  detalleVentaTotalMonto: {
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  // Total al fondo del modal (separador punteado + fila final)
+  detalleSeparadorPunteado: {
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#D1D5DB',
+    marginVertical: 16,
+  },
+  detalleTotalFilaFinal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  detalleTotalEtiquetaFinal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#9CA3AF',
+    letterSpacing: 1.2,
+  },
+  detalleTotalMontoFinal: {
+    fontSize: 30,
+    fontWeight: 'bold',
+    color: '#111827',
+  },
+  detalleVentaCreditoCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+  },
+  detalleVentaCreditoEstado: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  detalleVentaCreditoSaldo: {
+    fontSize: 13,
+    color: '#D97706',
+    marginTop: 2,
+  },
+  detalleVentaCreditoPagado: {
+    fontSize: 13,
+    color: '#059669',
+    marginTop: 2,
+  },
+  detalleVentaSeccionTitulo: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#9CA3AF',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  detalleVentaProductoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 6,
+  },
+  detalleVentaProductoNombre: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  detalleVentaProductoPrecio: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  detalleVentaProductoSubtotal: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#315762',
+  },
+  // Envase en modal detalle individual (solo texto+icono, sin fondo)
+  detalleVentaTicketPrecioRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  // Indicadores de envase (idénticos a ventas.tsx)
+  envaseEntregadoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 3,
+  },
+  envaseEntregadoText: {
+    fontSize: 12,
+    color: '#10B981',
+    fontWeight: '600',
+  },
+  envaseNoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 3,
+  },
+  envaseNoText: {
+    fontSize: 12,
+    color: '#D97706',
+    fontWeight: '600',
+  },
+  // Desglose por producto — filas jerárquicas
+  resumenDesgloseSubrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+    gap: 4,
+  },
+  resumenDesgloseArrow: {
+    fontSize: 14,
+    color: '#9CA3AF',
+  },
+  resumenDesgloseIntercambio: {
+    fontSize: 14,
+    color: '#059669',
+  },
+  resumenDesglosePagado: {
+    fontSize: 14,
+    color: '#3B82F6',
+  },
+  // Ticket style para Ventas Incluidas (flex-row, sin cajas)
+  resumenTicketItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  resumenTicketCliente: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 2,
+  },
+  resumenTicketProductos: {
+    fontSize: 14,
+    color: '#374151',
+    marginBottom: 2,
+  },
+  resumenTicketFecha: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    marginBottom: 2,
+  },
+  resumenTicketEnvase: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  resumenTicketMonto: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  // Tarjeta egreso seleccionada
+  egresoCardSelected: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1.5,
+  },
+  // Badges de tipo egreso
+  egresoCardBadgeCompra: {
+    backgroundColor: '#DBEAFE',
+  },
+  egresoCardBadgeSueldo: {
+    backgroundColor: '#FEF3C7',
+  },
+  // ── PC layout styles ──
+  searchFiltrosRowPC: {
+    flexDirection: 'column' as const,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  searchFiltrosInner: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  searchFiltrosInnerPC: {
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+  },
+  totalesResumenInnerPC: {
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  tabsContainerPC: {
+    flexDirection: 'column' as const,
+  },
+  tabsInner: {
+    flex: 1,
+    flexDirection: 'row' as const,
+  },
+  tabsInnerPC: {
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  listContentPC: {
+    padding: 16,
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  pcGrid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'space-between' as const,
+    gap: 10,
+  },
+  pcGridItem: {
+    width: '48%',
+  },
+  paginationContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  paginationInner: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  paginationInnerPC: {
+    maxWidth: 1000,
+    alignSelf: 'center' as const,
+    width: '100%',
+  },
+  // Botón KPI en barra de búsqueda
+  kpiBtnCompacto: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#315762',
+    backgroundColor: '#F0F9FF',
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+  },
+  // Drawer overlay
+  drawerOverlay: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    zIndex: 100,
+  },
+  // Drawer contenedor
+  drawerContainer: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    bottom: 0,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 4, height: 0 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 16,
+  },
+  // Header del drawer
+  drawerHeader: {
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  drawerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  // Tarjetas KPI dentro del drawer
+  drawerKpiCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#374151',
+  },
+  drawerKpiRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 4,
+  },
+  drawerKpiDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  drawerKpiLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#111827',
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  drawerKpiValue: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: -0.5,
+  },
+  drawerKpiSub: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    marginTop: 4,
   },
 });

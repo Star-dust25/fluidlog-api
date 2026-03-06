@@ -38,7 +38,7 @@ export default function LoginForm() {
 
     setIsLoading(true);
     try {
-      const userData = await login(username.trim(), password);
+      const userData = await login(username.trim(), password.trim());
       clearAllErrors();
       
       // Redirigir al dashboard correspondiente según el rol
@@ -90,6 +90,9 @@ export default function LoginForm() {
         autoCapitalize="none"
         autoCorrect={false}
         editable={!isLoading}
+        leftIcon="person-outline"
+        keyboardType="email-address"
+        textContentType="username"
       />
 
       <Input
@@ -100,8 +103,11 @@ export default function LoginForm() {
         error={getError('password')}
         isPassword
         autoCapitalize="none"
+        autoCorrect={false}
         editable={!isLoading}
         onSubmitEditing={handleLogin}
+        leftIcon="lock-closed-outline"
+        textContentType="password"
       />
 
       <Button

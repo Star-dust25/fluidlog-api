@@ -1,33 +1,29 @@
 package com.gaswater.gaswater.dto.ventacredito;
 
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.Value;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class VentaCreditoResponse {
-    private Long id;
-    private Long clienteCreditoId;
-    private String clienteCreditoNombre;
-    private String clienteCreditoTelefono;
-    private BigDecimal montoTotal;
-    private BigDecimal montoPagado;
-    private BigDecimal saldoPendiente;
-    private LocalDateTime fechaVenta;
-    private LocalDate fechaVencimiento;
-    private String estado;
-    private LocalDateTime ultimoRecordatorio;
-    private String observaciones;
-    private Long usuarioRegistroId;
-    private String usuarioRegistroNombre;
-    private List<DetalleVentaCreditoResponse> detalles;
+
+    Long id;
+    Long clienteCreditoId;
+    String clienteCreditoNombre;
+    String clienteCreditoTelefono;
+    BigDecimal montoTotal;
+    BigDecimal montoPagado;
+    BigDecimal saldoPendiente;
+    LocalDateTime fechaVenta;
+    LocalDate fechaVencimiento;
+    String estado;
+    LocalDateTime ultimoRecordatorio;
+    String observaciones;
+    Long usuarioRegistroId;
+    String usuarioRegistroNombre;
+    List<DetalleVentaCreditoResponse> detalles;
 }

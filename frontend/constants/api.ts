@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 export const API_BASE_URL = __DEV__ 
   ? Platform.OS === 'web'
     ? 'http://localhost:8080/api'
-    : 'http://192.168.1.24:8080/api'  // IP local actualizada
+    : 'http://192.168.1.9:8080/api'  // IP local actualizada
   : 'https://tu-servidor.com/api';
 
 export const API_ENDPOINTS = {
@@ -40,6 +40,9 @@ export const API_ENDPOINTS = {
   // Egresos
   EGRESOS: '/egresos',
   EGRESOS_PERIODO: '/egresos/periodo',
+
+  // Proveedores
+  PROVEEDORES: '/proveedores',
   
   // Clientes a crédito
   CLIENTES_CREDITO: '/clientes-credito',
@@ -57,4 +60,9 @@ export const API_ENDPOINTS = {
   // Dashboard
   DASHBOARD_ADMIN: '/dashboard/admin',
   DASHBOARD_EMPLEADO: '/dashboard/empleado',
+
+  // Préstamos de Envases
+  PRESTAMOS_ENVASE: '/prestamos-envase',
+  PRESTAMOS_ENVASE_PENDIENTES: '/prestamos-envase/pendientes',
+  PRESTAMOS_ENVASE_BUSCAR: '/prestamos-envase/buscar',
 } as const;

@@ -9,12 +9,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/clientes-credito")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
 public class ClienteCreditoController {
 
     private final ClienteCreditoService clienteCreditoService;
@@ -26,19 +26,16 @@ public class ClienteCreditoController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<ClienteCreditoResponse> obtenerPorId(@PathVariable Long id) {
         return ResponseEntity.ok(clienteCreditoService.obtenerPorId(id));
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<List<ClienteCreditoResponse>> obtenerTodos() {
         return ResponseEntity.ok(clienteCreditoService.listarTodos());
     }
 
     @GetMapping("/activos")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<List<ClienteCreditoResponse>> obtenerActivos() {
         return ResponseEntity.ok(clienteCreditoService.listarActivos());
     }
@@ -59,7 +56,6 @@ public class ClienteCreditoController {
     }
 
     @GetMapping("/buscar")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLEADO')")
     public ResponseEntity<List<ClienteCreditoResponse>> buscar(@RequestParam String term) {
         return ResponseEntity.ok(clienteCreditoService.buscar(term));
     }

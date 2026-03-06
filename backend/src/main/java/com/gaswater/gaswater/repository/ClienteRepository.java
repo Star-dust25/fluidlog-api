@@ -3,12 +3,10 @@ package com.gaswater.gaswater.repository;
 import com.gaswater.gaswater.entity.Cliente;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.stereotype.Repository;
-
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-@Repository
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     Optional<Cliente> findByDni(String dni);
@@ -23,5 +21,5 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
             "OR LOWER(c.apellidoPaterno) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
             "OR LOWER(c.apellidoMaterno) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
             "OR c.dni LIKE CONCAT('%', :searchTerm, '%')")
-    List<Cliente> searchClientes(String searchTerm);
+    List<Cliente> searchClientes(@Param("searchTerm") String searchTerm);
 }

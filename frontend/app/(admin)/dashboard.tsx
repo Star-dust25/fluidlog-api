@@ -1,26 +1,41 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, useWindowDimensions } from 'react-native';
+import ResponsiveWrapper from '@/components/ui/ResponsiveWrapper';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '@/contexts/AuthContext';
 import StatsCard from '@/components/common/StatsCard';
 import { API_BASE_URL, API_ENDPOINTS } from '@/constants/api';
+import {
+  IngresosHoyIcon,
+  EgresosHoyIcon,
+  BalanceDiaIcon,
+  StockVentaIcon,
+  EnvasesPrestadosIcon,
+} from '@/components/ui/custom-icons';
+import { Ionicons } from '@expo/vector-icons';
 
 interface DashboardData {
   totalVentasHoy: number;
   totalEgresosHoy: number;
-  totalClientes: number;
-  stockBidonesAgua: number;
-  stockBalonesGas: number;
+  gananciaHoy: number;
+  stockListoParaVenta: number;
+  envasesPrestados: number;
+  stockVacio: number;
 }
 
 export default function AdminDashboard() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DashboardData | null>(null);
+  // Ref para saber si ya hay datos cargados sin introducirlo como dependencia reactiva
+  const tieneDataRef = useRef(false);
 
-  const cargarDatos = async () => {
+  const { width } = useWindowDimensions();
+  const esPC = width > 768;
+
+  const cargarDatos = async (silencioso = false) => {
     try {
-      setLoading(true);
+      if (!silencioso) setLoading(true);
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.DASHBOARD_ADMIN}`, {
         headers: {
           'Authorization': `Bearer ${user?.token}`,
@@ -31,6 +46,7 @@ export default function AdminDashboard() {
       if (response.ok) {
         const result = await response.json();
         setData(result);
+        tieneDataRef.current = true;
       }
     } catch (error) {
       console.error('Error cargando dashboard:', error);
@@ -41,68 +57,96 @@ export default function AdminDashboard() {
 
   useFocusEffect(
     React.useCallback(() => {
-      cargarDatos();
+      // tieneDataRef.current no es reactivo: leer el ref no re-crea el callback
+      cargarDatos(tieneDataRef.current);
     }, [])
   );
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.content}>
-        {/* Bienvenida */}
-        <View style={styles.welcomeSection}>
-          <Text style={styles.welcomeTitle}>
-            ¡Bienvenid@, {user?.nombreCompleto}!
-          </Text>
-          <Text style={styles.welcomeSubtitle}>Panel de Administración</Text>
-        </View>
-
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 0, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+      <ResponsiveWrapper maxWidth={1200} style={styles.content}>
         {/* Tarjetas estadisticas */}
-        {loading ? (
+        {loading && data === null ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#3B82F6" />
+            <ActivityIndicator size="large" color="#315762" />
           </View>
         ) : (
-          <View style={styles.statsSection}>
-            <StatsCard
-              title="Ventas Hoy"
-              value={`S/ ${(data?.totalVentasHoy || 0).toFixed(2)}`}
-              icon="cash-outline"
-              color="success"
-            />
-            
-            <StatsCard
-              title="Productos"
-              value={`${(data?.stockBidonesAgua || 0) + (data?.stockBalonesGas || 0)}`}
-              icon="cube-outline"
-              color="primary"
-            />
-            
-            <StatsCard
-              title="Clientes"
-              value={`${data?.totalClientes || 0}`}
-              icon="people-outline"
-              color="primary"
-            />
-            
-            <StatsCard
-              title="Egresos Hoy"
-              value={`S/ ${(data?.totalEgresosHoy || 0).toFixed(2)}`}
-              icon="trending-down-outline"
-              color="error"
-            />
+          <View style={[styles.statsSection, esPC && styles.statsSectionGrid, esPC && { paddingTop: 32 }]}>
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Ingresos Hoy"
+                value={`S/ ${(data?.totalVentasHoy || 0).toFixed(2)}`}
+                customIcon={<IngresosHoyIcon size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color="success"
+                subtitle="Ventas del día"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
+
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Egresos Hoy"
+                value={`S/ ${(data?.totalEgresosHoy || 0).toFixed(2)}`}
+                customIcon={<EgresosHoyIcon size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color="error"
+                subtitle="Gastos del día"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
+
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Balance del Día"
+                value={`S/ ${(data?.gananciaHoy || 0).toFixed(2)}`}
+                customIcon={<BalanceDiaIcon size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color={(data?.gananciaHoy ?? 0) >= 0 ? "success" : "error"}
+                subtitle="Ingresos − Egresos"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
+
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Envases cargados"
+                value={`${data?.stockListoParaVenta || 0}`}
+                customIcon={<StockVentaIcon size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color="primary"
+                subtitle="Envases llenos"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
+
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Envases Vacíos"
+                value={`${data?.stockVacio || 0}`}
+                customIcon={<Ionicons name="archive-outline" size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color="secondary"
+                subtitle="Envases vacíos en stock"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
+
+            <View style={esPC ? styles.cardHalf : styles.cardFull}>
+              <StatsCard
+                title="Envases Prestados"
+                value={`${data?.envasesPrestados || 0}`}
+                customIcon={<EnvasesPrestadosIcon size={esPC ? 33 : 24} color="#FFFFFF" />}
+                color="warning"
+                subtitle="Pendientes"
+                valueSize={esPC ? 33 : undefined}
+                titleSize={esPC ? 15 : undefined}
+              />
+            </View>
           </View>
         )}
-
-        {/* Acciones rápidas */}
-        <View style={styles.quickActionsCard}>
-          <Text style={styles.quickActionsTitle}>
-            Acciones Rápidas
-          </Text>
-          <Text style={styles.quickActionsText}>
-            Usa las pestañas inferiores para navegar por el sistema
-          </Text>
-        </View>
-      </View>
+     
+      </ResponsiveWrapper>
     </ScrollView>
   );
 }
@@ -113,24 +157,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFEFEF',
   },
   content: {
-    padding: 16,
-  },
-  welcomeSection: {
-    marginBottom: 24,
-  },
-  welcomeTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
-  welcomeSubtitle: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginTop: 4,
+    padding: 10,
   },
   statsSection: {
-    gap: 16,
-    marginBottom: 24,
+    gap: 2,
+  },
+  statsSectionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 0,
+  },
+  cardFull: {
+    width: '100%',
+    marginBottom: 8,
+  },
+  cardHalf: {
+    width: '48.5%',
+    minHeight: 150,
+    marginBottom: 16,
+    
   },
   quickActionsCard: {
     backgroundColor: '#FFFFFF',

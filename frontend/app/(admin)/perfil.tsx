@@ -15,27 +15,35 @@ export default function PerfilScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        {/* Avatar y nombre */}
-        <View style={styles.profileSection}>
+      <View style={styles.centerWrapper}>
+        <View style={styles.card}>
+          {/* Avatar */}
           <View style={styles.avatarContainer}>
-            <Ionicons name="person" size={60} color="#FFFFFF" />
+            <Ionicons name="person" size={52} color="#315762" />
           </View>
+
+          {/* Nombre */}
           <Text style={styles.name}>{user?.nombreCompleto}</Text>
+
+          {/* Badge Rol */}
           <View style={styles.roleBadge}>
-            <Ionicons name="shield-checkmark" size={16} color="#315762" />
+            <Ionicons name="shield-checkmark" size={13} color="#0D9488" />
             <Text style={styles.roleText}>{user?.rol}</Text>
           </View>
-        </View>
 
-        {/* Botón cerrar sesión */}
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={() => setModalVisible(true)}
-        >
-          <Ionicons name="log-out-outline" size={24} color="#FFFFFF" />
-          <Text style={styles.logoutButtonText}>Cerrar Sesión</Text>
-        </TouchableOpacity>
+          {/* Divider */}
+          <View style={styles.divider} />
+
+          {/* Botón cerrar sesión */}
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={() => setModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="log-out-outline" size={20} color="#EF4444" />
+            <Text style={styles.logoutButtonText}>Cerrar sesión</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Modal de confirmación */}
@@ -52,7 +60,6 @@ export default function PerfilScreen() {
             <Text style={styles.modalMessage}>
               ¿Estás seguro que deseas salir de tu cuenta?
             </Text>
-            
             <View style={styles.modalButtons}>
               <TouchableOpacity
                 style={[styles.modalButton, styles.modalButtonCancel]}
@@ -60,7 +67,6 @@ export default function PerfilScreen() {
               >
                 <Text style={styles.modalButtonCancelText}>Cancelar</Text>
               </TouchableOpacity>
-              
               <TouchableOpacity
                 style={[styles.modalButton, styles.modalButtonConfirm]}
                 onPress={handleLogout}
@@ -80,68 +86,82 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F3F4F6',
   },
-  content: {
+  centerWrapper: {
     flex: 1,
-    padding: 24,
-    justifyContent: 'space-between',
-  },
-  profileSection: {
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 40,
+    paddingHorizontal: 24,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingVertical: 36,
+    paddingHorizontal: 32,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 6,
   },
   avatarContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#315762',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#E0F2F1',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
   },
   name: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: 22,
+    fontWeight: '800',
     color: '#111827',
-    marginBottom: 12,
+    marginBottom: 10,
     textAlign: 'center',
   },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E0F2F1',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    gap: 6,
+    backgroundColor: '#F0FDF4',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
   },
   roleText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#315762',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0D9488',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  divider: {
+    width: '100%',
+    height: 1,
+    backgroundColor: '#F3F4F6',
+    marginVertical: 28,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#EF4444',
-    paddingVertical: 16,
+    gap: 8,
+    width: '100%',
+    paddingVertical: 13,
     borderRadius: 12,
-    gap: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    backgroundColor: '#FFF5F5',
   },
   logoutButtonText: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#EF4444',
   },
   modalOverlay: {
     flex: 1,

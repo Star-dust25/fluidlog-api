@@ -7,7 +7,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 
 @Data
@@ -30,10 +29,13 @@ public class ProductoRequest {
     @NotNull(message = "El tipo de producto es obligatorio")
     private TipoProducto tipo;
 
-    @NotNull(message = "El estado del producto es obligatorio")
     private EstadoProducto estado;
 
     @NotNull(message = "El stock actual es obligatorio")
     @Min(value = 0, message = "El stock no puede ser negativo")
     private Integer stockActual;
+
+    @Builder.Default
+    @Min(value = 0, message = "El stock de vacíos no puede ser negativo")
+    private Integer cantidadInicialVacio = 0;
 }

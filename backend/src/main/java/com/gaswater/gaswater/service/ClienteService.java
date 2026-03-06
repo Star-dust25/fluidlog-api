@@ -7,9 +7,7 @@ import com.gaswater.gaswater.repository.ClienteRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -19,12 +17,13 @@ public class ClienteService {
 
     @Transactional
     public ClienteResponse crear(ClienteRequest request) {
-        if (clienteRepository.existsByDni(request.getDni())) {
-            throw new RuntimeException("Ya existe un cliente con el DNI: " + request.getDni());
+        if (request.getDni() != null && !request.getDni().isBlank()
+                && clienteRepository.existsByDni(request.getDni())) {
+            throw new IllegalArgumentException("Ya existe un cliente con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && clienteRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Ya existe un cliente con el email: " + request.getEmail());
+            throw new IllegalArgumentException("Ya existe un cliente con el email: " + request.getEmail());
         }
 
         Cliente cliente = Cliente.builder()
@@ -39,50 +38,48 @@ public class ClienteService {
                 .activo(true)
                 .build();
 
-        cliente = clienteRepository.save(cliente);
-        return mapToResponse(cliente);
+        return mapToResponse(clienteRepository.save(cliente));
     }
 
     @Transactional(readOnly = true)
     public ClienteResponse obtenerPorId(Long id) {
-        Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id: " + id));
-        return mapToResponse(cliente);
+        return mapToResponse(findClienteById(id));
     }
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> obtenerTodos() {
         return clienteRepository.findAll().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> obtenerActivos() {
         return clienteRepository.findByActivoTrue().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> buscar(String searchTerm) {
         return clienteRepository.searchClientes(searchTerm).stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional
     public ClienteResponse actualizar(Long id, ClienteRequest request) {
-        Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id: " + id));
+        Cliente cliente = findClienteById(id);
 
-        if (!cliente.getDni().equals(request.getDni()) && clienteRepository.existsByDni(request.getDni())) {
-            throw new RuntimeException("Ya existe un cliente con el DNI: " + request.getDni());
+        if (request.getDni() != null && !request.getDni().isBlank()
+                && !request.getDni().equals(cliente.getDni())
+                && clienteRepository.existsByDni(request.getDni())) {
+            throw new IllegalArgumentException("Ya existe un cliente con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && !request.getEmail().equals(cliente.getEmail())
                 && clienteRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Ya existe un cliente con el email: " + request.getEmail());
+            throw new IllegalArgumentException("Ya existe un cliente con el email: " + request.getEmail());
         }
 
         cliente.setNombres(request.getNombres());
@@ -93,25 +90,26 @@ public class ClienteService {
         cliente.setEmail(request.getEmail());
         cliente.setFechaNacimiento(request.getFechaNacimiento());
 
-        cliente = clienteRepository.save(cliente);
-        return mapToResponse(cliente);
+        return mapToResponse(clienteRepository.save(cliente));
     }
 
     @Transactional
     public void eliminar(Long id) {
-        Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id: " + id));
+        Cliente cliente = findClienteById(id);
         cliente.setActivo(false);
         clienteRepository.save(cliente);
     }
 
     @Transactional
     public ClienteResponse cambiarEstado(Long id, boolean activo) {
-        Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente no encontrado con id: " + id));
+        Cliente cliente = findClienteById(id);
         cliente.setActivo(activo);
-        cliente = clienteRepository.save(cliente);
-        return mapToResponse(cliente);
+        return mapToResponse(clienteRepository.save(cliente));
+    }
+
+    private Cliente findClienteById(Long id) {
+        return clienteRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado con id: " + id));
     }
 
     private ClienteResponse mapToResponse(Cliente cliente) {

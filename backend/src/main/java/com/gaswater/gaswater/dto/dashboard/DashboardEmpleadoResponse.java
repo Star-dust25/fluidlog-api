@@ -1,20 +1,19 @@
 package com.gaswater.gaswater.dto.dashboard;
 
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.Value;
 
 import java.math.BigDecimal;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class DashboardEmpleadoResponse {
 
-    private BigDecimal totalVentasMes;
-    private Long cantidadVentasMes;
-    private Integer stockBidonesAgua;
-    private Integer stockBalonesGas;
+    BigDecimal totalVentasHoy;
+    Long cantidadVentasHoy;
+    BigDecimal totalVentasMes;
+    Long cantidadVentasMes;
+    Integer stockListoParaVenta;
+    Integer stockBidonesAgua;
+    Integer stockBalonesGas;
 }

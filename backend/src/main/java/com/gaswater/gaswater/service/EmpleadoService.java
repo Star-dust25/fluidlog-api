@@ -7,9 +7,8 @@ import com.gaswater.gaswater.repository.EmpleadoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -20,11 +19,11 @@ public class EmpleadoService {
     @Transactional
     public EmpleadoResponse crear(EmpleadoRequest request) {
         if (empleadoRepository.existsByDni(request.getDni())) {
-            throw new RuntimeException("Ya existe un empleado con el DNI: " + request.getDni());
+            throw new IllegalArgumentException("Ya existe un empleado con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && empleadoRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Ya existe un empleado con el email: " + request.getEmail());
+            throw new IllegalArgumentException("Ya existe un empleado con el email: " + request.getEmail());
         }
 
         Empleado empleado = Empleado.builder()
@@ -40,50 +39,47 @@ public class EmpleadoService {
                 .activo(true)
                 .build();
 
-        empleado = empleadoRepository.save(empleado);
-        return mapToResponse(empleado);
+        return mapToResponse(empleadoRepository.save(empleado));
     }
 
     @Transactional(readOnly = true)
     public EmpleadoResponse obtenerPorId(Long id) {
-        Empleado empleado = empleadoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con id: " + id));
-        return mapToResponse(empleado);
+        return mapToResponse(findEmpleadoById(id));
     }
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> obtenerTodos() {
         return empleadoRepository.findAll().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> obtenerActivos() {
         return empleadoRepository.findByActivoTrue().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> buscar(String searchTerm) {
         return empleadoRepository.searchEmpleados(searchTerm).stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional
     public EmpleadoResponse actualizar(Long id, EmpleadoRequest request) {
-        Empleado empleado = empleadoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con id: " + id));
+        Empleado empleado = findEmpleadoById(id);
 
-        if (!empleado.getDni().equals(request.getDni()) && empleadoRepository.existsByDni(request.getDni())) {
-            throw new RuntimeException("Ya existe un empleado con el DNI: " + request.getDni());
+        if (!empleado.getDni().equals(request.getDni())
+                && empleadoRepository.existsByDni(request.getDni())) {
+            throw new IllegalArgumentException("Ya existe un empleado con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && !request.getEmail().equals(empleado.getEmail())
                 && empleadoRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Ya existe un empleado con el email: " + request.getEmail());
+            throw new IllegalArgumentException("Ya existe un empleado con el email: " + request.getEmail());
         }
 
         empleado.setNombres(request.getNombres());
@@ -95,39 +91,37 @@ public class EmpleadoService {
         empleado.setFechaNacimiento(request.getFechaNacimiento());
         empleado.setSueldo(request.getSueldo());
 
-        empleado = empleadoRepository.save(empleado);
-        return mapToResponse(empleado);
+        return mapToResponse(empleadoRepository.save(empleado));
     }
 
     @Transactional
     public void eliminar(Long id) {
-        Empleado empleado = empleadoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con id: " + id));
+        Empleado empleado = findEmpleadoById(id);
         empleado.setActivo(false);
         empleadoRepository.save(empleado);
     }
 
     @Transactional
     public EmpleadoResponse cambiarEstado(Long id, boolean activo) {
-        Empleado empleado = empleadoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con id: " + id));
+        Empleado empleado = findEmpleadoById(id);
         empleado.setActivo(activo);
-        empleado = empleadoRepository.save(empleado);
-        return mapToResponse(empleado);
+        return mapToResponse(empleadoRepository.save(empleado));
     }
 
     @Transactional
-    public EmpleadoResponse actualizarSueldo(Long id, java.math.BigDecimal nuevoSueldo) {
-        Empleado empleado = empleadoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con id: " + id));
-
-        if (nuevoSueldo == null || nuevoSueldo.compareTo(java.math.BigDecimal.ZERO) <= 0) {
-            throw new RuntimeException("El sueldo debe ser mayor que 0");
+    public EmpleadoResponse actualizarSueldo(Long id, BigDecimal nuevoSueldo) {
+        if (nuevoSueldo == null || nuevoSueldo.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El sueldo debe ser mayor que 0");
         }
 
+        Empleado empleado = findEmpleadoById(id);
         empleado.setSueldo(nuevoSueldo);
-        empleado = empleadoRepository.save(empleado);
-        return mapToResponse(empleado);
+        return mapToResponse(empleadoRepository.save(empleado));
+    }
+
+    private Empleado findEmpleadoById(Long id) {
+        return empleadoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Empleado no encontrado con id: " + id));
     }
 
     private EmpleadoResponse mapToResponse(Empleado empleado) {

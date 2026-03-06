@@ -1,11 +1,13 @@
 import { Tabs, Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
-import { View, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 
 export default function EmpleadoLayout() {
   const { user, isLoading, isAuthenticated } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const esPC = width > 768;
 
   if (isLoading) {
     return (
@@ -26,10 +28,14 @@ export default function EmpleadoLayout() {
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
-          borderTopColor: '#E5E7EB',
+          borderTopWidth: esPC ? 2 : 1,
+          borderTopColor: esPC ? '#D1D5DB' : '#E5E7EB',
           paddingHorizontal: 20,
-          paddingBottom: 8,
-          height: 65,
+          paddingBottom: esPC ? 8 : 8,
+          height: esPC ? 72 : 65,
+        },
+        tabBarLabelStyle: {
+          fontSize: esPC ? 16 : 12,
         },
         headerStyle: {
           backgroundColor: '#315762',
@@ -52,8 +58,8 @@ export default function EmpleadoLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="stats-chart" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="stats-chart" size={24} color={color} />
           ),
         }}
       />
@@ -61,8 +67,8 @@ export default function EmpleadoLayout() {
         name="productos"
         options={{
           title: 'Productos',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cube" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="cube" size={24} color={color} />
           ),
         }}
       />
@@ -70,8 +76,8 @@ export default function EmpleadoLayout() {
         name="ventas"
         options={{
           title: 'Ventas',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cart" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="cart" size={24} color={color} />
           ),
         }}
       />
@@ -80,6 +86,15 @@ export default function EmpleadoLayout() {
         options={{
           title: 'Perfil',
           href: null, // Ocultar de la barra de tabs
+        }}
+      />
+      <Tabs.Screen
+        name="nueva-venta"
+        options={{
+          title: 'Nueva Venta',
+          href: null,
+          headerShown: false,
+          tabBarStyle: { display: 'none' },
         }}
       />
     </Tabs>

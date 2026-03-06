@@ -27,7 +27,7 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request, Persona persona) {
         if (usuarioRepository.existsByUsername(request.getUsername())) {
-            throw new RuntimeException("El username ya existe");
+            throw new IllegalArgumentException("El username ya existe");
         }
 
         Usuario usuario = Usuario.builder()
@@ -40,16 +40,7 @@ public class AuthService {
 
         usuario = usuarioRepository.save(usuario);
 
-        String jwtToken = jwtService.generateToken(usuario);
-
-        return AuthResponse.builder()
-                .token(jwtToken)
-                .usuarioId(usuario.getId())
-                .username(usuario.getUsername())
-                .rol(usuario.getRol())
-                .personaId(usuario.getPersona().getId())
-                .nombreCompleto(usuario.getPersona().getNombreCompleto())
-                .build();
+        return buildAuthResponse(usuario, jwtService.generateToken(usuario));
     }
 
     @Transactional(readOnly = true)
@@ -63,13 +54,15 @@ public class AuthService {
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
 
         if (!usuario.getActivo()) {
-            throw new RuntimeException("Usuario inactivo");
+            throw new IllegalArgumentException("Usuario inactivo");
         }
 
-        String jwtToken = jwtService.generateToken(usuario);
+        return buildAuthResponse(usuario, jwtService.generateToken(usuario));
+    }
 
+    private AuthResponse buildAuthResponse(Usuario usuario, String token) {
         return AuthResponse.builder()
-                .token(jwtToken)
+                .token(token)
                 .usuarioId(usuario.getId())
                 .username(usuario.getUsername())
                 .rol(usuario.getRol())

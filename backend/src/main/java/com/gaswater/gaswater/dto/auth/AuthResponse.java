@@ -1,25 +1,21 @@
 package com.gaswater.gaswater.dto.auth;
 
 import com.gaswater.gaswater.entity.enums.Rol;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.Value;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class AuthResponse {
 
-    private String token;
+    String token;
 
     @Builder.Default
-    private String tipo = "Bearer";
+    String tipo = "Bearer";
 
-    private Long usuarioId;
-    private String username;
-    private Rol rol;
-    private Long personaId;
-    private String nombreCompleto;
+    Long usuarioId;
+    String username;
+    Rol rol;
+    Long personaId;
+    String nombreCompleto;
 }

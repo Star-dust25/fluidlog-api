@@ -1,19 +1,20 @@
 package com.gaswater.gaswater.service;
 
 import com.gaswater.gaswater.dto.producto.ProductoRequest;
+import com.gaswater.gaswater.dto.producto.ProductoUpdateRequest;
 import com.gaswater.gaswater.dto.producto.ProductoResponse;
 import com.gaswater.gaswater.entity.Producto;
+import com.gaswater.gaswater.entity.enums.EstadoProducto;
 import com.gaswater.gaswater.entity.enums.TipoProducto;
 import com.gaswater.gaswater.repository.ProductoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -22,40 +23,59 @@ public class ProductoService {
     private final ProductoRepository productoRepository;
 
     @Transactional
-    public ProductoResponse crear(ProductoRequest request) {
-        Producto producto = Producto.builder()
-                .nombre(request.getNombre())
+    public List<ProductoResponse> crear(ProductoRequest request) {
+        String nombre = request.getNombre().trim();
+
+        if (productoRepository.existsByNombreIgnoreCaseAndTipoAndActivoTrue(nombre, request.getTipo())) {
+            throw new IllegalArgumentException("Ya existe un producto registrado con esta marca y tipo");
+        }
+
+        Producto productoCarga = Producto.builder()
+                .nombre(nombre)
                 .descripcion(request.getDescripcion())
                 .precio(request.getPrecio())
                 .tipo(request.getTipo())
-                .estado(request.getEstado())
+                .estado(EstadoProducto.CARGA)
                 .stockActual(request.getStockActual())
                 .activo(true)
                 .build();
+        productoCarga = productoRepository.save(productoCarga);
 
-        producto = productoRepository.save(producto);
-        return mapToResponse(producto);
+        int stockInicialVacio = request.getCantidadInicialVacio() != null
+                ? request.getCantidadInicialVacio()
+                : 0;
+
+        Producto productoVacio = Producto.builder()
+                .nombre(nombre)
+                .descripcion(request.getDescripcion())
+                .precio(request.getPrecio())
+                .tipo(request.getTipo())
+                .estado(EstadoProducto.VACIO)
+                .stockActual(stockInicialVacio)
+                .activo(true)
+                .build();
+        productoVacio = productoRepository.save(productoVacio);
+
+        return List.of(mapToResponse(productoCarga), mapToResponse(productoVacio));
     }
 
     @Transactional(readOnly = true)
     public ProductoResponse obtenerPorId(Long id) {
-        Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado con id: " + id));
-        return mapToResponse(producto);
+        return mapToResponse(findProductoById(id));
     }
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerTodos() {
         return productoRepository.findAll().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerActivos() {
         return productoRepository.findByActivoTrue().stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -63,27 +83,24 @@ public class ProductoService {
         if (fechaInicio == null && fechaFin == null) {
             return obtenerActivos();
         }
-        if (fechaInicio != null && fechaFin == null) {
-            fechaFin = LocalDate.now();
-        }
 
-        if (fechaInicio == null) {
-            fechaInicio = LocalDate.of(2020, 1, 1);
-        }
+        LocalDate inicio = fechaInicio != null ? fechaInicio : LocalDate.of(2000, 1, 1);
+        LocalDate fin = fechaFin != null ? fechaFin : LocalDate.now();
 
-        LocalDateTime inicioDateTime = fechaInicio.atStartOfDay();
-        LocalDateTime finDateTime = fechaFin.atTime(LocalTime.MAX);
+        LocalDateTime inicioDateTime = inicio.atStartOfDay();
+        LocalDateTime finDateTime = fin.atTime(LocalTime.MAX);
 
-        return productoRepository.findByActivoTrueAndFechaIngresoBetween(inicioDateTime, finDateTime).stream()
+        return productoRepository.findByActivoTrueAndFechaIngresoBetween(inicioDateTime, finDateTime)
+                .stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerPorTipo(TipoProducto tipo) {
         return productoRepository.findByTipoAndActivoTrue(tipo).stream()
                 .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -93,42 +110,87 @@ public class ProductoService {
                 .sum();
     }
 
+    @Transactional(readOnly = true)
+    public Integer obtenerStockPorEstado(EstadoProducto estado) {
+        return productoRepository.findByEstadoAndActivoTrue(estado).stream()
+                .mapToInt(Producto::getStockActual)
+                .sum();
+    }
+
     @Transactional
     public ProductoResponse actualizar(Long id, ProductoRequest request) {
-        Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado con id: " + id));
+        Producto producto = findProductoById(id);
 
-        producto.setNombre(request.getNombre());
+        producto.setNombre(request.getNombre().trim());
         producto.setDescripcion(request.getDescripcion());
         producto.setPrecio(request.getPrecio());
         producto.setTipo(request.getTipo());
-        producto.setEstado(request.getEstado());
         producto.setStockActual(request.getStockActual());
 
-        producto = productoRepository.save(producto);
-        return mapToResponse(producto);
+        if (request.getEstado() != null) {
+            producto.setEstado(request.getEstado());
+        }
+
+        return mapToResponse(productoRepository.save(producto));
+    }
+
+    @Transactional
+    public List<ProductoResponse> actualizarPar(Long idCarga, ProductoUpdateRequest request) {
+        Producto carga = findProductoById(idCarga);
+
+        Optional<Producto> vacioOpt = productoRepository
+                .findEquivalentePorTipoNombreYEstado(carga.getTipo(), carga.getNombre(), EstadoProducto.VACIO);
+
+        carga.setNombre(request.getNombre());
+        carga.setDescripcion(request.getDescripcion());
+        carga.setPrecio(request.getPrecio());
+        carga = productoRepository.save(carga);
+
+        if (vacioOpt.isPresent()) {
+            Producto vacio = vacioOpt.get();
+            vacio.setNombre(request.getNombre());
+            vacio.setDescripcion(request.getDescripcion());
+            vacio.setPrecio(request.getPrecio());
+            Producto vacioGuardado = productoRepository.save(vacio);
+            return List.of(mapToResponse(carga), mapToResponse(vacioGuardado));
+        }
+
+        return List.of(mapToResponse(carga));
     }
 
     @Transactional
     public void eliminar(Long id) {
-        Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado con id: " + id));
+        Producto producto = findProductoById(id);
         producto.setActivo(false);
         productoRepository.save(producto);
     }
 
     @Transactional
     public void actualizarStock(Long id, Integer cantidad) {
-        Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado con id: " + id));
+        Producto producto = findProductoById(id);
 
         int nuevoStock = producto.getStockActual() + cantidad;
         if (nuevoStock < 0) {
-            throw new RuntimeException("Stock insuficiente para el producto: " + producto.getNombre());
+            throw new IllegalArgumentException("Stock insuficiente para el producto: " + producto.getNombre());
         }
 
         producto.setStockActual(nuevoStock);
         productoRepository.save(producto);
+    }
+
+    @Transactional(readOnly = true)
+    public Integer obtenerStockVacioDisponible(Long productoCargaId) {
+        Producto productoCarga = findProductoById(productoCargaId);
+        return productoRepository
+                .findEquivalentePorTipoNombreYEstado(
+                        productoCarga.getTipo(), productoCarga.getNombre(), EstadoProducto.VACIO)
+                .map(Producto::getStockActual)
+                .orElse(0);
+    }
+
+    private Producto findProductoById(Long id) {
+        return productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado con id: " + id));
     }
 
     private ProductoResponse mapToResponse(Producto producto) {

@@ -1,11 +1,14 @@
 import { Tabs, Redirect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
-import { View, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { DashboardIcon, ProductosIcon, VentasIcon, PersonalIcon, FinanzasIcon } from '@/components/ui/custom-tab-icons';
+import { PerfilIcon } from '@/components/ui/custom-icons';
 
 export default function AdminLayout() {
   const { user, isLoading, isAuthenticated } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const esPC = width > 768;
 
   if (isLoading) {
     return (
@@ -26,10 +29,14 @@ export default function AdminLayout() {
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
-          borderTopColor: '#E5E7EB',
+          borderTopWidth: esPC ? 2 : 1,
+          borderTopColor: esPC ? '#D1D5DB' : '#E5E7EB',
           paddingHorizontal: 20,
-          paddingBottom: 8,
-          height: 65,
+          paddingBottom: esPC ? 8 : 8,
+          height: esPC ? 72 : 65,
+        },
+        tabBarLabelStyle: {
+          fontSize: esPC ? 16 : 12,
         },
         headerStyle: {
           backgroundColor: '#315762',
@@ -43,7 +50,7 @@ export default function AdminLayout() {
             style={styles.profileButton}
             onPress={() => router.push('/(admin)/perfil')}
           >
-            <Ionicons name="person-circle" size={28} color="#FFFFFF" />
+            <PerfilIcon size={28} color="#FFFFFF" />
           </TouchableOpacity>
         ),
       }}
@@ -52,8 +59,8 @@ export default function AdminLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="stats-chart" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <DashboardIcon size={esPC ? 24 : 24} color={color} />
           ),
         }}
       />
@@ -61,8 +68,9 @@ export default function AdminLayout() {
         name="productos"
         options={{
           title: 'Productos',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cube" size={size} color={color} />
+          href: '/(admin)/productos',
+          tabBarIcon: ({ color }) => (
+            <ProductosIcon size={esPC ? 24 : 24} color={color} />
           ),
         }}
       />
@@ -70,8 +78,8 @@ export default function AdminLayout() {
         name="ventas"
         options={{
           title: 'Ventas',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cart" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <VentasIcon size={esPC ? 24 : 24} color={color} />
           ),
         }}
       />
@@ -79,8 +87,8 @@ export default function AdminLayout() {
         name="personal"
         options={{
           title: 'Personal',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <PersonalIcon size={esPC ? 24 : 24} color={color} />
           ),
         }}
       />
@@ -88,8 +96,8 @@ export default function AdminLayout() {
         name="finanzas"
         options={{
           title: 'Finanzas',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="wallet" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <FinanzasIcon size={esPC ? 24 : 24} color={color} />
           ),
         }}
       />

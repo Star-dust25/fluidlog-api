@@ -1,21 +1,19 @@
 package com.gaswater.gaswater.dto.ventacredito;
 
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import lombok.Value;
 import java.math.BigDecimal;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Value
 @Builder
 public class DetalleVentaCreditoResponse {
-    private Long id;
-    private Long productoId;
-    private String productoNombre;
-    private Integer cantidad;
-    private BigDecimal precioUnitario;
-    private BigDecimal subtotal;
+
+    Long id;
+    Long productoId;
+    String productoNombre;
+    Integer cantidad;
+    BigDecimal precioUnitario;
+    BigDecimal precioEnvaseAplicado;
+    BigDecimal subtotal;
+    Boolean canje;
 }

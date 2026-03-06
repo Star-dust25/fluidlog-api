@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TextInputProps, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, TextInput, TextInputProps, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
-  containerClassName?: string;
   isPassword?: boolean;
+  leftIcon?: keyof typeof Ionicons.glyphMap;
 }
 
 export default function Input({
   label,
   error,
-  containerClassName = '',
   isPassword = false,
+  leftIcon,
   ...props
 }: InputProps) {
   const [showPassword, setShowPassword] = useState(false);
@@ -21,13 +21,33 @@ export default function Input({
   return (
     <View style={styles.container}>
       {label && <Text style={styles.label}>{label}</Text>}
-      <View style={styles.inputContainer}>
+      <View
+        style={[
+          styles.inputContainer,
+          !!error && styles.inputContainerError,
+        ]}
+      >
+        {leftIcon && (
+          <Ionicons
+            name={leftIcon}
+            size={18}
+            color="#9CA3AF"
+            style={styles.leftIcon}
+          />
+        )}
         <TextInput
-          style={[styles.input, error ? styles.inputError : null, isPassword && styles.inputWithIcon]}
+          style={[
+            styles.input,
+            leftIcon ? styles.inputWithLeftIcon : null,
+            isPassword ? styles.inputWithRightIcon : null,
+            Platform.OS === 'web' ? ({ outline: 'none' } as any) : null,
+          ]}
           placeholderTextColor="#9CA3AF"
           secureTextEntry={isPassword && !showPassword}
           textContentType={isPassword ? 'none' : undefined}
           autoComplete={isPassword ? 'off' : undefined}
+          // @ts-ignore
+          outlineStyle="none"
           {...props}
         />
         {isPassword && (
@@ -37,8 +57,8 @@ export default function Input({
           >
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-              size={24}
-              color="#6B7280"
+              size={20}
+              color="#9CA3AF"
             />
           </TouchableOpacity>
         )}
@@ -52,43 +72,47 @@ export default function Input({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   errorContainer: {
-    minHeight: 1,
-    marginTop: 1,
+    minHeight: 18,
+    marginTop: 4,
   },
   label: {
     color: '#374151',
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '600',
     marginBottom: 8,
+    letterSpacing: 0.2,
   },
   inputContainer: {
-    position: 'relative',
-  },
-  input: {
-    backgroundColor: '#EFEFEF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: '#1F2937',
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 12,
   },
-  inputWithIcon: {
-    paddingRight: 48,
-  },
-  inputError: {
-    borderWidth: 2,
+  inputContainerError: {
     borderColor: '#EF4444',
   },
+  leftIcon: {
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: 13,
+    fontSize: 15,
+    color: '#1F2937',
+  },
+  inputWithLeftIcon: {},
+  inputWithRightIcon: {
+    paddingRight: 4,
+  },
   eyeButton: {
-    position: 'absolute',
-    right: 12,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    padding: 4,
+    padding: 6,
+    marginLeft: 4,
   },
   error: {
     color: '#EF4444',
