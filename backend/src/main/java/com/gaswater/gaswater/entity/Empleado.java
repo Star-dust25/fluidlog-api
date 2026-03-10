@@ -21,7 +21,7 @@ import java.math.BigDecimal;
 public class Empleado extends Persona {
 
     @NotNull(message = "El sueldo es obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false, message = "El sueldo debe ser mayor que 0")
+    @DecimalMin(value = "0.0", inclusive = true, message = "El sueldo no puede ser negativo")
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal sueldo;
 }

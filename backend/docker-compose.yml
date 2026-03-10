@@ -1,0 +1,38 @@
+services:
+  postgres-db:
+    image: postgres:17
+    container_name: gaswater-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: gaswater_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gaswater_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    image: eclipse-temurin:21-jre
+    container_name: gaswater-backend
+    command: java -jar /app/gaswater-0.0.1-SNAPSHOT.jar
+    volumes:
+      - ./target/gaswater-0.0.1-SNAPSHOT.jar:/app/gaswater-0.0.1-SNAPSHOT.jar
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    environment:
+      - DB_URL=jdbc:postgresql://postgres-db:5432/gaswater_db
+      - DB_USER=postgres
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+
+volumes:
+  postgres_data:

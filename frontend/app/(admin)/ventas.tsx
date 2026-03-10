@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -9,21 +9,20 @@ import {
   ActivityIndicator,
   RefreshControl,
   Modal,
-  Alert,
   Pressable,
   Platform,
   useWindowDimensions,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { TotalGeneralIcon } from '@/components/ui/custom-icons';
-import { useAuth } from '@/contexts/AuthContext';
-import { API_BASE_URL, API_ENDPOINTS } from '@/constants/api';
-import { useNuevaVentaRoute } from '@/hooks/use-nueva-venta-route';
-import FechaPersonalizadaModal from '@/components/productos/FechaPersonalizadaModal';
-import { router, useFocusEffect } from 'expo-router';
-import ResponsiveWrapper from '@/components/ui/ResponsiveWrapper';
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { TotalGeneralIcon } from "@/components/ui/custom-icons";
+import { API_ENDPOINTS } from "@/constants/api";
+import { apiClient } from "@/services/apiClient";
+import { useNuevaVentaRoute } from "@/hooks/use-nueva-venta-route";
+import FechaPersonalizadaModal from "@/components/modals/FechaPersonalizadaModal";
+import { router, useFocusEffect } from "expo-router";
+import ResponsiveWrapper from "@/components/ui/ResponsiveWrapper";
 
-type TipoVenta = 'CONTADO' | 'CREDITO';
+type TipoVenta = "CONTADO" | "CREDITO";
 
 interface DetalleVenta {
   id: number;
@@ -33,7 +32,6 @@ interface DetalleVenta {
   precioUnitario: number;
   precioEnvaseAplicado: number;
   subtotal: number;
-  /** true = cliente entregó envase vacío (canje); false = sin canje */
   canje: boolean;
 }
 
@@ -47,28 +45,38 @@ interface Venta {
   clienteId: number;
   clienteNombre: string;
   detalles: DetalleVenta[];
-  // campos solo para crédito
   estado?: string;
   montoPagado?: number;
   fechaVencimiento?: string;
 }
 
-// Elimina apellidos placeholder "NA" que vienen del backend
 const limpiarNombre = (nombre: string): string =>
   nombre
-    .split(' ')
-    .filter(p => p.toLowerCase() !== 'na')
-    .join(' ')
+    .split(" ")
+    .filter((p) => p.toLowerCase() !== "na")
+    .join(" ")
     .trim();
 
 const formatearFechaAmigable = (fechaStr: string): string => {
-  const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const [anio, mes, dia] = fechaStr.split('-').map(Number);
+  const meses = [
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+  ];
+  const [anio, mes, dia] = fechaStr.split("-").map(Number);
   return `${dia} de ${meses[mes - 1]}, ${anio}`;
 };
 
 export default function VentasScreen() {
-  const { user } = useAuth();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const nuevaVentaRoute = useNuevaVentaRoute();
@@ -76,35 +84,37 @@ export default function VentasScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fechaModalVisible, setFechaModalVisible] = useState(false);
-  const [filtroActivo, setFiltroActivo] = useState<'total' | 'hoy' | 'ayer' | 'personalizado'>('total');
-  const [fechaPersonalizada, setFechaPersonalizada] = useState<{ inicio?: string; fin?: string }>({});
-
-  // Filtros de búsqueda inline
-  const [busqueda, setBusqueda] = useState('');
-  const [filtroTipo, setFiltroTipo] = useState<'TODAS' | TipoVenta>('TODAS');
+  const [filtroActivo, setFiltroActivo] = useState<
+    "total" | "hoy" | "ayer" | "personalizado"
+  >("total");
+  const [fechaPersonalizada, setFechaPersonalizada] = useState<{
+    inicio?: string;
+    fin?: string;
+  }>({});
+  const [busqueda, setBusqueda] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState<"TODAS" | TipoVenta>("TODAS");
   const [modalFiltrosVisible, setModalFiltrosVisible] = useState(false);
-
-  // Estado para modal de detalles
-  const [ventaSeleccionada, setVentaSeleccionada] = useState<Venta | null>(null);
+  const [ventaSeleccionada, setVentaSeleccionada] = useState<Venta | null>(
+    null,
+  );
   const [detalleModalVisible, setDetalleModalVisible] = useState(false);
   const [isMarcandoPagado, setIsMarcandoPagado] = useState(false);
-
-  // Modal de confirmación de pago
   const [confirmPagoVisible, setConfirmPagoVisible] = useState(false);
-  const [ventaPendientePago, setVentaPendientePago] = useState<Venta | null>(null);
-
-  // Modal de resultado (éxito / error)
-  const [resultModal, setResultModal] = useState<{ visible: boolean; tipo: 'success' | 'error'; mensaje: string }>({
-    visible: false, tipo: 'success', mensaje: '',
+  const [ventaPendientePago, setVentaPendientePago] = useState<Venta | null>(
+    null,
+  );
+  const [resultModal, setResultModal] = useState<{
+    visible: boolean;
+    tipo: "success" | "error";
+    mensaje: string;
+  }>({
+    visible: false,
+    tipo: "success",
+    mensaje: "",
   });
   const resultTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Silent-fetch: marca si ya hay datos cargados, evita closure obsoleto
   const hasLoadedRef = useRef(false);
-  // Cleanup: evita setState en componente que perdió foco
   const isActiveRef = useRef(true);
-
-  // Paginación
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
 
@@ -115,7 +125,7 @@ export default function VentasScreen() {
       return () => {
         isActiveRef.current = false;
       };
-    }, [])  // [] correcto: sin dependencias de estado → sin bucle
+    }, []),
   );
 
   const obtenerFechaLocal = () => {
@@ -123,30 +133,22 @@ export default function VentasScreen() {
     const offsetPeru = -5 * 60;
     const offsetLocal = ahora.getTimezoneOffset();
     const diffMinutes = offsetPeru - offsetLocal;
-    const fechaPeru = new Date(ahora.getTime() + diffMinutes * 60000);
-    return fechaPeru;
+    return new Date(ahora.getTime() + diffMinutes * 60000);
   };
 
   const fetchVentas = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
     try {
-      const [resContado, resCredito] = await Promise.all([
-        fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS}`, {
-          headers: { Authorization: `Bearer ${user?.token}` },
-        }),
-        fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS_CREDITO}`, {
-          headers: { Authorization: `Bearer ${user?.token}` },
-        }),
+      const [contado, creditoRaw] = await Promise.all([
+        apiClient<Venta[]>(API_ENDPOINTS.VENTAS),
+        apiClient<any[]>(API_ENDPOINTS.VENTAS_CREDITO),
       ]);
 
-      const contado: Venta[] = resContado.ok ? await resContado.json() : [];
-      const creditoRaw: any[] = resCredito.ok ? await resCredito.json() : [];
-
-      const credito: Venta[] = creditoRaw.map(c => ({
+      const credito: Venta[] = creditoRaw.map((c) => ({
         id: c.id,
         fechaVenta: c.fechaVenta,
         total: c.montoTotal,
-        tipoVenta: 'CREDITO' as const,
+        tipoVenta: "CREDITO" as const,
         usuarioId: c.usuarioRegistroId,
         usuarioNombre: c.usuarioRegistroNombre,
         clienteId: c.clienteCreditoId,
@@ -162,19 +164,27 @@ export default function VentasScreen() {
         const fb = b.fechaVenta ? new Date(b.fechaVenta).getTime() : 0;
         return fb - fa;
       });
+
       if (!isActiveRef.current) return;
       setVentas(all);
       hasLoadedRef.current = true;
-    } catch (error) {
-      if (isActiveRef.current) console.error('Error al cargar ventas:', error);
+    } catch {
+      // silencioso
     } finally {
-      if (isActiveRef.current) { setLoading(false); setRefreshing(false); }
+      if (isActiveRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
-  const aplicarFiltro = (tipo: 'total' | 'hoy' | 'ayer' | 'personalizado', fechaInicio?: string, fechaFin?: string) => {
+  const aplicarFiltro = (
+    tipo: "total" | "hoy" | "ayer" | "personalizado",
+    fechaInicio?: string,
+    fechaFin?: string,
+  ) => {
     setFiltroActivo(tipo);
-    if (tipo === 'personalizado' && fechaInicio && fechaFin) {
+    if (tipo === "personalizado" && fechaInicio && fechaFin) {
       setFechaPersonalizada({ inicio: fechaInicio, fin: fechaFin });
     }
   };
@@ -209,89 +219,104 @@ export default function VentasScreen() {
   const ejecutarPago = async (ventaId: number) => {
     setIsMarcandoPagado(true);
     try {
-      const res = await fetch(
-        `${API_BASE_URL}${API_ENDPOINTS.VENTAS_CREDITO_MARCAR_PAGADO}/${ventaId}/marcar-pagado`,
-        { method: 'PATCH', headers: { Authorization: `Bearer ${user?.token}` } }
+      await apiClient(
+        `${API_ENDPOINTS.VENTAS_CREDITO}/${ventaId}/marcar-pagado`,
+        { method: "PATCH" },
       );
-      if (res.ok) {
-        setVentas(prev =>
-          prev.map(v =>
-            v.id === ventaId && v.tipoVenta === 'CREDITO'
-              ? { ...v, estado: 'PAGADO', montoPagado: v.total }
-              : v
-          )
-        );
-        setVentaSeleccionada(prev =>
-          prev ? { ...prev, estado: 'PAGADO', montoPagado: prev.total } : prev
-        );
-        setResultModal({ visible: true, tipo: 'success', mensaje: 'Crédito marcado como pagado correctamente.' });
-        // Auto-cierre a los 3 segundos
-        resultTimerRef.current = setTimeout(() => {
-          setResultModal(r => ({ ...r, visible: false }));
-          setDetalleModalVisible(false);
-        }, 3000);
-      } else {
-        const body = await res.json().catch(() => ({}));
-        setResultModal({ visible: true, tipo: 'error', mensaje: body.message || 'No se pudo actualizar el crédito.' });
-      }
-    } catch {
-      setResultModal({ visible: true, tipo: 'error', mensaje: 'No se pudo conectar con el servidor.' });
+      setVentas((prev) =>
+        prev.map((v) =>
+          v.id === ventaId && v.tipoVenta === "CREDITO"
+            ? { ...v, estado: "PAGADO", montoPagado: v.total }
+            : v,
+        ),
+      );
+      setVentaSeleccionada((prev) =>
+        prev ? { ...prev, estado: "PAGADO", montoPagado: prev.total } : prev,
+      );
+      setResultModal({
+        visible: true,
+        tipo: "success",
+        mensaje: "Crédito marcado como pagado correctamente.",
+      });
+      resultTimerRef.current = setTimeout(() => {
+        setResultModal((r) => ({ ...r, visible: false }));
+        setDetalleModalVisible(false);
+      }, 2000);
+    } catch (error: any) {
+      setResultModal({
+        visible: true,
+        tipo: "error",
+        mensaje: error.message || "No se pudo actualizar el crédito.",
+      });
     } finally {
       setIsMarcandoPagado(false);
     }
   };
 
-  // Filtrado reactivo con useMemo (fecha + tipo + búsqueda, todo client-side)
   const ventasFiltradas = useMemo(() => {
     const fechaLocal = obtenerFechaLocal();
-
     return ventas.filter((v) => {
-      // Filtro de búsqueda por nombre
       const matchCliente = v.clienteNombre
         .toLowerCase()
         .includes(busqueda.toLowerCase().trim());
-
-      // Filtro por tipo de venta
-      const matchTipo = filtroTipo === 'TODAS' || v.tipoVenta === filtroTipo;
-
-      // Filtro por fecha
+      const matchTipo = filtroTipo === "TODAS" || v.tipoVenta === filtroTipo;
       let matchFecha = true;
-      if (filtroActivo !== 'total' && v.fechaVenta) {
+      if (filtroActivo !== "total" && v.fechaVenta) {
         const fechaVenta = new Date(v.fechaVenta);
-        if (filtroActivo === 'hoy') {
-          const hoy = new Date(fechaLocal.getFullYear(), fechaLocal.getMonth(), fechaLocal.getDate());
-          const manana = new Date(hoy); manana.setDate(hoy.getDate() + 1);
+        if (filtroActivo === "hoy") {
+          const hoy = new Date(
+            fechaLocal.getFullYear(),
+            fechaLocal.getMonth(),
+            fechaLocal.getDate(),
+          );
+          const manana = new Date(hoy);
+          manana.setDate(hoy.getDate() + 1);
           matchFecha = fechaVenta >= hoy && fechaVenta < manana;
-        } else if (filtroActivo === 'ayer') {
-          const ayer = new Date(fechaLocal.getFullYear(), fechaLocal.getMonth(), fechaLocal.getDate() - 1);
-          const hoy = new Date(fechaLocal.getFullYear(), fechaLocal.getMonth(), fechaLocal.getDate());
+        } else if (filtroActivo === "ayer") {
+          const ayer = new Date(
+            fechaLocal.getFullYear(),
+            fechaLocal.getMonth(),
+            fechaLocal.getDate() - 1,
+          );
+          const hoy = new Date(
+            fechaLocal.getFullYear(),
+            fechaLocal.getMonth(),
+            fechaLocal.getDate(),
+          );
           matchFecha = fechaVenta >= ayer && fechaVenta < hoy;
-        } else if (filtroActivo === 'personalizado' && fechaPersonalizada.inicio && fechaPersonalizada.fin) {
-          const inicio = new Date(fechaPersonalizada.inicio + 'T00:00:00');
-          const fin = new Date(fechaPersonalizada.fin + 'T23:59:59');
+        } else if (
+          filtroActivo === "personalizado" &&
+          fechaPersonalizada.inicio &&
+          fechaPersonalizada.fin
+        ) {
+          const inicio = new Date(fechaPersonalizada.inicio + "T00:00:00");
+          const fin = new Date(fechaPersonalizada.fin + "T23:59:59");
           matchFecha = fechaVenta >= inicio && fechaVenta <= fin;
         }
       }
-
       return matchCliente && matchTipo && matchFecha;
     });
   }, [ventas, busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
 
   const totalFiltrado = useMemo(
     () => ventasFiltradas.reduce((sum, v) => sum + v.total, 0),
-    [ventasFiltradas]
+    [ventasFiltradas],
   );
-
-  // Reset página al cambiar filtros
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
 
   const totalPages = Math.ceil(ventasFiltradas.length / PAGE_SIZE);
   const ventasPaginadas = useMemo(
-    () => ventasFiltradas.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
-    [ventasFiltradas, currentPage, PAGE_SIZE]
+    () =>
+      ventasFiltradas.slice(
+        (currentPage - 1) * PAGE_SIZE,
+        currentPage * PAGE_SIZE,
+      ),
+    [ventasFiltradas, currentPage],
   );
+
+  // Reset página al cambiar filtros
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
 
   if (loading && ventas.length === 0 && !refreshing) {
     return (
@@ -303,22 +328,32 @@ export default function VentasScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ── Área fija (sticky) ── */}
-
-      {/* Búsqueda + Filtros + Nueva Venta */}
       <View style={styles.searchFiltrosRow}>
-        <View style={[styles.searchFiltrosInner, esPC && styles.searchFiltrosInnerPC]}>
+        <View
+          style={[
+            styles.searchFiltrosInner,
+            esPC && styles.searchFiltrosInnerPC,
+          ]}
+        >
           <View style={styles.searchFieldBox}>
-            <Ionicons name="search-outline" size={18} color="#9CA3AF" style={styles.searchIcon} />
+            <Ionicons
+              name="search-outline"
+              size={18}
+              color="#9CA3AF"
+              style={styles.searchIcon}
+            />
             <TextInput
-              style={[styles.searchInput, Platform.OS === 'web' && { outlineStyle: 'none' } as any]}
+              style={[
+                styles.searchInput,
+                Platform.OS === "web" && ({ outlineStyle: "none" } as any),
+              ]}
               placeholder="Buscar por cliente"
               placeholderTextColor="#9CA3AF"
               value={busqueda}
               onChangeText={setBusqueda}
             />
             {busqueda.length > 0 && (
-              <TouchableOpacity onPress={() => setBusqueda('')}>
+              <TouchableOpacity onPress={() => setBusqueda("")}>
                 <Ionicons name="close-circle" size={18} color="#9CA3AF" />
               </TouchableOpacity>
             )}
@@ -329,7 +364,7 @@ export default function VentasScreen() {
           >
             <Ionicons name="options-outline" size={17} color="#315762" />
             <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
-            {(filtroActivo !== 'total' || filtroTipo !== 'TODAS') && (
+            {(filtroActivo !== "total" || filtroTipo !== "TODAS") && (
               <View style={styles.filtrosBadge} />
             )}
           </TouchableOpacity>
@@ -341,168 +376,252 @@ export default function VentasScreen() {
           </TouchableOpacity>
         </View>
       </View>
-      <View style={{ height: 1, backgroundColor: '#E5E7EB' }} />
+      <View style={{ height: 1, backgroundColor: "#E5E7EB" }} />
 
-      {/* ── Área scrolleable ── */}
       <ScrollView
         style={styles.scrollView}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#315762']} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={["#315762"]}
+          />
         }
       >
         <ResponsiveWrapper maxWidth={1000}>
-        {/* Total General — dinámico */}
-        <View style={styles.totalGeneralContainer}>
-          <View style={styles.totalGeneralContent}>
-            <TotalGeneralIcon size={22} color="#10B981" />
-            <Text style={[styles.totalGeneralLabel, esPC && { fontSize: 16 }]}>
-              TOTAL{ventasFiltradas.length !== ventas.length ? ' FILTRADO' : ' GENERAL'}
+          <View style={styles.totalGeneralContainer}>
+            <View style={styles.totalGeneralContent}>
+              <TotalGeneralIcon size={22} color="#315762" />
+              <Text
+                style={[styles.totalGeneralLabel, esPC && { fontSize: 16 }]}
+              >
+                TOTAL
+                {ventasFiltradas.length !== ventas.length
+                  ? " FILTRADO"
+                  : " GENERAL"}
+              </Text>
+            </View>
+            <Text style={[styles.totalGeneralValor, esPC && { fontSize: 32 }]}>
+              S/ {totalFiltrado.toFixed(2)}
             </Text>
           </View>
-          <Text style={[styles.totalGeneralValor, esPC && { fontSize: 32 }]}>S/ {totalFiltrado.toFixed(2)}</Text>
-        </View>
 
-        {/* Lista de Ventas — tarjetas */}
-        <View style={styles.listaContainer}>
-          {loading ? (
-            <View style={styles.loadingInlineContainer}>
-              <ActivityIndicator size="large" color="#315762" />
-            </View>
-          ) : ventasFiltradas.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="document-text-outline" size={48} color="#9CA3AF" />
-              <Text style={styles.emptyText}>No hay ventas para mostrar</Text>
-            </View>
-          ) : (
-            <View style={[styles.listaVentas, esPC && styles.listaVentasGrid]}>
-            {ventasPaginadas.map((venta) => {
-              const fecha = new Date(venta.fechaVenta);
-              const fechaStr = fecha.toLocaleDateString('es-PE', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-              });
-              const horaStr = fecha.toLocaleTimeString('es-PE', {
-                hour: '2-digit',
-                minute: '2-digit',
-              });
-              const esContado = venta.tipoVenta === 'CONTADO';
-
-              return (
-                <TouchableOpacity
-                  key={`${venta.tipoVenta}-${venta.id}`}
-                  style={[styles.ventaCard, esPC && styles.ventaCardPC]}
-                  onPress={() => verDetalleVenta(venta)}
-                  activeOpacity={0.75}
-                >
-                  {/* Fila superior: cliente + fecha/hora */}
-                    <View style={styles.cardTop}>
-                       <Text style={[styles.cardCliente, esPC && { fontSize: 18 }]} numberOfLines={1}>
-                         {limpiarNombre(venta.clienteNombre)}
+          <View style={styles.listaContainer}>
+            {loading ? (
+              <View style={styles.loadingInlineContainer}>
+                <ActivityIndicator size="large" color="#315762" />
+              </View>
+            ) : ventasFiltradas.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Ionicons
+                  name="document-text-outline"
+                  size={48}
+                  color="#9CA3AF"
+                />
+                <Text style={styles.emptyText}>No hay ventas para mostrar</Text>
+              </View>
+            ) : (
+              <View
+                style={[styles.listaVentas, esPC && styles.listaVentasGrid]}
+              >
+                {ventasPaginadas.map((venta) => {
+                  const fecha = new Date(venta.fechaVenta);
+                  const fechaStr = fecha.toLocaleDateString("es-PE", {
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                  });
+                  const horaStr = fecha.toLocaleTimeString("es-PE", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  const esContado = venta.tipoVenta === "CONTADO";
+                  return (
+                    <TouchableOpacity
+                      key={`${venta.tipoVenta}-${venta.id}`}
+                      style={[styles.ventaCard, esPC && styles.ventaCardPC]}
+                      onPress={() => verDetalleVenta(venta)}
+                      activeOpacity={0.75}
+                    >
+                      <View style={styles.cardTop}>
+                        <Text
+                          style={[styles.cardCliente, esPC && { fontSize: 18 }]}
+                          numberOfLines={1}
+                        >
+                          {limpiarNombre(venta.clienteNombre)}
                         </Text>
-                      <Text style={[styles.cardFecha, esPC && { fontSize: 13 }]}>
-                         {fechaStr} | {horaStr}
-                          </Text>
-                            </View>
-
-                  {/* Fila media: badges + total */}
-                  <View style={styles.cardMiddle}>
-                    <View style={styles.cardBadges}>
-                      {/* Badge tipo venta */}
-                      <View style={[styles.badge, esContado ? styles.badgeContado : styles.badgeCredito]}>
-                        <Text style={[styles.badgeText, esPC && { fontSize: 13 }]}>
-                          {esContado ? 'Contado' : 'Crédito'}
+                        <Text
+                          style={[styles.cardFecha, esPC && { fontSize: 13 }]}
+                        >
+                          {fechaStr}, {horaStr}
                         </Text>
                       </View>
-                    </View>
-
-                    {/* Total */}
-                    <Text style={[styles.cardTotal, esPC && { fontSize: 22 }]}>S/ {venta.total.toFixed(2)}</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-            </View>
-          )}
-
-        </View>
-
+                      <View style={styles.cardMiddle}>
+                        <View style={styles.cardBadges}>
+                          <View
+                            style={[
+                              styles.badge,
+                              esContado
+                                ? styles.badgeContado
+                                : styles.badgeCredito,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.badgeText,
+                                esPC && { fontSize: 13 },
+                              ]}
+                            >
+                              {esContado ? "Contado" : "Crédito"}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          style={[styles.cardTotal, esPC && { fontSize: 22 }]}
+                        >
+                          S/ {venta.total.toFixed(2)}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </ResponsiveWrapper>
 
-        {/* Paginación — fuera del wrapper para fondo full-width */}
         {totalPages > 1 && (
           <View style={styles.paginationContainer}>
-            <View style={[styles.paginationInner, esPC && styles.paginationInnerPC]}>
+            <View
+              style={[styles.paginationInner, esPC && styles.paginationInnerPC]}
+            >
               <TouchableOpacity
                 disabled={currentPage === 1}
-                onPress={() => setCurrentPage(p => p - 1)}
-                style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]}
+                onPress={() => setCurrentPage((p) => p - 1)}
+                style={[
+                  styles.pageBtn,
+                  currentPage === 1 && styles.pageBtnDisabled,
+                ]}
               >
-                <Ionicons name="chevron-back" size={16} color={currentPage === 1 ? '#D1D5DB' : '#315762'} />
-                <Text style={[styles.pageBtnText, currentPage === 1 && styles.pageBtnTextDisabled]}>Anterior</Text>
+                <Ionicons
+                  name="chevron-back"
+                  size={16}
+                  color={currentPage === 1 ? "#D1D5DB" : "#315762"}
+                />
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    currentPage === 1 && styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Anterior
+                </Text>
               </TouchableOpacity>
-              <Text style={styles.pageInfo}>Página {currentPage} de {totalPages}</Text>
+              <Text style={styles.pageInfo}>
+                Página {currentPage} de {totalPages}
+              </Text>
               <TouchableOpacity
                 disabled={currentPage === totalPages}
-                onPress={() => setCurrentPage(p => p + 1)}
-                style={[styles.pageBtn, currentPage === totalPages && styles.pageBtnDisabled]}
+                onPress={() => setCurrentPage((p) => p + 1)}
+                style={[
+                  styles.pageBtn,
+                  currentPage === totalPages && styles.pageBtnDisabled,
+                ]}
               >
-                <Text style={[styles.pageBtnText, currentPage === totalPages && styles.pageBtnTextDisabled]}>Siguiente</Text>
-                <Ionicons name="chevron-forward" size={16} color={currentPage === totalPages ? '#D1D5DB' : '#315762'} />
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    currentPage === totalPages && styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Siguiente
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={currentPage === totalPages ? "#D1D5DB" : "#315762"}
+                />
               </TouchableOpacity>
             </View>
           </View>
         )}
       </ScrollView>
 
-      {/* Modal Fecha Personalizada */}
       <FechaPersonalizadaModal
         visible={fechaModalVisible}
-        onClose={() => setFechaModalVisible(false)}
-        onAplicar={(fechaInicio, fechaFin) => aplicarFiltro('personalizado', fechaInicio, fechaFin)}
+        onClose={() => {
+          setFechaModalVisible(false);
+          setModalFiltrosVisible(true);
+        }}
+        onAplicar={(fechaInicio, fechaFin) => {
+          aplicarFiltro("personalizado", fechaInicio, fechaFin);
+          setFechaModalVisible(false);
+          setModalFiltrosVisible(true);
+        }}
       />
 
       {/* Modal Detalle Venta */}
       <Modal
         visible={detalleModalVisible}
-        transparent={true}
+        transparent
         animationType="slide"
         onRequestClose={() => setDetalleModalVisible(false)}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setDetalleModalVisible(false)}>
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setDetalleModalVisible(false)}
+        >
           <Pressable onPress={() => {}} style={styles.detalleModalContainer}>
-
-            {/* ── Encabezado ── */}
             <View style={styles.detalleHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.detalleClienteNombre} numberOfLines={1}>
-                  {ventaSeleccionada ? limpiarNombre(ventaSeleccionada.clienteNombre) : ''}
+                  {ventaSeleccionada
+                    ? limpiarNombre(ventaSeleccionada.clienteNombre)
+                    : ""}
                 </Text>
                 <Text style={styles.detalleMetaText}>
                   {ventaSeleccionada
-                    ? new Date(ventaSeleccionada.fechaVenta).toLocaleString('es-PE', {
-                        day: '2-digit', month: '2-digit', year: 'numeric',
-                        hour: '2-digit', minute: '2-digit',
-                      })
-                    : ''}
-                  {ventaSeleccionada?.usuarioNombre ? ` | Venta realizada: ${ventaSeleccionada.usuarioNombre}` : ''}
+                    ? new Date(ventaSeleccionada.fechaVenta).toLocaleString(
+                        "es-PE",
+                        {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        },
+                      )
+                    : ""}
                 </Text>
+                {ventaSeleccionada?.usuarioNombre ? (
+                  <Text style={styles.detalleMetaText}>
+                    Vendedor: {ventaSeleccionada.usuarioNombre}
+                  </Text>
+                ) : null}
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
                 {ventaSeleccionada && (
-                  <View style={[
-                    styles.detalleTipoBadge,
-                    ventaSeleccionada.tipoVenta === 'CONTADO'
-                      ? styles.detalleTipoBadgeContado
-                      : styles.detalleTipoBadgeCredito,
-                  ]}>
-                    <Text style={[
-                      styles.detalleTipoBadgeText,
-                      ventaSeleccionada.tipoVenta === 'CONTADO'
-                        ? styles.detalleTipoBadgeTextContado
-                        : styles.detalleTipoBadgeTextCredito,
-                    ]}>
-                      {ventaSeleccionada.tipoVenta === 'CONTADO' ? 'Contado' : 'Crédito'}
+                  <View
+                    style={[
+                      styles.detalleTipoBadge,
+                      ventaSeleccionada.tipoVenta === "CONTADO"
+                        ? styles.detalleTipoBadgeContado
+                        : styles.detalleTipoBadgeCredito,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.detalleTipoBadgeText,
+                        ventaSeleccionada.tipoVenta === "CONTADO"
+                          ? styles.detalleTipoBadgeTextContado
+                          : styles.detalleTipoBadgeTextCredito,
+                      ]}
+                    >
+                      {ventaSeleccionada.tipoVenta === "CONTADO"
+                        ? "Contado"
+                        : "Crédito"}
                     </Text>
                   </View>
                 )}
@@ -512,7 +631,6 @@ export default function VentasScreen() {
               </View>
             </View>
 
-            {/* ── Cuerpo (scroll) ── */}
             {ventaSeleccionada && (
               <ScrollView
                 style={styles.detalleScrollView}
@@ -520,86 +638,106 @@ export default function VentasScreen() {
                 showsVerticalScrollIndicator={false}
               >
                 <Text style={styles.detalleSeccionLabel}>PRODUCTOS</Text>
-
                 {ventaSeleccionada.detalles.map((detalle, index) => {
                   const precioEnvaseUnit = detalle.precioEnvaseAplicado ?? 0;
-                  const envaseGratis = detalle.canje === true || precioEnvaseUnit === 0;
+                  const envaseGratis =
+                    detalle.canje === true || precioEnvaseUnit === 0;
                   const costoGas = detalle.precioUnitario * detalle.cantidad;
-                  const costoEnvase = envaseGratis ? 0 : precioEnvaseUnit * detalle.cantidad;
-
+                  const costoEnvase = envaseGratis
+                    ? 0
+                    : precioEnvaseUnit * detalle.cantidad;
                   return (
                     <View key={detalle.id} style={styles.ticketItem}>
-                      {/* Nombre */}
-                      <Text style={styles.ticketProductoNombre}>{detalle.productoNombre}</Text>
-
-                      {/* Fila gas */}
+                      <Text style={styles.ticketProductoNombre}>
+                        {detalle.productoNombre}
+                      </Text>
                       <View style={styles.ticketPrecioRow}>
                         <Text style={styles.ticketQtyPrecio}>
-                          {detalle.cantidad} × S/ {detalle.precioUnitario.toFixed(2)}
+                          {detalle.cantidad} × S/{" "}
+                          {detalle.precioUnitario.toFixed(2)}
                         </Text>
                         <Text style={styles.ticketSubtotal}>
                           S/ {costoGas.toFixed(2)}
                         </Text>
                       </View>
-
-                      {/* Fila envase ámbar (sólo si cobra envase) */}
                       {!envaseGratis && costoEnvase > 0 && (
                         <View style={styles.ticketPrecioRow}>
-                          <Text style={[styles.ticketQtyPrecio, { color: '#D97706' }]}>
-                            Sin envase (+S/ {precioEnvaseUnit.toFixed(2)} × {detalle.cantidad})
+                          <Text
+                            style={[
+                              styles.ticketQtyPrecio,
+                              { color: "#D97706" },
+                            ]}
+                          >
+                            Sin envase (+S/ {precioEnvaseUnit.toFixed(2)} ×{" "}
+                            {detalle.cantidad})
                           </Text>
-                          <Text style={[styles.ticketSubtotal, { color: '#D97706' }]}>
+                          <Text
+                            style={[
+                              styles.ticketSubtotal,
+                              { color: "#D97706" },
+                            ]}
+                          >
                             +S/ {costoEnvase.toFixed(2)}
                           </Text>
                         </View>
                       )}
-
-                      {/* Indicador de envase */}
                       {detalle.canje ? (
                         <View style={styles.envaseEntregadoRow}>
-                          <Ionicons name="checkmark-circle" size={14} color="#10B981" />
-                          <Text style={styles.envaseEntregadoText}>Envase entregado</Text>
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={14}
+                            color="#10B981"
+                          />
+                          <Text style={styles.envaseEntregadoText}>
+                            Envase entregado
+                          </Text>
                         </View>
                       ) : (
                         <View style={styles.envaseNoRow}>
-                          <Ionicons name="alert-circle" size={14} color="#F59E0B" />
+                          <Ionicons
+                            name="alert-circle"
+                            size={14}
+                            color="#F59E0B"
+                          />
                           <Text style={styles.envaseNoText}>Sin envase</Text>
                         </View>
                       )}
-
-                      {/* Divisor entre ítems */}
                       {index < ventaSeleccionada.detalles.length - 1 && (
                         <View style={styles.ticketItemSeparator} />
                       )}
                     </View>
                   );
                 })}
-
-                {/* Fecha vencimiento crédito */}
-                {ventaSeleccionada.tipoVenta === 'CREDITO' && ventaSeleccionada.fechaVencimiento && (
-                  <View style={styles.vencimientoRow}>
-                    <Ionicons
-                      name="calendar-outline"
-                      size={14}
-                      color={ventaSeleccionada.estado === 'PAGADO' ? '#10B981' : '#EF4444'}
-                    />
-                    <Text
-                      style={[
-                        styles.vencimientoText,
-                        ventaSeleccionada.estado === 'PAGADO'
-                          ? styles.vencimientoPagado
-                          : styles.vencimientoVencido,
-                      ]}
-                    >
-                      Vence: {formatearFechaAmigable(ventaSeleccionada.fechaVencimiento)}
-                    </Text>
-                  </View>
-                )}
-
+                {ventaSeleccionada.tipoVenta === "CREDITO" &&
+                  ventaSeleccionada.fechaVencimiento && (
+                    <View style={styles.vencimientoRow}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={14}
+                        color={
+                          ventaSeleccionada.estado === "PAGADO"
+                            ? "#10B981"
+                            : "#EF4444"
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.vencimientoText,
+                          ventaSeleccionada.estado === "PAGADO"
+                            ? styles.vencimientoPagado
+                            : styles.vencimientoVencido,
+                        ]}
+                      >
+                        Vence:{" "}
+                        {formatearFechaAmigable(
+                          ventaSeleccionada.fechaVencimiento,
+                        )}
+                      </Text>
+                    </View>
+                  )}
               </ScrollView>
             )}
 
-            {/* ── Total fijo ── */}
             {ventaSeleccionada && (
               <View style={styles.ticketTotalStickyFooter}>
                 <View style={styles.ticketTotalRow}>
@@ -611,12 +749,14 @@ export default function VentasScreen() {
               </View>
             )}
 
-            {/* ── Botones footer ── */}
             <View style={styles.detalleFooter}>
-              {ventaSeleccionada?.tipoVenta === 'CREDITO' && (
-                ventaSeleccionada.estado === 'PENDIENTE' ? (
+              {ventaSeleccionada?.tipoVenta === "CREDITO" &&
+                (ventaSeleccionada.estado === "PENDIENTE" ? (
                   <TouchableOpacity
-                    style={[styles.detallePagarBtn, isMarcandoPagado && { opacity: 0.7 }]}
+                    style={[
+                      styles.detallePagarBtn,
+                      isMarcandoPagado && { opacity: 0.7 },
+                    ]}
                     onPress={() => confirmarPago(ventaSeleccionada)}
                     disabled={isMarcandoPagado}
                     activeOpacity={0.8}
@@ -624,64 +764,76 @@ export default function VentasScreen() {
                     {isMarcandoPagado ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.detallePagarText}>Marcar como Pagado</Text>
+                      <Text style={styles.detallePagarText}>
+                        Marcar como Pagado
+                      </Text>
                     )}
                   </TouchableOpacity>
-                ) : ventaSeleccionada.estado === 'PAGADO' ? (
+                ) : ventaSeleccionada.estado === "PAGADO" ? (
                   <View style={styles.pagadoBadge}>
-                    <Ionicons name="checkmark-circle" size={18} color="#065F46" />
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color="#065F46"
+                    />
                     <Text style={styles.pagadoBadgeText}>Pago Completado</Text>
                   </View>
-                ) : null
-              )}
-
-              
+                ) : null)}
             </View>
-
           </Pressable>
         </Pressable>
       </Modal>
-      {/* ── Modal resultado (success / error) ── */}
+
+      {/* Modal Resultado */}
       <Modal
         visible={resultModal.visible}
         transparent
         animationType="none"
         onRequestClose={() => {
           if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
-          if (resultModal.tipo === 'success') setDetalleModalVisible(false);
-          setResultModal(r => ({ ...r, visible: false }));
+          if (resultModal.tipo === "success") setDetalleModalVisible(false);
+          setResultModal((r) => ({ ...r, visible: false }));
         }}
       >
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmContainer}>
             <View style={styles.confirmIconRow}>
-              <View style={[
-                styles.confirmIconBg,
-                resultModal.tipo === 'success'
-                  ? { backgroundColor: '#D1FAE5', borderColor: '#6EE7B7' }
-                  : { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' },
-              ]}>
+              <View
+                style={[
+                  styles.confirmIconBg,
+                  resultModal.tipo === "success"
+                    ? { backgroundColor: "#D1FAE5", borderColor: "#6EE7B7" }
+                    : { backgroundColor: "#FEE2E2", borderColor: "#FCA5A5" },
+                ]}
+              >
                 <Ionicons
-                  name={resultModal.tipo === 'success' ? 'checkmark-circle' : 'close-circle'}
+                  name={
+                    resultModal.tipo === "success"
+                      ? "checkmark-circle"
+                      : "close-circle"
+                  }
                   size={30}
-                  color={resultModal.tipo === 'success' ? '#10B981' : '#EF4444'}
+                  color={resultModal.tipo === "success" ? "#10B981" : "#EF4444"}
                 />
               </View>
             </View>
             <Text style={styles.confirmTitle}>
-              {resultModal.tipo === 'success' ? '¡Listo!' : 'Ocurrió un error'}
+              {resultModal.tipo === "success" ? "¡Listo!" : "Ocurrió un error"}
             </Text>
             <Text style={styles.confirmMessage}>{resultModal.mensaje}</Text>
             <TouchableOpacity
               style={[
                 styles.confirmOkBtn,
-                { flex: 0, width: '100%', justifyContent: 'center' },
-                resultModal.tipo === 'error' && { backgroundColor: '#EF4444' },
+                { flex: 0, width: "100%", justifyContent: "center" },
+                resultModal.tipo === "error" && { backgroundColor: "#EF4444" },
+                esPC && { paddingVertical: 24 },
               ]}
               onPress={() => {
-                if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
-                if (resultModal.tipo === 'success') setDetalleModalVisible(false);
-                setResultModal(r => ({ ...r, visible: false }));
+                if (resultTimerRef.current)
+                  clearTimeout(resultTimerRef.current);
+                if (resultModal.tipo === "success")
+                  setDetalleModalVisible(false);
+                setResultModal((r) => ({ ...r, visible: false }));
               }}
               activeOpacity={0.8}
             >
@@ -691,7 +843,7 @@ export default function VentasScreen() {
         </View>
       </Modal>
 
-      {/* ── Modal confirmación de pago ── */}
+      {/* Modal Confirmar Pago */}
       <Modal
         visible={confirmPagoVisible}
         transparent
@@ -722,13 +874,13 @@ export default function VentasScreen() {
                 onPress={handleConfirmarPago}
                 activeOpacity={0.8}
               >
-                <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
                 <Text style={styles.confirmOkText}>Confirmar</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
+
       {/* Modal Filtros */}
       <Modal
         visible={modalFiltrosVisible}
@@ -736,7 +888,10 @@ export default function VentasScreen() {
         animationType="slide"
         onRequestClose={() => setModalFiltrosVisible(false)}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setModalFiltrosVisible(false)}>
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setModalFiltrosVisible(false)}
+        >
           <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
             <View style={styles.filtrosModalHeader}>
               <Text style={styles.filtrosModalTitle}>Filtros</Text>
@@ -747,38 +902,58 @@ export default function VentasScreen() {
 
             <Text style={styles.filtrosModalLabel}>Período</Text>
             <View style={styles.filtrosChipsGroup}>
-              {([
-                { value: 'total' as const, label: 'Total' },
-                { value: 'hoy' as const, label: 'Hoy' },
-                { value: 'ayer' as const, label: 'Ayer' },
-                { value: 'personalizado' as const, label: 'Personalizado' },
-              ]).map(({ value, label }) => (
+              {[
+                { value: "total" as const, label: "Total" },
+                { value: "hoy" as const, label: "Hoy" },
+                { value: "ayer" as const, label: "Ayer" },
+                { value: "personalizado" as const, label: "Personalizado" },
+              ].map(({ value, label }) => (
                 <TouchableOpacity
                   key={value}
-                  style={[styles.chip, filtroActivo === value && styles.chipActive]}
+                  style={[
+                    styles.chip,
+                    filtroActivo === value && styles.chipActive,
+                  ]}
                   onPress={() => {
-                    if (value === 'personalizado') {
+                    if (value === "personalizado") {
+                      setModalFiltrosVisible(false);
                       setFechaModalVisible(true);
                     } else {
                       aplicarFiltro(value);
                     }
                   }}
                 >
-                  <Text style={[styles.chipText, filtroActivo === value && styles.chipTextActive]}>{label}</Text>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      filtroActivo === value && styles.chipTextActive,
+                    ]}
+                  >
+                    {label}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             <Text style={styles.filtrosModalLabel}>Tipo de Venta</Text>
             <View style={styles.filtrosChipsGroup}>
-              {(['TODAS', 'CONTADO', 'CREDITO'] as const).map((t) => (
+              {(["TODAS", "CONTADO", "CREDITO"] as const).map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.chip, filtroTipo === t && styles.chipActive]}
                   onPress={() => setFiltroTipo(t)}
                 >
-                  <Text style={[styles.chipText, filtroTipo === t && styles.chipTextActive]}>
-                    {t === 'TODAS' ? 'Todas' : t === 'CONTADO' ? 'Contado' : 'Crédito'}
+                  <Text
+                    style={[
+                      styles.chipText,
+                      filtroTipo === t && styles.chipTextActive,
+                    ]}
+                  >
+                    {t === "TODAS"
+                      ? "Todas"
+                      : t === "CONTADO"
+                        ? "Contado"
+                        : "Crédito"}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -787,8 +962,8 @@ export default function VentasScreen() {
             <TouchableOpacity
               style={styles.filtrosLimpiarBtn}
               onPress={() => {
-                aplicarFiltro('total');
-                setFiltroTipo('TODAS');
+                aplicarFiltro("total");
+                setFiltroTipo("TODAS");
                 setModalFiltrosVisible(false);
               }}
             >
@@ -802,152 +977,102 @@ export default function VentasScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#EFEFEF',
-  },
-  scrollView: {
-    flex: 1,
-  },
+  container: { flex: 1, backgroundColor: "#EFEFEF" },
+  scrollView: { flex: 1 },
   loadingContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#EFEFEF',
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#EFEFEF",
   },
   addButton: {
-    backgroundColor: '#315762',
+    backgroundColor: "#315762",
     width: 40,
     height: 40,
     borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     flexShrink: 0,
   },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 8,
-  },
-  searchIcon: {
-    marginRight: 2,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#111827',
-    padding: 0,
-  },
-  // Chips (fecha y tipo)
-  chipsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginTop: 12,
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  searchFiltrosRow: {
-    backgroundColor: '#FFFFFF',
-  },
+  searchIcon: { marginRight: 2 },
+  searchInput: { flex: 1, fontSize: 14, color: "#111827", padding: 0 },
+  searchFiltrosRow: { backgroundColor: "#FFFFFF" },
   searchFiltrosInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  searchFiltrosInnerPC: {
-    maxWidth: 1000,
-    alignSelf: 'center',
-    width: '100%',
-  },
+  searchFiltrosInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   searchFieldBox: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: "#E5E7EB",
     gap: 8,
   },
   filtrosBtnCompacto: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#315762',
-    backgroundColor: '#F0F9FF',
-    position: 'relative',
+    borderColor: "#315762",
+    backgroundColor: "#F0F9FF",
+    position: "relative",
   },
-  filtrosBtnCompactoText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#315762',
-  },
+  filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: "#315762" },
   filtrosBadge: {
-    position: 'absolute',
+    position: "absolute",
     top: -4,
     right: -4,
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#EF4444',
+    backgroundColor: "#EF4444",
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: "#FFFFFF",
   },
   filtrosModalCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    width: '100%',
+    width: "100%",
     maxWidth: 700,
-    alignSelf: 'center',
+    alignSelf: "center",
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 36,
   },
   filtrosModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: "#F3F4F6",
     marginBottom: 16,
   },
-  filtrosModalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
-  },
+  filtrosModalTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
   filtrosModalLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#6B7280',
-    textTransform: 'uppercase' as const,
+    fontWeight: "600",
+    color: "#6B7280",
+    textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 10,
   },
   filtrosChipsGroup: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginBottom: 20,
   },
@@ -956,349 +1081,199 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    alignItems: 'center' as const,
+    borderColor: "#E5E7EB",
+    alignItems: "center",
   },
-  filtrosLimpiarText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#6B7280',
-  },
+  filtrosLimpiarText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: "#315762",
   },
-  chipActive: {
-    backgroundColor: '#315762',
-    borderColor: '#315762',
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#6B7280',
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
-  // Total
+  chipActive: { backgroundColor: "#315762", borderColor: "#315762" },
+  chipText: { fontSize: 12, fontWeight: "600", color: "#315762" },
+  chipTextActive: { color: "#ffffff" },
   totalGeneralContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     marginHorizontal: 16,
     marginTop: 14,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     borderWidth: 2,
-    borderColor: '#10B981',
+    borderColor: "#315762",
   },
-  totalGeneralContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
+  totalGeneralContent: { flexDirection: "row", alignItems: "center", gap: 10 },
   totalGeneralLabel: {
     fontSize: 13,
-    fontWeight: 'bold',
-    color: '#374151',
+    fontWeight: "bold",
+    color: "#315762",
     letterSpacing: 0.5,
   },
-  totalGeneralValor: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#10B981',
-  },
-  // Lista
+  totalGeneralValor: { fontSize: 22, fontWeight: "bold", color: "#315762" },
   listaContainer: {
     paddingHorizontal: 16,
     marginTop: 14,
     paddingBottom: 32,
     gap: 10,
   },
-  loadingInlineContainer: {
-    paddingVertical: 48,
-    alignItems: 'center',
-  },
+  loadingInlineContainer: { paddingVertical: 48, alignItems: "center" },
   emptyContainer: {
     paddingVertical: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
-  emptyText: {
-    marginTop: 12,
-    fontSize: 15,
-    color: '#9CA3AF',
-  },
-  // Tarjeta de venta
+  emptyText: { marginTop: 12, fontSize: 15, color: "#9CA3AF" },
   ventaCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     padding: 14,
     marginBottom: 2,
     borderWidth: 1,
-    borderColor: '#9CA3AF',
-    shadowColor: '#000',
+    borderColor: "#9CA3AF",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
     shadowRadius: 4,
     elevation: 2,
   },
-  ventaCardPC: {
-    width: '48%',
-    marginBottom: 8,
-  },
-  listaVentas: {
-    gap: 7,
-  },
+  ventaCardPC: { width: "48%", marginBottom: 8 },
+  listaVentas: { gap: 7 },
   listaVentasGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
     gap: 0,
   },
   cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 10,
   },
   cardCliente: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
+    fontWeight: "700",
+    color: "#111827",
     flex: 1,
     marginRight: 8,
   },
-  cardFecha: {
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
+  cardFecha: { fontSize: 12, color: "#9CA3AF" },
   cardMiddle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   cardBadges: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
-    flexWrap: 'wrap',
+    flexWrap: "wrap",
   },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  badgeContado: {
-    backgroundColor: '#D1FAE5',
-  },
-  badgeCredito: {
-    backgroundColor: '#FEF3C7',
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  cardTotal: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#10B981',
-  },
-  // ── Modal Detalle Venta ────────────────────────────────────────
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  badgeContado: { backgroundColor: "#D1FAE5" },
+  badgeCredito: { backgroundColor: "#FEF3C7" },
+  badgeText: { fontSize: 11, fontWeight: "700", color: "#315762" },
+  cardTotal: { fontSize: 18, fontWeight: "bold", color: "#315762" },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'flex-end',
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "flex-end",
     margin: 0,
   },
   detalleModalContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    width: '100%',
+    width: "100%",
     maxWidth: 700,
-    alignSelf: 'center',
-    maxHeight: '88%',
+    alignSelf: "center",
+    maxHeight: "88%",
     paddingBottom: 36,
-    overflow: 'hidden',
-    shadowColor: '#000',
+    overflow: "hidden",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 16,
   },
-  // Encabezado limpio
   detalleHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: "#E5E7EB",
     gap: 10,
   },
-  // Badge de tipo de venta
   detalleTipoBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
-    alignSelf: 'flex-start',
+    alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
   },
-  detalleTipoBadgeContado: {
-    backgroundColor: '#D1FAE5',
-  },
-  detalleTipoBadgeCredito: {
-    backgroundColor: '#FEF3C7',
-  },
-  detalleTipoBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  detalleTipoBadgeTextContado: {
-    color: '#065F46',
-  },
-  detalleTipoBadgeTextCredito: {
-    color: '#92400E',
-  },
-  // Nombre cliente
-  detalleClienteNombre: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  detalleMetaText: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 2,
-  },
-  // ScrollView del cuerpo
-  detalleScrollView: {
-    flexShrink: 1,
-  },
-  detalleScrollContent: {
-    padding: 20,
-    paddingBottom: 4,
-  },
+  detalleTipoBadgeContado: { backgroundColor: "#D1FAE5" },
+  detalleTipoBadgeCredito: { backgroundColor: "#FEF3C7" },
+  detalleTipoBadgeText: { fontSize: 12, fontWeight: "700" },
+  detalleTipoBadgeTextContado: { color: "#065F46" },
+  detalleTipoBadgeTextCredito: { color: "#92400E" },
+  detalleClienteNombre: { fontSize: 17, fontWeight: "700", color: "#111827" },
+  detalleMetaText: { fontSize: 12, color: "#6B7280", marginTop: 2 },
+  detalleScrollView: { flexShrink: 1 },
+  detalleScrollContent: { padding: 20, paddingBottom: 4 },
   detalleSeccionLabel: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#9CA3AF',
+    fontWeight: "700",
+    color: "#9CA3AF",
     letterSpacing: 1.2,
     marginBottom: 12,
   },
-  // Ítem de ticket
-  ticketItem: {
-    paddingVertical: 12,
-    gap: 6,
-  },
-  ticketProductoNombre: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
-  },
+  ticketItem: { paddingVertical: 12, gap: 6 },
+  ticketProductoNombre: { fontSize: 15, fontWeight: "700", color: "#111827" },
   ticketPrecioRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
-  ticketQtyPrecio: {
-    fontSize: 13,
-    color: '#6B7280',
-  },
-  ticketSubtotal: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  // Indicadores de envase
-  envaseEntregadoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  envaseEntregadoText: {
-    fontSize: 12,
-    color: '#10B981',
-    fontWeight: '600',
-  },
-  envaseNoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  envaseNoText: {
-    fontSize: 12,
-    color: '#D97706',
-    fontWeight: '600',
-  },
-  // Separador entre ítems
-  ticketItemSeparator: {
-    height: 1,
-    backgroundColor: '#F3F4F6',
-    marginTop: 8,
-  },
-  // Separador punteado antes del total
-  ticketDashedLine: {
-    borderTopWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#D1D5DB',
-    marginVertical: 16,
-  },
-  // Fila de total
+  ticketQtyPrecio: { fontSize: 13, color: "#6B7280" },
+  ticketSubtotal: { fontSize: 16, fontWeight: "700", color: "#111827" },
+  envaseEntregadoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  envaseEntregadoText: { fontSize: 12, color: "#10B981", fontWeight: "600" },
+  envaseNoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  envaseNoText: { fontSize: 12, color: "#D97706", fontWeight: "600" },
+  ticketItemSeparator: { height: 1, backgroundColor: "#F3F4F6", marginTop: 8 },
   ticketTotalStickyFooter: {
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: "#E5E7EB",
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
   ticketTotalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 8,
   },
   ticketTotalLabel: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#9CA3AF',
+    fontWeight: "700",
+    color: "#9CA3AF",
     letterSpacing: 1.2,
   },
-  ticketTotalValor: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
-  // Botón cerrar
-  detalleCerrarBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    backgroundColor: '#6B7280',
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  detalleCerrarText: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#FFFFFF',
-    textAlign: 'center' as const,
-  },
+  ticketTotalValor: { fontSize: 30, fontWeight: "bold", color: "#111827" },
   detalleFooter: {
-    flexDirection: 'row' as const,
+    flexDirection: "row",
     gap: 8,
     paddingHorizontal: 16,
     paddingBottom: 16,
@@ -1306,183 +1281,134 @@ const styles = StyleSheet.create({
   },
   detallePagarBtn: {
     flex: 1,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    backgroundColor: '#10B981',
+    backgroundColor: "#10B981",
     borderRadius: 10,
     paddingVertical: 13,
   },
-  detallePagarText: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#FFFFFF',
-  },
-  // Crédito: fecha vencimiento
+  detallePagarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   vencimientoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: "#F3F4F6",
   },
-  vencimientoText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  vencimientoPagado: {
-    color: '#10B981',
-  },
-  vencimientoVencido: {
-    color: '#EF4444',
-  },
-  // Badge pago completado
+  vencimientoText: { fontSize: 13, fontWeight: "600" },
+  vencimientoPagado: { color: "#10B981" },
+  vencimientoVencido: { color: "#EF4444" },
   pagadoBadge: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    backgroundColor: '#D1FAE5',
+    backgroundColor: "#D1FAE5",
     borderRadius: 10,
     paddingVertical: 13,
     paddingHorizontal: 16,
   },
-  pagadoBadgeText: {
-    color: '#065F46',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  // Paginación
+  pagadoBadgeText: { color: "#065F46", fontSize: 14, fontWeight: "700" },
   paginationContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: "#E5E7EB",
   },
   paginationInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 13,
   },
-  paginationInnerPC: {
-    maxWidth: 1000,
-    alignSelf: 'center',
-    width: '100%',
-  },
+  paginationInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   pageBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
     paddingVertical: 10,
     paddingHorizontal: 26,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#315762',
+    borderColor: "#315762",
   },
-  pageBtnDisabled: {
-    borderColor: '#D1D5DB',
-  },
-  pageBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#315762',
-  },
-  pageBtnTextDisabled: {
-    color: '#D1D5DB',
-  },
-  pageInfo: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#6B7280',
-  },
-  // Modal confirmación de pago
+  pageBtnDisabled: { borderColor: "#D1D5DB" },
+  pageBtnText: { fontSize: 13, fontWeight: "600", color: "#315762" },
+  pageBtnTextDisabled: { color: "#D1D5DB" },
+  pageInfo: { fontSize: 13, fontWeight: "500", color: "#6B7280" },
   confirmOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
     paddingHorizontal: 32,
   },
   confirmContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     paddingHorizontal: 24,
     paddingTop: 28,
     paddingBottom: 20,
-    width: '100%',
+    width: "100%",
     maxWidth: 360,
-    alignItems: 'center',
-    shadowColor: '#000',
+    alignItems: "center",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.15,
     shadowRadius: 16,
     elevation: 10,
   },
-  confirmIconRow: {
-    marginBottom: 16,
-  },
+  confirmIconRow: { marginBottom: 16 },
   confirmIconBg: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: "#EFF6FF",
     borderWidth: 2,
-    borderColor: '#BFDBFE',
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderColor: "#BFDBFE",
+    justifyContent: "center",
+    alignItems: "center",
   },
   confirmTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
+    fontWeight: "700",
+    color: "#111827",
     marginBottom: 8,
-    textAlign: 'center',
+    textAlign: "center",
   },
   confirmMessage: {
     fontSize: 14,
-    color: '#6B7280',
-    textAlign: 'center',
+    color: "#6B7280",
+    textAlign: "center",
     lineHeight: 20,
     marginBottom: 24,
   },
-  confirmBtnRow: {
-    flexDirection: 'row',
-    gap: 10,
-    width: '100%',
-  },
+  confirmBtnRow: { flexDirection: "row", gap: 10, width: "100%" },
   confirmCancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#D1D5DB',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    borderColor: "#D1D5DB",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F9FAFB",
   },
-  confirmCancelText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#374151',
-  },
+  confirmCancelText: { fontSize: 14, fontWeight: "600", color: "#374151" },
   confirmOkBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#10B981',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#10B981",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
   },
-  confirmOkText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
+  confirmOkText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
 });

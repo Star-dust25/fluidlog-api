@@ -52,7 +52,7 @@ public class ClienteCreditoController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> cambiarEstado(@PathVariable Long id, @RequestParam Boolean activo) {
         clienteCreditoService.cambiarEstado(id, activo);
-        return ResponseEntity.ok().build();
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/buscar")

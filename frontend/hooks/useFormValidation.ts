@@ -11,7 +11,6 @@ export function useFormValidation() {
 
   const clearFieldError = (field: string) => {
     delete errorsRef.current[field];
-    // Sin setState → sin re-render → el input no pierde el foco
   };
 
   const clearAllErrors = () => {

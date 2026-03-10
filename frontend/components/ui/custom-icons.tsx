@@ -1,19 +1,10 @@
-/**
- * custom-icons.tsx
- * Iconos SVG personalizados para pantallas internas de la app.
- * Usa react-native-svg para compatibilidad con iOS, Android y Web.
- */
-
-import React from 'react';
-import Svg, { Path, G, Circle } from 'react-native-svg';
-
+import React from "react";
+import Svg, { Path, G, Circle } from "react-native-svg";
 interface IconProps {
   size: number;
   color: string;
 }
 
-// ─── Perfil ───────────────────────────────────────────────────────────────────
-// mdi:account-badge  (fill 24×24)
 export function PerfilIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -25,9 +16,6 @@ export function PerfilIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Dashboard ────────────────────────────────────────────────────────────────
-
-// Ingresos Hoy — StreamlineUltimateMonetizationTouchCoinBold  (fill 24×24)
 export function IngresosHoyIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -43,7 +31,6 @@ export function IngresosHoyIcon({ size, color }: IconProps) {
   );
 }
 
-// Egresos Hoy — hugeicons:reverse-withdrawal-02  (stroke 24×24)
 export function EgresosHoyIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -63,7 +50,6 @@ export function EgresosHoyIcon({ size, color }: IconProps) {
   );
 }
 
-// Balance del Día — mdi:scale-balance  (fill 24×24)
 export function BalanceDiaIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -75,7 +61,6 @@ export function BalanceDiaIcon({ size, color }: IconProps) {
   );
 }
 
-// Stock para Venta — ep:sell  (fill 1024×1024)
 export function StockVentaIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 1024 1024">
@@ -87,7 +72,6 @@ export function StockVentaIcon({ size, color }: IconProps) {
   );
 }
 
-// Envases Prestados — material-symbols:change-circle-rounded  (fill 24×24)
 export function EnvasesPrestadosIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -99,9 +83,6 @@ export function EnvasesPrestadosIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Productos ────────────────────────────────────────────────────────────────
-
-// Botón Préstamos de Envases — icon-park-outline:transform  (stroke 48×48)
 export function PrestamosEnvasesIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">
@@ -120,7 +101,6 @@ export function PrestamosEnvasesIcon({ size, color }: IconProps) {
   );
 }
 
-// Lápiz / Editar — mynaui:pencil  (stroke 24×24)
 export function LapizEditarIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -136,7 +116,6 @@ export function LapizEditarIcon({ size, color }: IconProps) {
   );
 }
 
-// Tipo: Balón de Gas — FluentGasPropane16Regular  (fill 16×16 viewBox)
 export function BalonGasIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16">
@@ -148,7 +127,6 @@ export function BalonGasIcon({ size, color }: IconProps) {
   );
 }
 
-// Tipo: Bidón de Agua — MaterialSymbolsWaterDoOutline  (fill 24×24)
 export function BidonAguaIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -160,9 +138,6 @@ export function BidonAguaIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Ventas ───────────────────────────────────────────────────────────────────
-
-// Total General — SiGlyphWallet  (fill 17×16, fillRule evenodd)
 export function TotalGeneralIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 17 16">
@@ -180,9 +155,6 @@ export function TotalGeneralIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Nueva Venta ──────────────────────────────────────────────────────────────
-
-// Al Contado — MajesticonsMoneyPlusLine  (stroke 24×24)
 export function AlContadoIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -201,7 +173,6 @@ export function AlContadoIcon({ size, color }: IconProps) {
   );
 }
 
-// A Crédito — mdi:credit-card-clock-outline  (fill 24×24)
 export function ACreditoIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -213,9 +184,6 @@ export function ACreditoIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Personal ─────────────────────────────────────────────────────────────────
-
-// Teléfono — css.gg:phone  (fill 24×24)
 export function GgPhoneIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -235,7 +203,6 @@ export function GgPhoneIcon({ size, color }: IconProps) {
   );
 }
 
-// Tab Clientes — fa-solid:users-cog  (fill 640×512)
 export function FaSolidUsersCogIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 640 512">
@@ -247,7 +214,6 @@ export function FaSolidUsersCogIcon({ size, color }: IconProps) {
   );
 }
 
-// Tab Empleados — healthicons:health-worker-form  (fill 48×48)
 export function HealthiconsHealthWorkerFormIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">
@@ -263,7 +229,6 @@ export function HealthiconsHealthWorkerFormIcon({ size, color }: IconProps) {
   );
 }
 
-// Agregar Cliente Al Contado — mingcute:user-add-2-line  (fill 24×24)
 export function MingcuteUserAdd2LineIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -275,7 +240,6 @@ export function MingcuteUserAdd2LineIcon({ size, color }: IconProps) {
   );
 }
 
-// Agregar Cliente A Crédito — fluent:credit-card-person-20-filled  (fill 20×20)
 export function FluentCreditCardPerson20FilledIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 20 20">
@@ -287,7 +251,6 @@ export function FluentCreditCardPerson20FilledIcon({ size, color }: IconProps) {
   );
 }
 
-// DNI Empleado — material-symbols:id-card  (fill 24×24)
 export function MaterialSymbolsIdCardIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -299,9 +262,6 @@ export function MaterialSymbolsIdCardIcon({ size, color }: IconProps) {
   );
 }
 
-// ─── Finanzas / Egresos ───────────────────────────────────────────────────────
-
-// Total Generado — fluent:money-calculator-20-regular  (fill 20×20)
 export function FluentMoneyCalculator20RegularIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 20 20">
@@ -313,7 +273,6 @@ export function FluentMoneyCalculator20RegularIcon({ size, color }: IconProps) {
   );
 }
 
-// Desglose por Producto — vaadin:stock  (fill 16×16)
 export function VaadinStockIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16">
@@ -325,13 +284,23 @@ export function VaadinStockIcon({ size, color }: IconProps) {
   );
 }
 
-// Ventas Incluidas — whh:cashregister  (fill 960×1024)
 export function WhhCashregisterIcon({ size, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 960 1024">
       <Path
         fill={color}
         d="M896 1024H64q-27 0-45.5-19T0 960V832q0-27 18.5-45.5T64 768h832q26 0 45 18.5t19 45.5v128q0 26-19 45t-45 19M512 832h-64q-27 0-45.5 18.5t-18.5 45t18.5 45.5t45.5 19h64q26 0 45-19t19-45.5t-19-45t-45-18.5m384-128H64q-27 0-45.5-19T0 640V320q0-27 50.5-77.5T128 192V64q0-27 18.5-45.5T192 0h576q26 0 45 18.5T832 64v128q26 0 77 50.5t51 77.5v320q0 26-19 45t-45 19m-384-96q0 13 9.5 22.5T544 640h64q13 0 22.5-9.5T640 608v-64q0-13-9.5-22.5T608 512h-64q-13 0-22.5 9.5T512 544zm0-192q0 13 9.5 22.5T544 448h64q13 0 22.5-9.5T640 416v-64q0-13-9.5-22.5T608 320h-64q-13 0-22.5 9.5T512 352zM320 608q0 13 9.5 22.5T352 640h64q13 0 22.5-9.5T448 608v-64q0-13-9.5-22.5T416 512h-64q-13 0-22.5 9.5T320 544zm0-192q0 13 9.5 22.5T352 448h64q13 0 22.5-9.5T448 416v-64q0-13-9.5-22.5T416 320h-64q-13 0-22.5 9.5T320 352zM128 608q0 13 9.5 22.5T160 640h64q13 0 22.5-9.5T256 608v-64q0-13-9.5-22.5T224 512h-64q-13 0-22.5 9.5T128 544zm96-288h-64q-13 0-22.5 9.5T128 352v64q0 13 9.5 22.5T160 448h64q13 0 22.5-9.5T256 416v-64q0-13-9.5-22.5T224 320m480-160q0-13-9.5-22.5T672 128H288q-13 0-22.5 9.5T256 160v64q0 13 9.5 22.5T288 256h384q13 0 22.5-9.5T704 224zm128 192q0-13-9.5-22.5T800 320h-64q-13 0-22.5 9.5T704 352v64q0 13 9.5 22.5T736 448h64q13 0 22.5-9.5T832 416zm0 192q0-13-9.5-22.5T800 512h-64q-13 0-22.5 9.5T704 544v64q0 13 9.5 22.5T736 640h64q13 0 22.5-9.5T832 608z"
+      />
+    </Svg>
+  );
+}
+
+export function PhEmpty({ size, color }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 256 256">
+      <Path
+        fill={color}
+        d="m198.24 62.63l15.68-17.25a8 8 0 0 0-11.84-10.76L186.4 51.86A95.95 95.95 0 0 0 57.76 193.37l-15.68 17.25a8 8 0 1 0 11.84 10.76l15.68-17.24A95.95 95.95 0 0 0 198.24 62.63M48 128a80 80 0 0 1 127.6-64.25l-107 117.73A79.63 79.63 0 0 1 48 128m80 80a79.55 79.55 0 0 1-47.6-15.75l107-117.73A79.95 79.95 0 0 1 128 208"
       />
     </Svg>
   );

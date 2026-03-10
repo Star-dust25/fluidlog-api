@@ -1,15 +1,9 @@
-/**
- * Iconos personalizados para la barra de navegación.
- * Usa react-native-svg para funcionar en web, iOS y Android.
- */
 import Svg, { Path, G } from 'react-native-svg';
-
 interface TabIconProps {
   size: number;
   color: string;
 }
 
-// ─── Dashboard ────────────────────────────────────────────────────────────────
 export function DashboardIcon({ size, color }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -25,7 +19,6 @@ export function DashboardIcon({ size, color }: TabIconProps) {
   );
 }
 
-// ─── Productos ────────────────────────────────────────────────────────────────
 export function ProductosIcon({ size, color }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -37,7 +30,6 @@ export function ProductosIcon({ size, color }: TabIconProps) {
   );
 }
 
-// ─── Ventas ───────────────────────────────────────────────────────────────────
 export function VentasIcon({ size, color }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 14 14">
@@ -51,7 +43,6 @@ export function VentasIcon({ size, color }: TabIconProps) {
   );
 }
 
-// ─── Personal ─────────────────────────────────────────────────────────────────
 export function PersonalIcon({ size, color }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 2048 2048">
@@ -63,7 +54,6 @@ export function PersonalIcon({ size, color }: TabIconProps) {
   );
 }
 
-// ─── Finanzas ─────────────────────────────────────────────────────────────────
 export function FinanzasIcon({ size, color }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50">

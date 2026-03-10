@@ -9,6 +9,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,7 +74,7 @@ public class VentaCredito {
     @PrePersist
     protected void onCreate() {
         if (fechaVenta == null) {
-            fechaVenta = LocalDateTime.now();
+            fechaVenta = LocalDateTime.now(ZoneId.of("America/Lima"));
         }
     }
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   View,
   Text,
@@ -6,16 +6,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
-} from 'react-native';
-import { StatusBar } from 'expo-status-bar';
-import LoginForm from '@/components/auth/LoginForm';
+} from "react-native";
+import { StatusBar } from "expo-status-bar";
+import LoginForm from "@/components/auth/LoginForm";
 
-const Wrapper = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
+const Wrapper = Platform.OS === "ios" ? KeyboardAvoidingView : View;
 
 export default function LoginScreen() {
   return (
     <Wrapper
-      {...(Platform.OS === 'ios' ? { behavior: 'padding' } : {})}
+      {...(Platform.OS === "ios" ? { behavior: "padding" } : {})}
       style={styles.container}
     >
       <StatusBar style="light" />
@@ -23,12 +23,14 @@ export default function LoginScreen() {
         {/* Cabecera con logo */}
         <View style={styles.header}>
           <Image
-            source={require('../../assets/images/pngwing.com.png')}
+            source={require("../../assets/images/pngwing.com.png")}
             style={styles.logo}
             resizeMode="contain"
           />
-          <Text style={styles.titleLight}>Distribuidora</Text>
-          <Text style={styles.titleBold}>Panchito Gas</Text>
+          <Text style={styles.titleBrand}>
+            <Text style={styles.titleFluid}>Fluid</Text>
+            <Text style={styles.titleLog}>Log</Text>
+          </Text>
         </View>
 
         {/* Tarjeta del formulario */}
@@ -44,17 +46,17 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1C3D47',
+    backgroundColor: "#1C3D47",
   },
   content: {
     paddingTop: 60,
     paddingHorizontal: 24,
     maxWidth: 400,
-    width: '100%',
-    alignSelf: 'center',
+    width: "100%",
+    alignSelf: "center",
   },
   header: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 24,
   },
   logo: {
@@ -62,27 +64,25 @@ const styles = StyleSheet.create({
     height: 64,
     marginBottom: 10,
   },
-  titleLight: {
-    fontSize: 12,
-    fontWeight: '400',
-    color: 'rgba(255,255,255,0.65)',
-    letterSpacing: 2.5,
-    textTransform: 'uppercase',
+  titleBrand: {
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    marginTop: 6,
   },
-  titleBold: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.4,
-    marginTop: 2,
+  titleFluid: {
+    color: "#FFFFFF",
+  },
+  titleLog: {
+    color: "#F97316",
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 20,
     paddingHorizontal: 28,
     paddingTop: 28,
     paddingBottom: 28,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.25,
     shadowRadius: 20,
@@ -90,8 +90,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 20,
-    fontWeight: '700',
-    color: '#1C3D47',
+    fontWeight: "700",
+    color: "#1C3D47",
     marginBottom: 24,
   },
 });

@@ -1,8 +1,20 @@
-import { Tabs, Redirect, useRouter } from 'expo-router';
-import { useAuth } from '@/contexts/AuthContext';
-import { View, ActivityIndicator, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
-import { DashboardIcon, ProductosIcon, VentasIcon, PersonalIcon, FinanzasIcon } from '@/components/ui/custom-tab-icons';
-import { PerfilIcon } from '@/components/ui/custom-icons';
+import { Tabs, Redirect, useRouter } from "expo-router";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  View,
+  ActivityIndicator,
+  TouchableOpacity,
+  StyleSheet,
+  useWindowDimensions,
+} from "react-native";
+import {
+  DashboardIcon,
+  ProductosIcon,
+  VentasIcon,
+  PersonalIcon,
+  FinanzasIcon,
+} from "@/components/ui/custom-tab-icons";
+import { PerfilIcon } from "@/components/ui/custom-icons";
 
 export default function AdminLayout() {
   const { user, isLoading, isAuthenticated } = useAuth();
@@ -12,43 +24,43 @@ export default function AdminLayout() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator size="large" color="#315762" />
       </View>
     );
   }
 
-  if (!isAuthenticated || user?.rol !== 'ADMIN') {
+  if (!isAuthenticated || user?.rol !== "ADMIN") {
     return <Redirect href="/(auth)/login" />;
   }
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#315762',
-        tabBarInactiveTintColor: '#9CA3AF',
+        tabBarActiveTintColor: "#315762",
+        tabBarInactiveTintColor: "#9CA3AF",
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: "#FFFFFF",
           borderTopWidth: esPC ? 2 : 1,
-          borderTopColor: esPC ? '#D1D5DB' : '#E5E7EB',
+          borderTopColor: esPC ? "#D1D5DB" : "#E5E7EB",
           paddingHorizontal: 20,
-          paddingBottom: esPC ? 8 : 8,
+          paddingBottom: 8,
           height: esPC ? 72 : 65,
         },
         tabBarLabelStyle: {
           fontSize: esPC ? 16 : 12,
         },
         headerStyle: {
-          backgroundColor: '#315762',
+          backgroundColor: "#315762",
         },
-        headerTintColor: '#FFFFFF',
+        headerTintColor: "#FFFFFF",
         headerTitleStyle: {
-          fontWeight: 'bold',
+          fontWeight: "bold",
         },
         headerRight: () => (
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.profileButton}
-            onPress={() => router.push('/(admin)/perfil')}
+            onPress={() => router.push("/(admin)/perfil")}
           >
             <PerfilIcon size={28} color="#FFFFFF" />
           </TouchableOpacity>
@@ -58,70 +70,60 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="dashboard"
         options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color }) => (
-            <DashboardIcon size={esPC ? 24 : 24} color={color} />
-          ),
+          title: "Dashboard",
+          tabBarIcon: ({ color }) => <DashboardIcon size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="productos"
         options={{
-          title: 'Productos',
-          href: '/(admin)/productos',
-          tabBarIcon: ({ color }) => (
-            <ProductosIcon size={esPC ? 24 : 24} color={color} />
-          ),
+          title: "Productos",
+          href: "/(admin)/productos",
+          tabBarIcon: ({ color }) => <ProductosIcon size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="ventas"
         options={{
-          title: 'Ventas',
-          tabBarIcon: ({ color }) => (
-            <VentasIcon size={esPC ? 24 : 24} color={color} />
-          ),
+          title: "Ventas",
+          tabBarIcon: ({ color }) => <VentasIcon size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="personal"
         options={{
-          title: 'Personal',
-          tabBarIcon: ({ color }) => (
-            <PersonalIcon size={esPC ? 24 : 24} color={color} />
-          ),
+          title: "Personal",
+          tabBarIcon: ({ color }) => <PersonalIcon size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="finanzas"
         options={{
-          title: 'Finanzas',
-          tabBarIcon: ({ color }) => (
-            <FinanzasIcon size={esPC ? 24 : 24} color={color} />
-          ),
+          title: "Finanzas",
+          tabBarIcon: ({ color }) => <FinanzasIcon size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="perfil"
         options={{
-          title: 'Perfil',
-          href: null, 
+          title: "Perfil",
+          href: null,
         }}
       />
       <Tabs.Screen
         name="nueva-venta"
         options={{
-          href: null, 
+          href: null,
           headerShown: false,
-          tabBarStyle: { display: 'none' },
+          tabBarStyle: { display: "none" },
         }}
       />
       <Tabs.Screen
         name="nuevo-egreso"
         options={{
-          href: null, 
+          href: null,
           headerShown: false,
-          tabBarStyle: { display: 'none' },
+          tabBarStyle: { display: "none" },
         }}
       />
     </Tabs>

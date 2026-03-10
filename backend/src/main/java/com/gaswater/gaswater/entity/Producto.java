@@ -4,25 +4,25 @@ import com.gaswater.gaswater.entity.enums.EstadoProducto;
 import com.gaswater.gaswater.entity.enums.TipoProducto;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "productos")
 @EntityListeners(AuditingEntityListener.class)
-@Getter
-@Setter
-@ToString
-@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Producto {
 
-    @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -66,6 +66,11 @@ public class Producto {
     @Column(nullable = false)
     private Boolean activo = true;
 
+    /**
+     * Precio del envase (cilindro/bidón) que se cobra cuando el cliente NO hace
+     * canje.
+     * Por defecto 0.00; se configura individualmente en el catálogo de productos.
+     */
     @Builder.Default
     @Column(name = "precio_envase", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioEnvase = BigDecimal.ZERO;

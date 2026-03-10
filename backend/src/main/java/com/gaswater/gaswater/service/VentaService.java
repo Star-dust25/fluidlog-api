@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -55,7 +56,7 @@ public class VentaService {
                 }
 
                 Venta venta = Venta.builder()
-                                .fechaVenta(LocalDateTime.now())
+                                .fechaVenta(LocalDateTime.now(ZoneId.of("America/Lima")))
                                 .usuario(usuario)
                                 .cliente(cliente)
                                 .tipoVenta(request.getTipoVenta())

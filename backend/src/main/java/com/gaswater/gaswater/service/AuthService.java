@@ -3,8 +3,11 @@ package com.gaswater.gaswater.service;
 import com.gaswater.gaswater.dto.auth.AuthResponse;
 import com.gaswater.gaswater.dto.auth.LoginRequest;
 import com.gaswater.gaswater.dto.auth.RegisterRequest;
+import com.gaswater.gaswater.entity.Admin;
+import com.gaswater.gaswater.entity.Empleado;
 import com.gaswater.gaswater.entity.Persona;
 import com.gaswater.gaswater.entity.Usuario;
+import com.gaswater.gaswater.entity.enums.Rol;
 import com.gaswater.gaswater.repository.UsuarioRepository;
 import com.gaswater.gaswater.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -25,9 +28,35 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
 
     @Transactional
-    public AuthResponse register(RegisterRequest request, Persona persona) {
+    public AuthResponse register(RegisterRequest request) {
         if (usuarioRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("El username ya existe");
+        }
+
+        Persona persona;
+        if (request.getRol() == Rol.ADMIN) {
+            persona = Admin.builder()
+                    .nombres(request.getNombres())
+                    .apellidoPaterno(request.getApellidoPaterno())
+                    .apellidoMaterno(request.getApellidoMaterno())
+                    .dni(request.getDni())
+                    .telefono(request.getTelefono())
+                    .direccion(request.getDireccion())
+                    .email(request.getEmail())
+                    .activo(true)
+                    .build();
+        } else {
+            persona = Empleado.builder()
+                    .nombres(request.getNombres())
+                    .apellidoPaterno(request.getApellidoPaterno())
+                    .apellidoMaterno(request.getApellidoMaterno())
+                    .dni(request.getDni())
+                    .telefono(request.getTelefono())
+                    .direccion(request.getDireccion())
+                    .email(request.getEmail())
+                    .activo(true)
+                    .sueldo(java.math.BigDecimal.ZERO)
+                    .build();
         }
 
         Usuario usuario = Usuario.builder()

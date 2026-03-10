@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -59,7 +60,7 @@ public class VentaCreditoService {
 
                 VentaCredito ventaCredito = VentaCredito.builder()
                                 .clienteCredito(clienteCredito)
-                                .fechaVenta(LocalDateTime.now())
+                                .fechaVenta(LocalDateTime.now(ZoneId.of("America/Lima")))
                                 .fechaVencimiento(request.getFechaVencimiento())
                                 .observaciones(request.getObservaciones())
                                 .estado(EstadoCredito.PENDIENTE)

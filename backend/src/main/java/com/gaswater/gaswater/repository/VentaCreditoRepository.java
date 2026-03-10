@@ -6,7 +6,9 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,4 +42,16 @@ public interface VentaCreditoRepository extends JpaRepository<VentaCredito, Long
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "clienteCredito", "usuarioRegistro" })
         @Query("SELECT vc FROM VentaCredito vc WHERE vc.usuarioRegistro.id = :usuarioId ORDER BY vc.fechaVenta DESC")
         List<VentaCredito> findByUsuarioRegistroId(@Param("usuarioId") Long usuarioId);
+
+        @Query("SELECT COALESCE(SUM(vc.montoTotal), 0) FROM VentaCredito vc WHERE vc.usuarioRegistro.id = :usuarioId " +
+                        "AND vc.fechaVenta BETWEEN :inicio AND :fin")
+        BigDecimal getTotalPorPeriodoYUsuario(@Param("usuarioId") Long usuarioId,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fin") LocalDateTime fin);
+
+        @Query("SELECT COUNT(vc) FROM VentaCredito vc WHERE vc.usuarioRegistro.id = :usuarioId " +
+                        "AND vc.fechaVenta BETWEEN :inicio AND :fin")
+        Long getCountPorPeriodoYUsuario(@Param("usuarioId") Long usuarioId,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fin") LocalDateTime fin);
 }

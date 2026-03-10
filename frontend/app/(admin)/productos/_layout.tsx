@@ -1,7 +1,4 @@
 import { Stack } from 'expo-router';
-
-// Garantiza que al recargar/deep-link siempre se inicie desde el index,
-// preservando el historial del Stack y el botón Atrás correctamente.
 export const unstable_settings = { initialRouteName: 'index' };
 
 export default function ProductosLayout() {
@@ -24,9 +21,8 @@ export default function ProductosLayout() {
         name="prestamos-envases"
         options={{
           title: 'Préstamos de Envases',
-          headerRight: () => null,
           headerBackTitle: 'Productos',
-          animation: 'none',
+          animation: 'slide_from_right',
         }}
       />
     </Stack>

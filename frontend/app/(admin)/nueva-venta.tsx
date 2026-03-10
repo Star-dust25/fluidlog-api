@@ -1,4 +1,10 @@
-﻿import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+﻿import React, {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from "react";
 import {
   View,
   Text,
@@ -13,20 +19,18 @@ import {
   BackHandler,
   Switch,
   useWindowDimensions,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { AlContadoIcon, ACreditoIcon } from '@/components/ui/custom-icons';
-import { useAuth } from '@/contexts/AuthContext';
-import { API_BASE_URL, API_ENDPOINTS } from '@/constants/api';
-import { useVentasRoute } from '@/hooks/use-nueva-venta-route';
-import { router, useFocusEffect } from 'expo-router';
-import DateTimePicker from '@react-native-community/datetimepicker';
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { AlContadoIcon, ACreditoIcon } from "@/components/ui/custom-icons";
+import { API_ENDPOINTS } from "@/constants/api";
+import { apiClient } from "@/services/apiClient";
+import { useVentasRoute } from "@/hooks/use-nueva-venta-route";
+import { router, useFocusEffect } from "expo-router";
+import DateTimePicker from "@react-native-community/datetimepicker";
 
-// ─── Quitar outline en web ────────────────────────────────────────────────────
-const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
-
-//  Interfaces 
+const noOutline =
+  Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
 
 interface Cliente {
   id: number;
@@ -45,7 +49,7 @@ interface Producto {
   precio: number;
   stockActual: number;
   tipo: string;
-  precioEnvase?: number; // campo del backend cuando esté disponible
+  precioEnvase?: number;
 }
 
 interface ItemCarrito {
@@ -53,34 +57,33 @@ interface ItemCarrito {
   productoNombre: string;
   cantidad: number;
   precioUnitario: number;
-  precioEnvase: number;  // costo adicional si no hay canje
+  precioEnvase: number;
   entregaEnvaseVacio: boolean;
   stockActual: number;
 }
 
-//  Helper: elimina apellidos placeholder "NA" del backend 
 const limpiarNombre = (nombre: string): string =>
-  (nombre || '')
-    .split(' ')
-    .filter(p => p !== '-' && p.toLowerCase() !== 'na' && p.toLowerCase() !== 'null')
-    .join(' ')
+  (nombre || "")
+    .split(" ")
+    .filter(
+      (p) =>
+        p !== "-" && p.toLowerCase() !== "na" && p.toLowerCase() !== "null",
+    )
+    .join(" ")
     .trim();
 
-//  Helper: normaliza a minúsculas sin espacios para comparaciones de duplicados 
 const normalizarTexto = (texto: string): string =>
-  texto.toLowerCase().replace(/\s+/g, '');
+  texto.toLowerCase().replace(/\s+/g, "");
 
-//  Helpers de fecha 
 const formatToYMD = (date: Date): string => {
   const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
 
 const defaultFechaVencimiento = (): string => formatToYMD(new Date());
 
-// Suma N días a hoy usando fecha local (evita desfase UTC-5 Perú)
 const sumarDiasLocal = (dias: number): string => {
   const d = new Date();
   d.setDate(d.getDate() + dias);
@@ -88,88 +91,84 @@ const sumarDiasLocal = (dias: number): string => {
 };
 
 const formatearFechaAmigable = (yyyymmdd: string): string => {
-  const [y, m, d] = yyyymmdd.split('-').map(Number);
-  const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
-                 'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const [y, m, d] = yyyymmdd.split("-").map(Number);
+  const meses = [
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+  ];
   return `${d} de ${meses[m - 1]}, ${y}`;
 };
 
-//  Componente 
-
 export default function NuevaVentaScreen() {
-  const { user } = useAuth();
   const ventasRoute = useVentasRoute();
-
-  //  Tipo de venta 
-  const [tipoVenta, setTipoVenta] = useState<'CONTADO' | 'CREDITO'>('CONTADO');
-
-  //  Datos del servidor 
+  const [tipoVenta, setTipoVenta] = useState<"CONTADO" | "CREDITO">("CONTADO");
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [clientesCredito, setClientesCredito] = useState<ClienteCredito[]>([]);
   const [productos, setProductos] = useState<Producto[]>([]);
-
-  //  Selección de cliente 
-  const [clienteSeleccionadoId, setClienteSeleccionadoId] = useState<number | null>(null);
-  const [busquedaCliente, setBusquedaCliente] = useState('');
+  const [clienteSeleccionadoId, setClienteSeleccionadoId] = useState<
+    number | null
+  >(null);
+  const [busquedaCliente, setBusquedaCliente] = useState("");
   const [mostrarClientes, setMostrarClientes] = useState(false);
-
-  //  Cliente nuevo (formulario unificado para CONTADO y CRÉDITO) 
   const [esClienteNuevo, setEsClienteNuevo] = useState(false);
-  const [clienteNuevoNombre, setClienteNuevoNombre] = useState('');
-  const [clienteNuevoTelefono, setClienteNuevoTelefono] = useState('');
-
-  //  Crédito 
-  const [fechaVencimiento, setFechaVencimiento] = useState(defaultFechaVencimiento);
+  const [clienteNuevoNombre, setClienteNuevoNombre] = useState("");
+  const [clienteNuevoTelefono, setClienteNuevoTelefono] = useState("");
+  const [fechaVencimiento, setFechaVencimiento] = useState(
+    defaultFechaVencimiento,
+  );
   const [showDatePicker, setShowDatePicker] = useState(false);
-
-  //  Catálogo y carrito 
-  const [busquedaProducto, setBusquedaProducto] = useState('');
+  const [busquedaProducto, setBusquedaProducto] = useState("");
   const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
-
-  //  Estado de UI 
   const [isSaving, setIsSaving] = useState(false);
   const [ventaExitosa, setVentaExitosa] = useState(false);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
-
-  //  Animación toast 
   const slideAnim = useRef(new Animated.Value(-100)).current;
   const stockSlideAnim = useRef(new Animated.Value(-100)).current;
   const [showStockToast, setShowStockToast] = useState(false);
-  const [stockToastMsg, setStockToastMsg] = useState('');
-
-  // Refs para leer estado actual dentro del BackHandler sin recrearlo
+  const [stockToastMsg, setStockToastMsg] = useState("");
   const isSavingRef = useRef(false);
   const ventaExitosaRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const { width } = useWindowDimensions();
   const esPC = width > 768;
-
-  // Evita auto-scroll al recuperar foco por cambio de pestaña en web
   const tabWasHiddenRef = useRef(false);
+
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== "web") return;
     const doc = document as Document;
     const onVisibilityChange = () => {
-      if (doc.visibilityState === 'hidden') tabWasHiddenRef.current = true;
+      if (doc.visibilityState === "hidden") tabWasHiddenRef.current = true;
     };
-    doc.addEventListener('visibilitychange', onVisibilityChange);
-    return () => doc.removeEventListener('visibilitychange', onVisibilityChange);
+    doc.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      doc.removeEventListener("visibilitychange", onVisibilityChange);
   }, []);
-  useEffect(() => { isSavingRef.current = isSaving; }, [isSaving]);
-  useEffect(() => { ventaExitosaRef.current = ventaExitosa; }, [ventaExitosa]);
 
-  //  Efectos 
+  useEffect(() => {
+    isSavingRef.current = isSaving;
+  }, [isSaving]);
+  useEffect(() => {
+    ventaExitosaRef.current = ventaExitosa;
+  }, [ventaExitosa]);
 
-  // Limpia todo y desbloquea SOLO al ganar foco (deps vacías → no re-ejecuta por cambios de estado)
   useFocusEffect(
     useCallback(() => {
       limpiarFormulario();
-    }, [])
+    }, []),
   );
 
-  // BackHandler separado: deps vacías, lee isSaving/ventaExitosa desde refs
   useFocusEffect(
     useCallback(() => {
       const onBack = () => {
@@ -177,29 +176,30 @@ export default function NuevaVentaScreen() {
           limpiarFormulario();
           router.replace(ventasRoute);
         }
-        return true; // siempre consume el evento (evita ir al Dashboard)
+        return true;
       };
-      const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+      const sub = BackHandler.addEventListener("hardwareBackPress", onBack);
       return () => sub.remove();
-    }, [])
+    }, []),
   );
 
-  // Recarga clientes y productos cada vez que la pantalla gana foco
   useFocusEffect(
     useCallback(() => {
-      if (tipoVenta === 'CONTADO') cargarClientes();
+      if (tipoVenta === "CONTADO") cargarClientes();
       else cargarClientesCredito();
-      
-      cargarProductos(); // <-- Agregado para refrescar el catálogo
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tipoVenta])
+      cargarProductos();
+    }, [tipoVenta]),
   );
 
   useEffect(() => {
     if (showSuccessToast) {
       slideAnim.setValue(-100);
       Animated.sequence([
-        Animated.timing(slideAnim, { toValue: 60, duration: 400, useNativeDriver: true }),
+        Animated.timing(slideAnim, {
+          toValue: 60,
+          duration: 400,
+          useNativeDriver: true,
+        }),
         Animated.delay(2200),
       ]).start(() => setShowSuccessToast(false));
     }
@@ -209,72 +209,71 @@ export default function NuevaVentaScreen() {
     if (showStockToast) {
       stockSlideAnim.setValue(-100);
       Animated.sequence([
-        Animated.timing(stockSlideAnim, { toValue: 60, duration: 350, useNativeDriver: true }),
+        Animated.timing(stockSlideAnim, {
+          toValue: 60,
+          duration: 350,
+          useNativeDriver: true,
+        }),
         Animated.delay(2000),
-        Animated.timing(stockSlideAnim, { toValue: -100, duration: 300, useNativeDriver: true }),
+        Animated.timing(stockSlideAnim, {
+          toValue: -100,
+          duration: 300,
+          useNativeDriver: true,
+        }),
       ]).start(() => setShowStockToast(false));
     }
   }, [showStockToast]);
 
   useEffect(() => {
-    if (tipoVenta === 'CONTADO') cargarClientes();
+    if (tipoVenta === "CONTADO") cargarClientes();
     else cargarClientesCredito();
     cargarProductos();
     resetCliente();
   }, [tipoVenta]);
 
-  //  Carga de datos 
-
   const cargarClientes = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CLIENTES_ACTIVOS}`, {
-        headers: { Authorization: `Bearer ${user?.token}` },
-      });
-      if (res.ok) setClientes(await res.json());
+      const data = await apiClient<Cliente[]>(API_ENDPOINTS.CLIENTES_ACTIVOS);
+      setClientes(data);
     } catch {}
   };
 
   const cargarClientesCredito = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CLIENTES_CREDITO_ACTIVOS}`, {
-        headers: { Authorization: `Bearer ${user?.token}` },
-      });
-      if (res.ok) setClientesCredito(await res.json());
+      const data = await apiClient<ClienteCredito[]>(
+        API_ENDPOINTS.CLIENTES_CREDITO_ACTIVOS,
+      );
+      setClientesCredito(data);
     } catch {}
   };
 
   const cargarProductos = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.PRODUCTOS_ACTIVOS}`, {
-        headers: { Authorization: `Bearer ${user?.token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setProductos(data.filter((p: any) => p.estado === 'CARGA' && p.stockActual > 0));
-      }
+      const data = await apiClient<any[]>(API_ENDPOINTS.PRODUCTOS_ACTIVOS);
+      setProductos(
+        data.filter((p) => p.estado === "CARGA" && p.stockActual > 0),
+      );
     } catch {}
   };
 
-  //  Lógica de cliente 
-
   const resetCliente = () => {
     setClienteSeleccionadoId(null);
-    setBusquedaCliente('');
+    setBusquedaCliente("");
     setMostrarClientes(false);
     setEsClienteNuevo(false);
-    setClienteNuevoNombre('');
-    setClienteNuevoTelefono('');
+    setClienteNuevoNombre("");
+    setClienteNuevoTelefono("");
     setFechaVencimiento(defaultFechaVencimiento());
     setShowDatePicker(false);
-    limpiarError('cliente');
-    limpiarError('fechaVencimiento');
+    limpiarError("cliente");
+    limpiarError("fechaVencimiento");
   };
 
   const seleccionarCliente = (id: number, nombre: string) => {
     setClienteSeleccionadoId(id);
     setBusquedaCliente(nombre);
     setMostrarClientes(false);
-    limpiarError('cliente');
+    limpiarError("cliente");
   };
 
   const toggleClienteNuevo = () => {
@@ -282,28 +281,28 @@ export default function NuevaVentaScreen() {
     setEsClienteNuevo(nuevo);
     if (nuevo) {
       setClienteSeleccionadoId(null);
-      setBusquedaCliente('');
+      setBusquedaCliente("");
       setMostrarClientes(false);
     } else {
-      setClienteNuevoNombre('');
-      setClienteNuevoTelefono('');
+      setClienteNuevoNombre("");
+      setClienteNuevoTelefono("");
     }
-    limpiarError('cliente');
-    limpiarError('clienteNuevoNombre');
+    limpiarError("cliente");
+    limpiarError("clienteNuevoNombre");
   };
 
-  //  Lógica de catálogo / carrito 
-
-  // Fallback mientras el backend no devuelva precioEnvase
   const getPrecioEnvase = (p: Producto): number =>
-    p.precioEnvase ?? (p.tipo?.toUpperCase().includes('GAS') ? 50.0 : 20.0);
+    p.precioEnvase ?? (p.tipo?.toUpperCase().includes("GAS") ? 50.0 : 20.0);
 
   const agregarAlCarrito = (producto: Producto) => {
-    if (carrito.find(i => i.productoId === producto.id)) {
-      Alert.alert('Ya agregado', 'Este producto ya está en el carrito. Ajusta la cantidad.');
+    if (carrito.find((i) => i.productoId === producto.id)) {
+      Alert.alert(
+        "Ya agregado",
+        "Este producto ya está en el carrito. Ajusta la cantidad.",
+      );
       return;
     }
-    setCarrito(prev => [
+    setCarrito((prev) => [
       ...prev,
       {
         productoId: producto.id,
@@ -315,310 +314,319 @@ export default function NuevaVentaScreen() {
         stockActual: producto.stockActual,
       },
     ]);
-    setBusquedaProducto('');
+    setBusquedaProducto("");
     setMostrarCatalogo(false);
-    limpiarError('carrito');
+    limpiarError("carrito");
   };
 
   const cambiarCantidad = (productoId: number, delta: number) => {
-    setCarrito(prev =>
-      prev.map(item => {
+    setCarrito((prev) =>
+      prev.map((item) => {
         if (item.productoId !== productoId) return item;
         const nuevaCantidad = Math.max(1, item.cantidad + delta);
-        const producto = productos.find(p => p.id === productoId);
+        const producto = productos.find((p) => p.id === productoId);
         if (delta > 0 && producto && nuevaCantidad > producto.stockActual) {
-          setStockToastMsg(`Stock insuficiente. Máximo: ${producto.stockActual}`);
+          setStockToastMsg(
+            `Stock insuficiente. Máximo: ${producto.stockActual}`,
+          );
           setShowStockToast(true);
           return item;
         }
         return { ...item, cantidad: nuevaCantidad };
-      })
+      }),
     );
   };
 
   const eliminarDelCarrito = (productoId: number) => {
-    setCarrito(prev => prev.filter(i => i.productoId !== productoId));
+    setCarrito((prev) => prev.filter((i) => i.productoId !== productoId));
   };
 
   const toggleCanje = (productoId: number) => {
-    setCarrito(prev =>
-      prev.map(i =>
-        i.productoId === productoId ? { ...i, entregaEnvaseVacio: !i.entregaEnvaseVacio } : i
-      )
+    setCarrito((prev) =>
+      prev.map((i) =>
+        i.productoId === productoId
+          ? { ...i, entregaEnvaseVacio: !i.entregaEnvaseVacio }
+          : i,
+      ),
     );
   };
 
   const actualizarPrecioEnvase = (productoId: number, texto: string) => {
-    // Permite escribir decimales libremente; parseamos solo al calcular
-    const valor = texto.replace(/[^0-9.]/g, '');
-    setCarrito(prev =>
-      prev.map(i =>
-        i.productoId === productoId ? { ...i, precioEnvase: parseFloat(valor) || 0 } : i
-      )
+    const valor = texto.replace(/[^0-9.]/g, "");
+    setCarrito((prev) =>
+      prev.map((i) =>
+        i.productoId === productoId
+          ? { ...i, precioEnvase: parseFloat(valor) || 0 }
+          : i,
+      ),
     );
   };
 
-  //  Validación y errores 
-
   const limpiarError = (campo: string) =>
-    setErrores(prev => { const e = { ...prev }; delete e[campo]; return e; });
+    setErrores((prev) => {
+      const e = { ...prev };
+      delete e[campo];
+      return e;
+    });
 
   const setError = (campo: string, msg: string) =>
-    setErrores(prev => ({ ...prev, [campo]: msg }));
-
-  //  Memos 
+    setErrores((prev) => ({ ...prev, [campo]: msg }));
 
   const clientesFiltrados = useMemo(() => {
     const q = busquedaCliente.toLowerCase();
-    if (tipoVenta === 'CONTADO')
-      return clientes.filter(c => limpiarNombre(c.nombreCompleto).toLowerCase().includes(q));
-    return clientesCredito.filter(c => c.nombre.toLowerCase().includes(q));
+    if (tipoVenta === "CONTADO")
+      return clientes.filter((c) =>
+        limpiarNombre(c.nombreCompleto).toLowerCase().includes(q),
+      );
+    return clientesCredito.filter((c) => c.nombre.toLowerCase().includes(q));
   }, [busquedaCliente, tipoVenta, clientes, clientesCredito]);
 
   const clienteYaExiste = useMemo(() => {
     if (!esClienteNuevo || clienteNuevoNombre.trim().length === 0) return false;
     const normalizado = normalizarTexto(clienteNuevoNombre.trim());
-    if (tipoVenta === 'CREDITO') {
-      return clientesCredito.some(c => normalizarTexto(c.nombre) === normalizado);
-    }
+    if (tipoVenta === "CREDITO")
+      return clientesCredito.some(
+        (c) => normalizarTexto(c.nombre) === normalizado,
+      );
     return clientes.some(
-      c => normalizarTexto(limpiarNombre(c.nombreCompleto)) === normalizado
+      (c) => normalizarTexto(limpiarNombre(c.nombreCompleto)) === normalizado,
     );
-  }, [clienteNuevoNombre, clientes, clientesCredito, esClienteNuevo, tipoVenta]);
+  }, [
+    clienteNuevoNombre,
+    clientes,
+    clientesCredito,
+    esClienteNuevo,
+    tipoVenta,
+  ]);
 
   const catalogoFiltrado = useMemo(() => {
     const q = busquedaProducto.toLowerCase();
-    return productos.filter(p => p.nombre.toLowerCase().includes(q));
+    return productos.filter((p) => p.nombre.toLowerCase().includes(q));
   }, [busquedaProducto, productos]);
 
-  // Auto-scroll cuando aparecen resultados en el buscador de productos (solo si el carrito está vacío)
   useEffect(() => {
-    if (mostrarCatalogo && catalogoFiltrado.length > 0 && carrito.length === 0) {
-      setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+    if (
+      mostrarCatalogo &&
+      catalogoFiltrado.length > 0 &&
+      carrito.length === 0
+    ) {
+      setTimeout(
+        () => scrollViewRef.current?.scrollToEnd({ animated: true }),
+        100,
+      );
     }
   }, [mostrarCatalogo, catalogoFiltrado.length, carrito.length]);
 
   const total = useMemo(
-    () => carrito.reduce((s, i) => {
-      const precioTotal = i.entregaEnvaseVacio
-        ? i.precioUnitario
-        : i.precioUnitario + i.precioEnvase;
-      return s + precioTotal * i.cantidad;
-    }, 0),
-    [carrito]
+    () =>
+      carrito.reduce((s, i) => {
+        const precioTotal = i.entregaEnvaseVacio
+          ? i.precioUnitario
+          : i.precioUnitario + i.precioEnvase;
+        return s + precioTotal * i.cantidad;
+      }, 0),
+    [carrito],
   );
 
-  const clienteValido =
-    esClienteNuevo ? clienteNuevoNombre.trim().length > 0 : clienteSeleccionadoId !== null;
-
-  const telefonoValido = !esClienteNuevo
-    || (clienteNuevoTelefono.length === 0 && tipoVenta !== 'CREDITO')
-    || clienteNuevoTelefono.length === 9;
-  const hayEnvaseInvalido = carrito.some(i => !i.entregaEnvaseVacio && i.precioEnvase === 0);
-  const puedeGuardar = clienteValido && carrito.length > 0 && !isSaving && !ventaExitosa
-    && !clienteYaExiste && telefonoValido && !hayEnvaseInvalido
-    && (tipoVenta !== 'CREDITO' || fechaVencimiento.length > 0);
+  const clienteValido = esClienteNuevo
+    ? clienteNuevoNombre.trim().length > 0
+    : clienteSeleccionadoId !== null;
+  const telefonoValido =
+    !esClienteNuevo ||
+    (clienteNuevoTelefono.length === 0 && tipoVenta !== "CREDITO") ||
+    clienteNuevoTelefono.length === 9;
+  const hayEnvaseInvalido = carrito.some(
+    (i) => !i.entregaEnvaseVacio && i.precioEnvase === 0,
+  );
+  const puedeGuardar =
+    clienteValido &&
+    carrito.length > 0 &&
+    !isSaving &&
+    !ventaExitosa &&
+    !clienteYaExiste &&
+    telefonoValido &&
+    !hayEnvaseInvalido &&
+    (tipoVenta !== "CREDITO" || fechaVencimiento.length > 0);
   const isBlocked = isSaving || ventaExitosa;
-
-  //  Reseteo completo 
 
   const limpiarFormulario = () => {
     resetCliente();
     setCarrito([]);
-    setBusquedaProducto('');
+    setBusquedaProducto("");
     setMostrarCatalogo(false);
-    setTipoVenta('CONTADO');
+    setTipoVenta("CONTADO");
     setErrores({});
     setIsSaving(false);
     setVentaExitosa(false);
   };
-
-  //  Guardar venta 
 
   const guardarVenta = async () => {
     setErrores({});
     let hasErrors = false;
 
     if (!clienteValido) {
-      setError('cliente', esClienteNuevo ? 'El nombre es obligatorio' : 'Selecciona un cliente');
+      setError(
+        "cliente",
+        esClienteNuevo ? "El nombre es obligatorio" : "Selecciona un cliente",
+      );
       hasErrors = true;
     }
-
-    if (tipoVenta === 'CREDITO' && !fechaVencimiento.trim()) {
-      setError('fechaVencimiento', 'La fecha de vencimiento es obligatoria');
+    if (tipoVenta === "CREDITO" && !fechaVencimiento.trim()) {
+      setError("fechaVencimiento", "La fecha de vencimiento es obligatoria");
       hasErrors = true;
     }
-
     if (esClienteNuevo) {
-      if (tipoVenta === 'CREDITO' && clienteNuevoTelefono.length === 0) {
-        setError('clienteNuevoTelefono', 'El teléfono es obligatorio para crédito (WhatsApp)');
+      if (tipoVenta === "CREDITO" && clienteNuevoTelefono.length === 0) {
+        setError(
+          "clienteNuevoTelefono",
+          "El teléfono es obligatorio para crédito (WhatsApp)",
+        );
         hasErrors = true;
-      } else if (clienteNuevoTelefono.length > 0 && clienteNuevoTelefono.length < 9) {
-        setError('clienteNuevoTelefono', 'El teléfono debe tener exactamente 9 dígitos');
+      } else if (
+        clienteNuevoTelefono.length > 0 &&
+        clienteNuevoTelefono.length < 9
+      ) {
+        setError(
+          "clienteNuevoTelefono",
+          "El teléfono debe tener exactamente 9 dígitos",
+        );
         hasErrors = true;
       }
     }
-
     if (carrito.length === 0) {
-      setError('carrito', 'Agrega al menos un producto');
+      setError("carrito", "Agrega al menos un producto");
       hasErrors = true;
     }
-
     if (hasErrors) return;
 
     setIsSaving(true);
-
     try {
-      //  CRÉDITO 
-      if (tipoVenta === 'CREDITO') {
+      if (tipoVenta === "CREDITO") {
         let clienteCreditoId = clienteSeleccionadoId;
 
         if (esClienteNuevo) {
-          const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CLIENTES_CREDITO}`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${user?.token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              nombre: clienteNuevoNombre.trim(),
-              telefono: clienteNuevoTelefono.trim() || null,
-            }),
-          });
-          if (res.ok) {
-            const nuevoClienteCredito = await res.json();
+          try {
+            const nuevoClienteCredito = await apiClient<ClienteCredito>(
+              API_ENDPOINTS.CLIENTES_CREDITO,
+              {
+                method: "POST",
+                body: {
+                  nombre: clienteNuevoNombre.trim(),
+                  telefono: clienteNuevoTelefono.trim() || null,
+                },
+              },
+            );
             clienteCreditoId = nuevoClienteCredito.id;
-            // Actualizar lista local para futuras búsquedas
-            setClientesCredito(prev => [...prev, nuevoClienteCredito]);
-            // Auto-seleccionar el cliente recién creado
+            setClientesCredito((prev) => [...prev, nuevoClienteCredito]);
             setEsClienteNuevo(false);
-            setClienteNuevoNombre('');
-            setClienteNuevoTelefono('');
+            setClienteNuevoNombre("");
+            setClienteNuevoTelefono("");
             setBusquedaCliente(nuevoClienteCredito.nombre);
             setClienteSeleccionadoId(nuevoClienteCredito.id);
-          } else {
+          } catch (error: any) {
             setIsSaving(false);
-            Alert.alert('Error', (await res.json()).message || 'Error al registrar cliente');
+            Alert.alert("Error", error.message || "Error al registrar cliente");
             return;
           }
         }
 
-        const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS_CREDITO}`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${user?.token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
+        await apiClient(API_ENDPOINTS.VENTAS_CREDITO, {
+          method: "POST",
+          body: {
             clienteCreditoId,
             fechaVencimiento,
             observaciones: null,
-            detalles: carrito.map(i => ({
+            detalles: carrito.map((i) => ({
               productoId: i.productoId,
               cantidad: i.cantidad,
               precioUnitario: i.precioUnitario,
               canje: i.entregaEnvaseVacio,
               precioEnvaseAplicado: i.entregaEnvaseVacio ? 0 : i.precioEnvase,
             })),
-          }),
+          },
         });
 
-        if (res.ok) {
-          setVentaExitosa(true);
-          setShowSuccessToast(true);
-          setTimeout(() => router.replace(ventasRoute), 2800);
-        } else {
-          setIsSaving(false);
-          Alert.alert('Error', (await res.json()).message || 'Error al registrar venta');
-        }
+        setVentaExitosa(true);
+        setShowSuccessToast(true);
+        setTimeout(() => router.replace(ventasRoute), 2800);
         return;
       }
 
-      //  CONTADO 
       let clienteId = clienteSeleccionadoId;
 
       if (esClienteNuevo) {
-        const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CLIENTES}`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${user?.token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            dni: null,                                    // opcional en backend
-            nombres: clienteNuevoNombre.trim(),
-            apellidoPaterno: 'NA',                        // @Size(min=2) en backend
-            apellidoMaterno: 'NA',                        // @Size(min=2) en backend
-            telefono: clienteNuevoTelefono.trim() || '000000000',
-            direccion: null,
-            email: null,
-            fechaNacimiento: null,
-          }),
-        });
-        if (res.ok) {
-          const nuevoClienteContado = await res.json();
+        try {
+          const nuevoClienteContado = await apiClient<Cliente>(
+            API_ENDPOINTS.CLIENTES,
+            {
+              method: "POST",
+              body: {
+                dni: null,
+                nombres: clienteNuevoNombre.trim(),
+                apellidoPaterno: "NA",
+                apellidoMaterno: "NA",
+                telefono: clienteNuevoTelefono.trim() || "000000000",
+                direccion: null,
+                email: null,
+                fechaNacimiento: null,
+              },
+            },
+          );
           clienteId = nuevoClienteContado.id;
-          // Actualizar lista local para futuras búsquedas
-          setClientes(prev => [...prev, nuevoClienteContado]);
-          // Auto-seleccionar el cliente recién creado
+          setClientes((prev) => [...prev, nuevoClienteContado]);
           setEsClienteNuevo(false);
-          setClienteNuevoNombre('');
-          setClienteNuevoTelefono('');
+          setClienteNuevoNombre("");
+          setClienteNuevoTelefono("");
           setBusquedaCliente(limpiarNombre(nuevoClienteContado.nombreCompleto));
           setClienteSeleccionadoId(nuevoClienteContado.id);
-        } else {
-          Alert.alert('Error', (await res.json()).message || 'Error al crear cliente');
+        } catch (error: any) {
+          Alert.alert("Error", error.message || "Error al crear cliente");
           return;
         }
       }
 
-      const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.VENTAS}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${user?.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      await apiClient(API_ENDPOINTS.VENTAS, {
+        method: "POST",
+        body: {
           clienteId,
           tipoVenta,
-          detalles: carrito.map(i => ({
+          detalles: carrito.map((i) => ({
             productoId: i.productoId,
             cantidad: i.cantidad,
             canje: i.entregaEnvaseVacio,
             precioEnvaseAplicado: i.entregaEnvaseVacio ? 0 : i.precioEnvase,
           })),
-        }),
+        },
       });
 
-      if (res.ok) {
-        setVentaExitosa(true);
-        setShowSuccessToast(true);
-        setTimeout(() => router.replace(ventasRoute), 2800);
-      } else {
-        Alert.alert('Error', (await res.json()).message || 'Error al registrar venta');
-      }
-    } catch {
-      Alert.alert('Error', 'No se pudo conectar con el servidor');
+      setVentaExitosa(true);
+      setShowSuccessToast(true);
+      setTimeout(() => router.replace(ventasRoute), 2800);
+    } catch (error: any) {
+      Alert.alert(
+        "Error",
+        error.message || "No se pudo conectar con el servidor",
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
-  //  Render 
-
   return (
     <SafeAreaView style={styles.container}>
-      {/*  Header  */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => { limpiarFormulario(); router.replace(ventasRoute); }}
+          onPress={() => {
+            limpiarFormulario();
+            router.replace(ventasRoute);
+          }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
         >
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? '#9CA3AF' : '#315762'}
+            color={isBlocked ? "#9CA3AF" : "#315762"}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nueva Venta</Text>
@@ -633,476 +641,713 @@ export default function NuevaVentaScreen() {
         nestedScrollEnabled
       >
         <View style={[styles.formInner, esPC && styles.formInnerPC]}>
-
-        {/*  Tipo de venta  */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Tipo de Venta</Text>
-          <View style={styles.tipoRow}>
-            {(['CONTADO', 'CREDITO'] as const).map(tipo => (
-              <TouchableOpacity
-                key={tipo}
-                style={[styles.tipoBtn, tipoVenta === tipo && styles.tipoBtnActive, isBlocked && { opacity: 0.6 }]}
-                onPress={() => setTipoVenta(tipo)}
-                disabled={isBlocked}
-              >
-                {tipo === 'CONTADO'
-                  ? <AlContadoIcon size={18} color={tipoVenta === tipo ? '#FFFFFF' : '#315762'} />
-                  : <ACreditoIcon size={18} color={tipoVenta === tipo ? '#FFFFFF' : '#315762'} />}
-                <Text style={[styles.tipoBtnText, tipoVenta === tipo && styles.tipoBtnTextActive]}>
-                  {tipo === 'CONTADO' ? 'Al Contado' : 'A Crédito'}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Tipo de Venta</Text>
+            <View style={styles.tipoRow}>
+              {(["CONTADO", "CREDITO"] as const).map((tipo) => (
+                <TouchableOpacity
+                  key={tipo}
+                  style={[
+                    styles.tipoBtn,
+                    tipoVenta === tipo && styles.tipoBtnActive,
+                    isBlocked && { opacity: 0.6 },
+                  ]}
+                  onPress={() => setTipoVenta(tipo)}
+                  disabled={isBlocked}
+                >
+                  {tipo === "CONTADO" ? (
+                    <AlContadoIcon
+                      size={18}
+                      color={tipoVenta === tipo ? "#FFFFFF" : "#315762"}
+                    />
+                  ) : (
+                    <ACreditoIcon
+                      size={18}
+                      color={tipoVenta === tipo ? "#FFFFFF" : "#315762"}
+                    />
+                  )}
+                  <Text
+                    style={[
+                      styles.tipoBtnText,
+                      tipoVenta === tipo && styles.tipoBtnTextActive,
+                    ]}
+                  >
+                    {tipo === "CONTADO" ? "Al Contado" : "A Crédito"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
 
-        {/*  Cliente  */}
-        <View
-          style={[styles.card, { zIndex: 100 }, isBlocked && { opacity: 0.55 }]}
-          pointerEvents={isBlocked ? 'none' : 'auto'}
-        >
-          <Text style={styles.sectionTitle}>Cliente</Text>
-
-          <View style={[styles.autocompleteWrapper, esClienteNuevo && { opacity: 0.45 }]}>
-              <View style={[styles.inputRow, errores.cliente ? styles.inputRowError : null, esClienteNuevo && { backgroundColor: '#F3F4F6' }]}>
+          <View
+            style={[
+              styles.card,
+              { zIndex: 100 },
+              isBlocked && { opacity: 0.55 },
+            ]}
+            pointerEvents={isBlocked ? "none" : "auto"}
+          >
+            <Text style={styles.sectionTitle}>Cliente</Text>
+            <View
+              style={[
+                styles.autocompleteWrapper,
+                esClienteNuevo && { opacity: 0.45 },
+              ]}
+            >
+              <View
+                style={[
+                  styles.inputRow,
+                  errores.cliente ? styles.inputRowError : null,
+                  esClienteNuevo && { backgroundColor: "#F3F4F6" },
+                ]}
+              >
                 <Ionicons name="search-outline" size={16} color="#9CA3AF" />
                 <TextInput
                   style={[styles.inputInline, noOutline]}
                   value={busquedaCliente}
-                  onChangeText={t => {
+                  onChangeText={(t) => {
                     if (esClienteNuevo) return;
                     setBusquedaCliente(t);
                     setMostrarClientes(t.length > 0);
                     if (!t) setClienteSeleccionadoId(null);
-                    limpiarError('cliente');
+                    limpiarError("cliente");
                   }}
                   placeholder="Buscar cliente..."
                   placeholderTextColor="#9CA3AF"
                   editable={!isBlocked && !esClienteNuevo}
                 />
-                {busquedaCliente.length > 0 && !isBlocked && !esClienteNuevo && (
-                  <TouchableOpacity onPress={() => {
-                    setBusquedaCliente('');
-                    setClienteSeleccionadoId(null);
-                    setMostrarClientes(false);
-                  }}>
-                    <Ionicons name="close-circle" size={16} color="#9CA3AF" />
-                  </TouchableOpacity>
-                )}
+                {busquedaCliente.length > 0 &&
+                  !isBlocked &&
+                  !esClienteNuevo && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setBusquedaCliente("");
+                        setClienteSeleccionadoId(null);
+                        setMostrarClientes(false);
+                      }}
+                    >
+                      <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                    </TouchableOpacity>
+                  )}
               </View>
-              {errores.cliente && <Text style={styles.errorText}>{errores.cliente}</Text>}
-
-              {!esClienteNuevo && mostrarClientes && clientesFiltrados.length > 0 && !isBlocked && (
-                <View style={styles.dropdown}>
-                  <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="always" style={{ maxHeight: 180 }}>
-                    {clientesFiltrados.slice(0, 20).map(c => (
-                      <TouchableOpacity
-                        key={c.id}
-                        style={styles.dropdownItem}
-                        onPress={() =>
-                          seleccionarCliente(
-                            c.id,
-                            tipoVenta === 'CONTADO'
-                              ? limpiarNombre((c as Cliente).nombreCompleto)
-                              : (c as ClienteCredito).nombre
-                          )
-                        }
-                      >
-                        <Ionicons name="person-outline" size={14} color="#6B7280" />
-                        <Text style={styles.dropdownText}>
-                          {tipoVenta === 'CONTADO'
-                            ? limpiarNombre((c as Cliente).nombreCompleto)
-                            : (c as ClienteCredito).nombre}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
+              {errores.cliente && (
+                <Text style={styles.errorText}>{errores.cliente}</Text>
               )}
+
+              {!esClienteNuevo &&
+                mostrarClientes &&
+                clientesFiltrados.length > 0 &&
+                !isBlocked && (
+                  <View style={styles.dropdown}>
+                    <ScrollView
+                      nestedScrollEnabled
+                      keyboardShouldPersistTaps="always"
+                      style={{ maxHeight: 180 }}
+                    >
+                      {clientesFiltrados.slice(0, 20).map((c) => (
+                        <TouchableOpacity
+                          key={c.id}
+                          style={styles.dropdownItem}
+                          onPress={() =>
+                            seleccionarCliente(
+                              c.id,
+                              tipoVenta === "CONTADO"
+                                ? limpiarNombre((c as Cliente).nombreCompleto)
+                                : (c as ClienteCredito).nombre,
+                            )
+                          }
+                        >
+                          <Ionicons
+                            name="person-outline"
+                            size={14}
+                            color="#6B7280"
+                          />
+                          <Text style={styles.dropdownText}>
+                            {tipoVenta === "CONTADO"
+                              ? limpiarNombre((c as Cliente).nombreCompleto)
+                              : (c as ClienteCredito).nombre}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
             </View>
 
-          <TouchableOpacity
-            style={[styles.checkRow, isBlocked && { opacity: 0.6 }]}
-            onPress={toggleClienteNuevo}
-            disabled={isBlocked}
-          >
-            <Ionicons
-              name={esClienteNuevo ? 'checkbox' : 'square-outline'}
-              size={22}
-              color={esClienteNuevo ? '#315762' : '#9CA3AF'}
-            />
-            <Text style={styles.checkLabel}>Registrar cliente nuevo</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.checkRow, isBlocked && { opacity: 0.6 }]}
+              onPress={toggleClienteNuevo}
+              disabled={isBlocked}
+            >
+              <Ionicons
+                name={esClienteNuevo ? "checkbox" : "square-outline"}
+                size={22}
+                color={esClienteNuevo ? "#315762" : "#9CA3AF"}
+              />
+              <Text style={styles.checkLabel}>Registrar cliente nuevo</Text>
+            </TouchableOpacity>
 
-          {esClienteNuevo && (
-            <View style={styles.nuevoClienteForm}>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>
-                  {tipoVenta === 'CREDITO' ? 'Nombre completo o Negocio *' : 'Nombre completo *'}
-                </Text>
-                <TextInput
-                  style={[styles.input, errores.clienteNuevoNombre ? styles.inputError : null, noOutline]}
-                  value={clienteNuevoNombre}
-                  onChangeText={t => { setClienteNuevoNombre(t); limpiarError('clienteNuevoNombre'); }}
-                  placeholder={tipoVenta === 'CREDITO' ? 'Ej: Bodega El Sol' : 'Ej: Bruce Wayne'}
-                  placeholderTextColor="#9CA3AF"
-                  editable={!isBlocked}
-                />
-                {errores.clienteNuevoNombre && (
-                  <Text style={styles.errorText}>{errores.clienteNuevoNombre}</Text>
-                )}
-                {clienteYaExiste && (
-                  <Text style={styles.errorText}>Este cliente ya está registrado. Búscalo en la lista superior.</Text>
-                )}
+            {esClienteNuevo && (
+              <View style={styles.nuevoClienteForm}>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    {tipoVenta === "CREDITO"
+                      ? "Nombre completo o Negocio *"
+                      : "Nombre completo *"}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      errores.clienteNuevoNombre ? styles.inputError : null,
+                      noOutline,
+                    ]}
+                    value={clienteNuevoNombre}
+                    onChangeText={(t) => {
+                      setClienteNuevoNombre(t);
+                      limpiarError("clienteNuevoNombre");
+                    }}
+                    placeholder={
+                      tipoVenta === "CREDITO"
+                        ? "Ej: Bodega El Sol"
+                        : "Ej: Bruce Wayne"
+                    }
+                    placeholderTextColor="#9CA3AF"
+                    editable={!isBlocked}
+                  />
+                  {errores.clienteNuevoNombre && (
+                    <Text style={styles.errorText}>
+                      {errores.clienteNuevoNombre}
+                    </Text>
+                  )}
+                  {clienteYaExiste && (
+                    <Text style={styles.errorText}>
+                      Este cliente ya está registrado. Búscalo en la lista
+                      superior.
+                    </Text>
+                  )}
+                </View>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    {tipoVenta === "CREDITO"
+                      ? "Teléfono WhatsApp *"
+                      : "Teléfono (opcional)"}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      errores.clienteNuevoTelefono ? styles.inputError : null,
+                      noOutline,
+                    ]}
+                    value={clienteNuevoTelefono}
+                    onChangeText={(t) => {
+                      setClienteNuevoTelefono(t.replace(/[^0-9]/g, ""));
+                      limpiarError("clienteNuevoTelefono");
+                    }}
+                    placeholder="9 dígitos"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="number-pad"
+                    maxLength={9}
+                    editable={!isBlocked}
+                  />
+                  {errores.clienteNuevoTelefono && (
+                    <Text style={styles.errorText}>
+                      {errores.clienteNuevoTelefono}
+                    </Text>
+                  )}
+                </View>
               </View>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>
-                  {tipoVenta === 'CREDITO' ? 'Teléfono WhatsApp *' : 'Teléfono (opcional)'}
-                </Text>
-                <TextInput
-                  style={[styles.input, errores.clienteNuevoTelefono ? styles.inputError : null, noOutline]}
-                  value={clienteNuevoTelefono}
-                  onChangeText={t => { setClienteNuevoTelefono(t.replace(/[^0-9]/g, '')); limpiarError('clienteNuevoTelefono'); }}
-                  placeholder="9 dígitos"
-                  placeholderTextColor="#9CA3AF"
-                  keyboardType="number-pad"
-                  maxLength={9}
-                  editable={!isBlocked}
-                />
-                {errores.clienteNuevoTelefono && (
-                  <Text style={styles.errorText}>{errores.clienteNuevoTelefono}</Text>
-                )}
-              </View>
-            </View>
-          )}
-        </View>
+            )}
+          </View>
 
-        {/*  Fecha de vencimiento (solo credito)  */}
-        {tipoVenta === 'CREDITO' && (
-          <View
-            style={[styles.card, isBlocked && { opacity: 0.55 }]}
-            pointerEvents={isBlocked ? 'none' : 'auto'}
-          >
-            <Text style={styles.sectionTitle}>Fecha de Vencimiento</Text>
-
-            {Platform.OS === 'web' ? (
-              // Web: input nativo de fecha dentro de contenedor estilizado
-              <View style={[styles.dateButton, errores.fechaVencimiento ? styles.inputError : null]}>
-                <Ionicons name="calendar-outline" size={18} color="#315762" />
-                <input
-                  type="date"
-                  value={fechaVencimiento}
-                  min={formatToYMD(new Date())}
-                  disabled={isBlocked}
-                  onChange={(e: any) => {
-                    setFechaVencimiento(e.target.value);
-                    limpiarError('fechaVencimiento');
-                  }}
-                  style={{
-                    flex: 1,
-                    border: 'none',
-                    outline: 'none',
-                    fontSize: 15,
-                    color: fechaVencimiento ? '#111827' : '#9CA3AF',
-                    backgroundColor: 'transparent',
-                    cursor: isBlocked ? 'not-allowed' : 'pointer',
-                  } as any}
-                />
-              </View>
-            ) : (
-              // Nativo: botón elegante que abre DateTimePicker
-              <>
-                <TouchableOpacity
-                  style={[styles.dateButton, errores.fechaVencimiento ? styles.inputError : null]}
-                  onPress={() => { if (!isBlocked) setShowDatePicker(true); }}
-                  disabled={isBlocked}
-                  activeOpacity={0.7}
+          {tipoVenta === "CREDITO" && (
+            <View
+              style={[styles.card, isBlocked && { opacity: 0.55 }]}
+              pointerEvents={isBlocked ? "none" : "auto"}
+            >
+              <Text style={styles.sectionTitle}>Fecha de Vencimiento</Text>
+              {Platform.OS === "web" ? (
+                <View
+                  style={[
+                    styles.dateButton,
+                    errores.fechaVencimiento ? styles.inputError : null,
+                  ]}
                 >
                   <Ionicons name="calendar-outline" size={18} color="#315762" />
-                  <Text style={[styles.dateButtonText, !fechaVencimiento && { color: '#9CA3AF' }]}>
-                    {fechaVencimiento ? formatearFechaAmigable(fechaVencimiento) : 'Seleccionar fecha'}
-                  </Text>
-                  <Ionicons name="chevron-down-outline" size={16} color="#6B7280" />
-                </TouchableOpacity>
-                {showDatePicker && (
-                  <DateTimePicker
-                    value={fechaVencimiento ? new Date(`${fechaVencimiento}T12:00:00`) : new Date()}
-                    mode="date"
-                    display="default"
-                    minimumDate={new Date()}
-                    onChange={(_: any, date?: Date) => {
-                      setShowDatePicker(false);
-                      if (date) {
-                        setFechaVencimiento(formatToYMD(date));
-                        limpiarError('fechaVencimiento');
-                      }
-                    }}
-                  />
-                )}
-              </>
-            )}
-
-            {/* Botones rápidos */}
-            {!isBlocked && (
-              <View style={styles.quickDaysRow}>
-                {[3, 5, 10].map(dias => (
-                  <TouchableOpacity
-                    key={dias}
-                    style={styles.quickDayBtn}
-                    onPress={() => { setFechaVencimiento(sumarDiasLocal(dias)); limpiarError('fechaVencimiento'); }}
-                  >
-                    <Text style={styles.quickDayText}>+{dias} Días</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {errores.fechaVencimiento && (
-              <Text style={styles.errorText}>{errores.fechaVencimiento}</Text>
-            )}
-          </View>
-        )}
-
-        {/*  Catalogo de productos  */}
-        <View style={[styles.card, { zIndex: 50 }]}>
-          <Text style={styles.sectionTitle}>Agregar Productos</Text>
-
-          <View style={[styles.inputRow, errores.carrito ? styles.inputRowError : null]}>
-            <Ionicons name="search-outline" size={16} color="#9CA3AF" />
-            <TextInput
-              style={[styles.inputInline, noOutline]}
-              value={busquedaProducto}
-              onChangeText={t => { setBusquedaProducto(t); setMostrarCatalogo(t.length > 0); }}
-              placeholder="Buscar producto del catalogo..."
-              placeholderTextColor="#9CA3AF"
-              editable={!isBlocked}
-              onFocus={() => {
-                if (tabWasHiddenRef.current) { tabWasHiddenRef.current = false; return; }
-                if (carrito.length === 0) {
-                  setTimeout(() => scrollViewRef.current?.scrollTo({ y: 350, animated: true }), 150);
-                }
-              }}
-            />
-            {busquedaProducto.length > 0 && !isBlocked && (
-              <TouchableOpacity onPress={() => { setBusquedaProducto(''); setMostrarCatalogo(false); }}>
-                <Ionicons name="close-circle" size={16} color="#9CA3AF" />
-              </TouchableOpacity>
-            )}
-          </View>
-          {errores.carrito && <Text style={styles.errorText}>{errores.carrito}</Text>}
-
-          {mostrarCatalogo && catalogoFiltrado.length > 0 && !isBlocked && (
-            <View style={styles.dropdown}>
-              <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="always" style={{ maxHeight: 242 }}>{/* ~3.5 ítems · ajusta maxHeight aquí en styles si lo prefieres */}
-                {catalogoFiltrado.slice(0, 20).map(p => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={styles.dropdownItem}
-                    onPress={() => agregarAlCarrito(p)}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.dropdownText}>{p.nombre}</Text>
-                      <Text style={styles.dropdownSub}>
-                        Carga: {p.stockActual} · S/ {p.precio.toFixed(2)}
-                      </Text>
-                    </View>
-                    <Ionicons name="add-circle-outline" size={20} color="#315762" />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-
-          {mostrarCatalogo && catalogoFiltrado.length === 0 && busquedaProducto.length > 1 && (
-            <Text style={styles.emptyHint}>Sin resultados para "{busquedaProducto}"</Text>
-          )}
-        </View>
-
-        {/*  Carrito  */}
-        {carrito.length > 0 && (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              Carrito · {carrito.length} producto{carrito.length > 1 ? 's' : ''}
-            </Text>
-
-            {carrito.map((item, idx) => (
-              <View key={item.productoId} style={[styles.carritoItem, idx === 0 && { borderTopWidth: 0 }, esPC && { paddingTop: 18, gap: 14 }]}>
-
-                {/* ── ProductHeader ──────────────────────────────── */}
-                <View style={styles.carritoItemHeader}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[styles.carritoNombre, esPC && { fontSize: 17 }]} numberOfLines={2}>{item.productoNombre}</Text>
-                    <Text style={[styles.precioUnit, esPC && { fontSize: 15 }]}>Precio Unitario: S/ {item.precioUnitario.toFixed(2)}  |  Carga: {item.stockActual}</Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => eliminarDelCarrito(item.productoId)}
-                    style={[styles.eliminarBtn, isBlocked && { opacity: 0.4 }]}
+                  <input
+                    type="date"
+                    value={fechaVencimiento}
+                    min={formatToYMD(new Date())}
                     disabled={isBlocked}
+                    onChange={(e: any) => {
+                      setFechaVencimiento(e.target.value);
+                      limpiarError("fechaVencimiento");
+                    }}
+                    style={
+                      {
+                        flex: 1,
+                        border: "none",
+                        outline: "none",
+                        fontSize: 15,
+                        color: fechaVencimiento ? "#111827" : "#9CA3AF",
+                        backgroundColor: "transparent",
+                        cursor: isBlocked ? "not-allowed" : "pointer",
+                      } as any
+                    }
+                  />
+                </View>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={[
+                      styles.dateButton,
+                      errores.fechaVencimiento ? styles.inputError : null,
+                    ]}
+                    onPress={() => {
+                      if (!isBlocked) setShowDatePicker(true);
+                    }}
+                    disabled={isBlocked}
+                    activeOpacity={0.7}
                   >
-                    <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                  </TouchableOpacity>
-                </View>
-
-                {/* ── QuantityRow ────────────────────────────────── */}
-                <View style={styles.qtyPriceRow}>
-                  <View style={styles.vntaQtyCol}>
-                    <Text style={styles.vntaQtyLabel}>Cant.</Text>
-                    <View style={styles.cantidadRow}>
-                      <TouchableOpacity
-                        style={[styles.cantidadBtn, isBlocked && { opacity: 0.5 }, esPC && { width: 50, height: 50 }]}
-                        onPress={() => cambiarCantidad(item.productoId, -1)}
-                        disabled={isBlocked}
-                      >
-                        <Ionicons name="remove" size={esPC ? 22 : 18} color="#315762" />
-                      </TouchableOpacity>
-                      <Text style={[styles.cantidadValor, esPC && { fontSize: 18 }]}>{item.cantidad}</Text>
-                      <TouchableOpacity
-                        style={[styles.cantidadBtn, isBlocked && { opacity: 0.5 }, esPC && { width: 50, height: 50 }]}
-                        onPress={() => cambiarCantidad(item.productoId, +1)}
-                        disabled={isBlocked}
-                      >
-                        <Ionicons name="add" size={esPC ? 22 : 18} color="#315762" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <View style={styles.subtotalBox}>
-                    <Text style={styles.subtotalLabel}>Subtotal prod.</Text>
-                    <Text style={[styles.subtotalValor, esPC && { fontSize: 18 }]}>
-                      S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* ── EnvaseCard ───────────────────────────────────── */}
-                <View style={[styles.envaseCard, item.entregaEnvaseVacio && styles.envaseCardCanje, isBlocked && { opacity: 0.6 }]}>
-                  {/* Cabecera */}
-                  <View style={styles.envaseCardHeader}>
-                    <View style={styles.envaseCardTitleRow}>
-                      
-                      <Text style={[styles.envaseCardTitle, item.entregaEnvaseVacio && styles.envaseCardTitleCanje]}>
-                        Depósito de envase
-                      </Text>
-                    </View>
-                    {item.entregaEnvaseVacio && (
-                      <View style={styles.canjeBadge}>
-                        <Ionicons name="checkmark-circle" size={12} color="#166534" />
-                        <Text style={styles.canjeBadgeText}>Canje activo</Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Precio depósito */}
-                  <View style={styles.envaseCardPrecioRow}>
-                    <Text style={[styles.envaseCardLabel, item.entregaEnvaseVacio && styles.envaseCardLabelCanje]}>
-                      Precio del envase:
-                    </Text>
-                    {item.entregaEnvaseVacio ? (
-                      <Text style={styles.envasePrecioTachado}>
-                        S/ {item.precioEnvase > 0 ? item.precioEnvase.toFixed(2) : '0.00'}
-                      </Text>
-                    ) : (
-                      <View style={[styles.envaseInputWrapper, item.precioEnvase === 0 && styles.envaseInputWrapperError]}>
-                        <Text style={styles.envasePrefix}>S/</Text>
-                        <TextInput
-                          style={[styles.envaseInput, noOutline, esPC && { fontSize: 16, width: 80 }]}
-                          value={item.precioEnvase > 0 ? String(item.precioEnvase) : ''}
-                          onChangeText={t => actualizarPrecioEnvase(item.productoId, t)}
-                          keyboardType="decimal-pad"
-                          placeholder="0.00"
-                          placeholderTextColor="#9CA3AF"
-                          editable={!isBlocked}
-                        />
-                      </View>
-                    )}
-                  </View>
-                  {!item.entregaEnvaseVacio && item.precioEnvase === 0 && (
-                    <Text style={styles.envaseErrorText}>Debe ingresar el precio del envase</Text>
-                  )}
-
-                  {/* Toggle canje */}
-                  <View style={styles.envaseCardToggleRow}>
-                    <View style={styles.envaseCardToggleLabel}>
-                      <Ionicons name="swap-horizontal-outline" size={14} color="#6B7280" />
-                      <Text style={styles.envaseCardToggleText}>Entrega envase vacío (canje)</Text>
-                    </View>
-                    <Switch
-                      value={item.entregaEnvaseVacio}
-                      onValueChange={() => { if (!isBlocked) toggleCanje(item.productoId); }}
-                      disabled={isBlocked}
-                      trackColor={{ false: '#E5E7EB', true: '#86EFAC' }}
-                      thumbColor={item.entregaEnvaseVacio ? '#166534' : '#9CA3AF'}
-                      ios_backgroundColor="#E5E7EB"
+                    <Ionicons
+                      name="calendar-outline"
+                      size={18}
+                      color="#315762"
                     />
-                  </View>
-                </View>
-
-                {/* ── PriceSummary ─────────────────────────────────── */}
-                <View style={styles.priceSummary}>
-                  <View style={styles.priceSummaryRow}>
-                    <Text style={styles.priceSummaryLabel}>Producto × {item.cantidad}</Text>
-                    <Text style={styles.priceSummaryValue}>
-                      S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
+                    <Text
+                      style={[
+                        styles.dateButtonText,
+                        !fechaVencimiento && { color: "#9CA3AF" },
+                      ]}
+                    >
+                      {fechaVencimiento
+                        ? formatearFechaAmigable(fechaVencimiento)
+                        : "Seleccionar fecha"}
                     </Text>
-                  </View>
+                    <Ionicons
+                      name="chevron-down-outline"
+                      size={16}
+                      color="#6B7280"
+                    />
+                  </TouchableOpacity>
+                  {showDatePicker && (
+                    <DateTimePicker
+                      value={
+                        fechaVencimiento
+                          ? new Date(`${fechaVencimiento}T12:00:00`)
+                          : new Date()
+                      }
+                      mode="date"
+                      display="default"
+                      minimumDate={new Date()}
+                      onChange={(_: any, date?: Date) => {
+                        setShowDatePicker(false);
+                        if (date) {
+                          setFechaVencimiento(formatToYMD(date));
+                          limpiarError("fechaVencimiento");
+                        }
+                      }}
+                    />
+                  )}
+                </>
+              )}
+              {!isBlocked && (
+                <View style={styles.quickDaysRow}>
+                  {[3, 5, 10].map((dias) => (
+                    <TouchableOpacity
+                      key={dias}
+                      style={styles.quickDayBtn}
+                      onPress={() => {
+                        setFechaVencimiento(sumarDiasLocal(dias));
+                        limpiarError("fechaVencimiento");
+                      }}
+                    >
+                      <Text style={styles.quickDayText}>+{dias} Días</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {errores.fechaVencimiento && (
+                <Text style={styles.errorText}>{errores.fechaVencimiento}</Text>
+              )}
+            </View>
+          )}
 
-                  {item.entregaEnvaseVacio ? (
-                    <View style={styles.priceSummaryRow}>
-                      <Text style={styles.priceSummaryLabelCanje}>Depósito de envase (canjeado)</Text>
-                      <Text style={styles.priceSummaryValueCanje}>S/ 0.00</Text>
-                    </View>
-                  ) : item.precioEnvase > 0 ? (
-                    <View style={styles.priceSummaryRow}>
-                      <Text style={styles.priceSummaryLabelAmber}>+ Depósito × {item.cantidad}</Text>
-                      <Text style={styles.priceSummaryValueAmber}>
-                        S/ {(item.precioEnvase * item.cantidad).toFixed(2)}
+          <View style={[styles.card, { zIndex: 50 }]}>
+            <Text style={styles.sectionTitle}>Agregar Productos</Text>
+            <View
+              style={[
+                styles.inputRow,
+                errores.carrito ? styles.inputRowError : null,
+              ]}
+            >
+              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <TextInput
+                style={[styles.inputInline, noOutline]}
+                value={busquedaProducto}
+                onChangeText={(t) => {
+                  setBusquedaProducto(t);
+                  setMostrarCatalogo(t.length > 0);
+                }}
+                placeholder="Buscar producto del catalogo..."
+                placeholderTextColor="#9CA3AF"
+                editable={!isBlocked}
+                onFocus={() => {
+                  if (tabWasHiddenRef.current) {
+                    tabWasHiddenRef.current = false;
+                    return;
+                  }
+                  if (carrito.length === 0)
+                    setTimeout(
+                      () =>
+                        scrollViewRef.current?.scrollTo({
+                          y: 350,
+                          animated: true,
+                        }),
+                      150,
+                    );
+                }}
+              />
+              {busquedaProducto.length > 0 && !isBlocked && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setBusquedaProducto("");
+                    setMostrarCatalogo(false);
+                  }}
+                >
+                  <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
+            </View>
+            {errores.carrito && (
+              <Text style={styles.errorText}>{errores.carrito}</Text>
+            )}
+            {mostrarCatalogo && catalogoFiltrado.length > 0 && !isBlocked && (
+              <View style={styles.dropdown}>
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="always"
+                  style={{ maxHeight: 242 }}
+                >
+                  {catalogoFiltrado.slice(0, 20).map((p) => (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={styles.dropdownItem}
+                      onPress={() => agregarAlCarrito(p)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.dropdownText}>{p.nombre}</Text>
+                        <Text style={styles.dropdownSub}>
+                          Carga: {p.stockActual} · S/ {p.precio.toFixed(2)}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={20}
+                        color="#315762"
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+            {mostrarCatalogo &&
+              catalogoFiltrado.length === 0 &&
+              busquedaProducto.length > 1 && (
+                <Text style={styles.emptyHint}>
+                  Sin resultados para "{busquedaProducto}"
+                </Text>
+              )}
+          </View>
+
+          {carrito.length > 0 && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>
+                Carrito · {carrito.length} producto
+                {carrito.length > 1 ? "s" : ""}
+              </Text>
+              {carrito.map((item, idx) => (
+                <View
+                  key={item.productoId}
+                  style={[
+                    styles.carritoItem,
+                    idx === 0 && { borderTopWidth: 0 },
+                    esPC && { paddingTop: 18, gap: 14 },
+                  ]}
+                >
+                  <View style={styles.carritoItemHeader}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text
+                        style={[styles.carritoNombre, esPC && { fontSize: 17 }]}
+                        numberOfLines={2}
+                      >
+                        {item.productoNombre}
+                      </Text>
+                      <Text
+                        style={[styles.precioUnit, esPC && { fontSize: 15 }]}
+                      >
+                        Precio Unitario: S/ {item.precioUnitario.toFixed(2)} |
+                        Carga: {item.stockActual}
                       </Text>
                     </View>
-                  ) : null}
+                    <TouchableOpacity
+                      onPress={() => eliminarDelCarrito(item.productoId)}
+                      style={[
+                        styles.eliminarBtn,
+                        isBlocked && { opacity: 0.4 },
+                      ]}
+                      disabled={isBlocked}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={20}
+                        color="#EF4444"
+                      />
+                    </TouchableOpacity>
+                  </View>
 
-                  <View style={styles.priceSummaryDivider} />
+                  <View style={styles.qtyPriceRow}>
+                    <View style={styles.vntaQtyCol}>
+                      <Text style={styles.vntaQtyLabel}>Cant.</Text>
+                      <View style={styles.cantidadRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.cantidadBtn,
+                            isBlocked && { opacity: 0.5 },
+                            esPC && { width: 50, height: 50 },
+                          ]}
+                          onPress={() => cambiarCantidad(item.productoId, -1)}
+                          disabled={isBlocked}
+                        >
+                          <Ionicons
+                            name="remove"
+                            size={esPC ? 22 : 18}
+                            color="#315762"
+                          />
+                        </TouchableOpacity>
+                        <Text
+                          style={[
+                            styles.cantidadValor,
+                            esPC && { fontSize: 18 },
+                          ]}
+                        >
+                          {item.cantidad}
+                        </Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.cantidadBtn,
+                            isBlocked && { opacity: 0.5 },
+                            esPC && { width: 50, height: 50 },
+                          ]}
+                          onPress={() => cambiarCantidad(item.productoId, +1)}
+                          disabled={isBlocked}
+                        >
+                          <Ionicons
+                            name="add"
+                            size={esPC ? 22 : 18}
+                            color="#315762"
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    <View style={styles.subtotalBox}>
+                      <Text style={styles.subtotalLabel}>Subtotal prod.</Text>
+                      <Text
+                        style={[styles.subtotalValor, esPC && { fontSize: 18 }]}
+                      >
+                        S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
 
-                  <View style={styles.priceSummaryRow}>
-                    <Text style={styles.priceSummaryTotal}>Total ítem</Text>
-                    <Text style={styles.priceSummaryTotalVal}>
-                      S/ {((item.entregaEnvaseVacio ? item.precioUnitario : item.precioUnitario + item.precioEnvase) * item.cantidad).toFixed(2)}
-                    </Text>
+                  <View
+                    style={[
+                      styles.envaseCard,
+                      item.entregaEnvaseVacio && styles.envaseCardCanje,
+                      isBlocked && { opacity: 0.6 },
+                    ]}
+                  >
+                    <View style={styles.envaseCardHeader}>
+                      <View style={styles.envaseCardTitleRow}>
+                        <Text
+                          style={[
+                            styles.envaseCardTitle,
+                            item.entregaEnvaseVacio &&
+                              styles.envaseCardTitleCanje,
+                          ]}
+                        >
+                          Depósito de envase
+                        </Text>
+                      </View>
+                      {item.entregaEnvaseVacio && (
+                        <View style={styles.canjeBadge}>
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={12}
+                            color="#166534"
+                          />
+                          <Text style={styles.canjeBadgeText}>
+                            Canje activo
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.envaseCardPrecioRow}>
+                      <Text
+                        style={[
+                          styles.envaseCardLabel,
+                          item.entregaEnvaseVacio &&
+                            styles.envaseCardLabelCanje,
+                        ]}
+                      >
+                        Precio del envase:
+                      </Text>
+                      {item.entregaEnvaseVacio ? (
+                        <Text style={styles.envasePrecioTachado}>
+                          S/{" "}
+                          {item.precioEnvase > 0
+                            ? item.precioEnvase.toFixed(2)
+                            : "0.00"}
+                        </Text>
+                      ) : (
+                        <View
+                          style={[
+                            styles.envaseInputWrapper,
+                            item.precioEnvase === 0 &&
+                              styles.envaseInputWrapperError,
+                          ]}
+                        >
+                          <Text style={styles.envasePrefix}>S/</Text>
+                          <TextInput
+                            style={[
+                              styles.envaseInput,
+                              noOutline,
+                              esPC && { fontSize: 16, width: 80 },
+                            ]}
+                            value={
+                              item.precioEnvase > 0
+                                ? String(item.precioEnvase)
+                                : ""
+                            }
+                            onChangeText={(t) =>
+                              actualizarPrecioEnvase(item.productoId, t)
+                            }
+                            keyboardType="decimal-pad"
+                            placeholder="0.00"
+                            placeholderTextColor="#9CA3AF"
+                            editable={!isBlocked}
+                          />
+                        </View>
+                      )}
+                    </View>
+                    {!item.entregaEnvaseVacio && item.precioEnvase === 0 && (
+                      <Text style={styles.envaseErrorText}>
+                        Debe ingresar el precio del envase
+                      </Text>
+                    )}
+                    <View style={styles.envaseCardToggleRow}>
+                      <View style={styles.envaseCardToggleLabel}>
+                        <Ionicons
+                          name="swap-horizontal-outline"
+                          size={14}
+                          color="#6B7280"
+                        />
+                        <Text style={styles.envaseCardToggleText}>
+                          Entrega envase vacío (canje)
+                        </Text>
+                      </View>
+                      <Switch
+                        value={item.entregaEnvaseVacio}
+                        onValueChange={() => {
+                          if (!isBlocked) toggleCanje(item.productoId);
+                        }}
+                        disabled={isBlocked}
+                        trackColor={{ false: "#E5E7EB", true: "#86EFAC" }}
+                        thumbColor={
+                          item.entregaEnvaseVacio ? "#166534" : "#9CA3AF"
+                        }
+                        ios_backgroundColor="#E5E7EB"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.priceSummary}>
+                    <View style={styles.priceSummaryRow}>
+                      <Text style={styles.priceSummaryLabel}>
+                        Producto × {item.cantidad}
+                      </Text>
+                      <Text style={styles.priceSummaryValue}>
+                        S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
+                      </Text>
+                    </View>
+                    {item.entregaEnvaseVacio ? (
+                      <View style={styles.priceSummaryRow}>
+                        <Text style={styles.priceSummaryLabelCanje}>
+                          Depósito de envase (canjeado)
+                        </Text>
+                        <Text style={styles.priceSummaryValueCanje}>
+                          S/ 0.00
+                        </Text>
+                      </View>
+                    ) : item.precioEnvase > 0 ? (
+                      <View style={styles.priceSummaryRow}>
+                        <Text style={styles.priceSummaryLabelAmber}>
+                          + Depósito × {item.cantidad}
+                        </Text>
+                        <Text style={styles.priceSummaryValueAmber}>
+                          S/ {(item.precioEnvase * item.cantidad).toFixed(2)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.priceSummaryDivider} />
+                    <View style={styles.priceSummaryRow}>
+                      <Text style={styles.priceSummaryTotal}>Total ítem</Text>
+                      <Text style={styles.priceSummaryTotalVal}>
+                        S/{" "}
+                        {(
+                          (item.entregaEnvaseVacio
+                            ? item.precioUnitario
+                            : item.precioUnitario + item.precioEnvase) *
+                          item.cantidad
+                        ).toFixed(2)}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/*  Total  */}
-        {carrito.length > 0 && (
-          <View style={styles.totalCard}>
-            <View style={styles.totalRow}>
-              <Ionicons name="cash" size={22} color="#10B981" />
-              <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
+              ))}
             </View>
-            <Text style={styles.totalValor}>S/ {total.toFixed(2)}</Text>
-          </View>
-        )}
+          )}
+
+          {carrito.length > 0 && (
+            <View style={styles.totalCard}>
+              <View style={styles.totalRow}>
+                <Ionicons name="cash" size={22} color="#315762" />
+                <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
+              </View>
+              <Text style={styles.totalValor}>S/ {total.toFixed(2)}</Text>
+            </View>
+          )}
 
           <View style={{ height: 120 }} />
         </View>
       </ScrollView>
 
-      {/*  Footer fijo  */}
       <View style={styles.footer}>
         <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
           <TouchableOpacity
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
-            onPress={() => { limpiarFormulario(); router.replace(ventasRoute); }}
+            onPress={() => {
+              limpiarFormulario();
+              router.replace(ventasRoute);
+            }}
             disabled={isBlocked}
           >
             <Text style={styles.btnCancelarText}>Cancelar</Text>
           </TouchableOpacity>
-
           <TouchableOpacity
-            style={[styles.btnGuardar, !puedeGuardar && styles.btnGuardarDisabled]}
+            style={[
+              styles.btnGuardar,
+              !puedeGuardar && styles.btnGuardarDisabled,
+            ]}
             onPress={guardarVenta}
             disabled={!puedeGuardar}
           >
@@ -1115,17 +1360,23 @@ export default function NuevaVentaScreen() {
         </View>
       </View>
 
-      {/*  Toast éxito  */}
       {showSuccessToast && (
-        <Animated.View style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}>
+        <Animated.View
+          style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
+        >
           <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
           <Text style={styles.toastText}>Venta registrada correctamente</Text>
         </Animated.View>
       )}
 
-      {/*  Toast stock insuficiente  */}
       {showStockToast && (
-        <Animated.View style={[styles.toast, styles.toastError, { transform: [{ translateY: stockSlideAnim }] }]}>
+        <Animated.View
+          style={[
+            styles.toast,
+            styles.toastError,
+            { transform: [{ translateY: stockSlideAnim }] },
+          ]}
+        >
           <Ionicons name="warning-outline" size={22} color="#FFFFFF" />
           <Text style={styles.toastText}>{stockToastMsg}</Text>
         </Animated.View>
@@ -1134,383 +1385,373 @@ export default function NuevaVentaScreen() {
   );
 }
 
-//  Estilos 
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F3F4F6',
-    paddingTop: 40,
-  },
+  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: "#E5E7EB",
   },
   backButton: { padding: 4 },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
+  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
   scroll: { flex: 1 },
   scrollContent: {},
-  formInner: {
-    padding: 16,
-    gap: 12,
-  },
-  formInnerPC: {
-    maxWidth: 1000,
-    alignSelf: 'center',
-    width: '100%',
-  },
+  formInner: { padding: 16, gap: 12 },
+  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: "#E5E7EB",
     gap: 12,
   },
   sectionTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#315762',
-    textTransform: 'uppercase',
+    fontWeight: "700",
+    color: "#315762",
+    textTransform: "uppercase",
     letterSpacing: 0.5,
   },
-  tipoRow: { flexDirection: 'row', gap: 10 },
+  tipoRow: { flexDirection: "row", gap: 10 },
   tipoBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#315762',
-    backgroundColor: '#FFFFFF',
+    borderColor: "#315762",
+    backgroundColor: "#FFFFFF",
   },
-  tipoBtnActive: { backgroundColor: '#315762' },
-  tipoBtnText: { fontSize: 14, fontWeight: '600', color: '#315762' },
-  tipoBtnTextActive: { color: '#FFFFFF' },
+  tipoBtnActive: { backgroundColor: "#315762" },
+  tipoBtnText: { fontSize: 14, fontWeight: "600", color: "#315762" },
+  tipoBtnTextActive: { color: "#FFFFFF" },
   autocompleteWrapper: { gap: 4 },
   inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: "#D1D5DB",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
-  inputRowError: { borderColor: '#EF4444', borderWidth: 2 },
-  inputInline: {
-    flex: 1,
-    fontSize: 15,
-    color: '#111827',
-    padding: 0,
-  },
+  inputRowError: { borderColor: "#EF4444", borderWidth: 2 },
+  inputInline: { flex: 1, fontSize: 15, color: "#111827", padding: 0 },
   dropdown: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: "#D1D5DB",
     borderRadius: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     elevation: 4,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
   },
   dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: "#F3F4F6",
   },
-  dropdownText: { fontSize: 14, color: '#111827', fontWeight: '500' },
-  dropdownSub: { fontSize: 12, color: '#6B7280', marginTop: 1 },
-  emptyHint: { fontSize: 13, color: '#9CA3AF', textAlign: 'center', paddingVertical: 8 },
+  dropdownText: { fontSize: 14, color: "#111827", fontWeight: "500" },
+  dropdownSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+  emptyHint: {
+    fontSize: 13,
+    color: "#9CA3AF",
+    textAlign: "center",
+    paddingVertical: 8,
+  },
   checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     paddingVertical: 4,
   },
-  checkLabel: { fontSize: 14, color: '#374151', fontWeight: '500' },
+  checkLabel: { fontSize: 14, color: "#374151", fontWeight: "500" },
   nuevoClienteForm: { gap: 10 },
   fieldGroup: { gap: 4 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#374151' },
+  fieldLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
   input: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: "#D1D5DB",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: '#111827',
-    backgroundColor: '#FFFFFF',
+    color: "#111827",
+    backgroundColor: "#FFFFFF",
   },
-  inputError: { borderWidth: 2, borderColor: '#EF4444' },
-  errorText: { fontSize: 12, color: '#EF4444', marginTop: 2 },
+  inputError: { borderWidth: 2, borderColor: "#EF4444" },
+  errorText: { fontSize: 12, color: "#EF4444", marginTop: 2 },
   dateButton: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: "#D1D5DB",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
-  dateButtonText: { fontSize: 15, color: '#111827', flex: 1 },
-  quickDaysRow: {
-    flexDirection: 'row' as const,
-    gap: 8,
-    marginTop: 10,
-  },
+  dateButtonText: { fontSize: 15, color: "#111827", flex: 1 },
+  quickDaysRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   quickDayBtn: {
     flex: 1,
-    alignItems: 'center' as const,
+    alignItems: "center",
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#315762',
-    backgroundColor: '#EEF4F5',
+    borderColor: "#315762",
+    backgroundColor: "#EEF4F5",
   },
-  quickDayText: { fontSize: 13, fontWeight: '600' as const, color: '#315762' },
-  // ── Carrito ──────────────────────────────────────────────────────────
+  quickDayText: { fontSize: 13, fontWeight: "600", color: "#315762" },
   carritoItem: {
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: "#F3F4F6",
     paddingTop: 14,
     gap: 10,
   },
   carritoItemHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
     gap: 8,
   },
-  carritoNombre: { flex: 1, fontSize: 15, fontWeight: '700', color: '#111827' },
+  carritoNombre: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
   eliminarBtn: { padding: 6 },
-  precioUnit: { fontSize: 13, color: '#6B7280', fontWeight: '500' },
-
-  // QuantityRow
+  precioUnit: { fontSize: 13, color: "#6B7280", fontWeight: "500" },
   qtyPriceRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    alignItems: "flex-end",
+    flexWrap: "wrap",
     gap: 10,
   },
-  vntaQtyCol: { flexDirection: 'column', alignItems: 'flex-start', gap: 3 },
-  vntaQtyLabel: { fontSize: 11, color: '#6B7280', fontWeight: '600', letterSpacing: 0.3 },
+  vntaQtyCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
+  vntaQtyLabel: {
+    fontSize: 11,
+    color: "#6B7280",
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
   cantidadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: "#D1D5DB",
     borderRadius: 8,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   cantidadBtn: {
     padding: 10,
-    backgroundColor: '#F9FAFB',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#F9FAFB",
+    alignItems: "center",
+    justifyContent: "center",
     width: 44,
     height: 44,
   },
   cantidadValor: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#111827',
+    fontWeight: "700",
+    color: "#111827",
     minWidth: 40,
-    textAlign: 'center',
+    textAlign: "center",
     paddingHorizontal: 4,
   },
-  subtotalBox: { flex: 1, minWidth: 110, alignItems: 'flex-end' },
-  subtotalLabel: { fontSize: 11, color: '#6B7280', fontWeight: '600', letterSpacing: 0.3 },
-  subtotalValor: { fontSize: 16, fontWeight: '700', color: '#315762' },
-
-  // EnvaseCard
+  subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
+  subtotalLabel: {
+    fontSize: 11,
+    color: "#6B7280",
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#315762" },
   envaseCard: {
     borderWidth: 1.5,
-    borderColor: '#F59E0B',
+    borderColor: "#F59E0B",
     borderRadius: 10,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: "#FFFBEB",
     padding: 10,
     gap: 8,
   },
-  envaseCardCanje: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
-  },
+  envaseCardCanje: { borderColor: "#86EFAC", backgroundColor: "#F0FDF4" },
   envaseCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  envaseCardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  envaseCardTitle: { fontSize: 12, fontWeight: '700', color: '#92400E', letterSpacing: 0.3 },
-  envaseCardTitleCanje: { color: '#166534' },
+  envaseCardTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  envaseCardTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#92400E",
+    letterSpacing: 0.3,
+  },
+  envaseCardTitleCanje: { color: "#166534" },
   canjeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 3,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: "#DCFCE7",
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  canjeBadgeText: { fontSize: 11, fontWeight: '700', color: '#166534' },
+  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: "#166534" },
   envaseCardPrecioRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  envaseCardLabel: { fontSize: 13, color: '#92400E', fontWeight: '500' },
-  envaseCardLabelCanje: { color: '#166534' },
+  envaseCardLabel: { fontSize: 13, color: "#92400E", fontWeight: "500" },
+  envaseCardLabelCanje: { color: "#166534" },
   envasePrecioTachado: {
     fontSize: 14,
-    color: '#9CA3AF',
-    textDecorationLine: 'line-through',
-    fontWeight: '600',
+    color: "#9CA3AF",
+    textDecorationLine: "line-through",
+    fontWeight: "600",
   },
   envaseInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
-    borderColor: '#F59E0B',
+    borderColor: "#F59E0B",
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     gap: 4,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
-  envasePrefix: { fontSize: 13, fontWeight: '700', color: '#92400E' },
+  envasePrefix: { fontSize: 13, fontWeight: "700", color: "#92400E" },
   envaseInput: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#92400E',
+    fontWeight: "700",
+    color: "#92400E",
     minWidth: 0,
     width: 70,
     padding: 0,
-    textAlign: 'right',
+    textAlign: "right",
   },
+  envaseInputWrapperError: { borderColor: "#EF4444" },
+  envaseErrorText: { fontSize: 12, color: "#EF4444", fontWeight: "500" },
   envaseCardToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginTop: 2,
   },
-  envaseCardToggleLabel: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 },
-  envaseCardToggleText: { fontSize: 13, color: '#374151', fontWeight: '500', flexShrink: 1 },
-
-  // PriceSummary
+  envaseCardToggleLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flex: 1,
+  },
+  envaseCardToggleText: {
+    fontSize: 13,
+    color: "#374151",
+    fontWeight: "500",
+    flexShrink: 1,
+  },
   priceSummary: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: "#F9FAFB",
     borderRadius: 8,
     padding: 10,
     gap: 5,
   },
   priceSummaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
-  priceSummaryLabel: { fontSize: 12, color: '#6B7280' },
-  priceSummaryValue: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  priceSummaryLabelAmber: { fontSize: 12, color: '#D97706', fontWeight: '500' },
-  priceSummaryValueAmber: { fontSize: 12, fontWeight: '700', color: '#D97706' },
-  priceSummaryLabelCanje: { fontSize: 12, color: '#166534', fontWeight: '500' },
-  priceSummaryValueCanje: { fontSize: 12, fontWeight: '700', color: '#166534' },
-  priceSummaryDivider: { height: 1, backgroundColor: '#E5E7EB', marginVertical: 3 },
-  priceSummaryTotal: { fontSize: 13, fontWeight: '700', color: '#111827' },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: '800', color: '#315762' },
-
+  priceSummaryLabel: { fontSize: 12, color: "#6B7280" },
+  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: "#374151" },
+  priceSummaryLabelAmber: { fontSize: 12, color: "#D97706", fontWeight: "500" },
+  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: "#D97706" },
+  priceSummaryLabelCanje: { fontSize: 12, color: "#166534", fontWeight: "500" },
+  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  priceSummaryDivider: {
+    height: 1,
+    backgroundColor: "#E5E7EB",
+    marginVertical: 3,
+  },
+  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: "#111827" },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#315762" },
   totalCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     borderWidth: 2,
-    borderColor: '#10B981',
+    borderColor: "#315762",
   },
-  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  totalLabel: { fontSize: 15, fontWeight: '700', color: '#374151', letterSpacing: 0.5 },
-  totalValor: { fontSize: 26, fontWeight: 'bold', color: '#10B981' },
+  totalRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  totalLabel: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#374151",
+    letterSpacing: 0.5,
+  },
+  totalValor: { fontSize: 26, fontWeight: "bold", color: "#315762" },
   footer: {
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderTopColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
     padding: 16,
   },
-  footerInner: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  footerInnerPC: {
-    maxWidth: 1000,
-    alignSelf: 'center',
-    width: '100%',
-  },
+  footerInner: { flexDirection: "row", gap: 12 },
+  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   btnCancelar: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
-    alignItems: 'center',
-    backgroundColor: '#F3F4F6',
+    alignItems: "center",
+    backgroundColor: "#F3F4F6",
   },
-  btnCancelarText: { fontSize: 15, fontWeight: '600', color: '#374151' },
+  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#374151" },
   btnGuardar: {
     flex: 2,
     paddingVertical: 12,
     borderRadius: 8,
-    alignItems: 'center',
-    backgroundColor: '#315762',
+    alignItems: "center",
+    backgroundColor: "#315762",
   },
-  btnGuardarDisabled: { backgroundColor: '#9CA3AF' },
-  btnGuardarText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
+  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   toast: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
-    alignSelf: 'center',
-    backgroundColor: '#10B981',
+    alignSelf: "center",
+    backgroundColor: "#10B981",
     borderRadius: 12,
     paddingVertical: 16,
     paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
     elevation: 8,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     zIndex: 9999,
-  },  envaseInputWrapperError: {
-    borderColor: '#EF4444',
   },
-  envaseErrorText: {
-    fontSize: 12,
-    color: '#EF4444',
-    fontWeight: '500',
-  },
-  toastText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  toastError: { backgroundColor: '#DC2626' },
+  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  toastError: { backgroundColor: "#DC2626" },
 });

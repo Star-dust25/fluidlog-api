@@ -42,7 +42,7 @@ public class Usuario implements UserDetails {
     @Column(nullable = false, length = 20)
     private Rol rol;
 
-    @OneToOne(fetch = FetchType.LAZY)
+    @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @JoinColumn(name = "persona_id", nullable = false, unique = true)
     private Persona persona;
 

@@ -17,13 +17,11 @@ export default function Index() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  // Redirect based on user role
   if (user?.rol === 'ADMIN') {
     return <Redirect href="/(admin)/dashboard" />;
   } else if (user?.rol === 'EMPLEADO') {
     return <Redirect href="/(empleado)/dashboard" />;
   }
 
-  // Fallback
   return <Redirect href="/(auth)/login" />;
 }

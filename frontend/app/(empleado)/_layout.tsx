@@ -31,7 +31,7 @@ export default function EmpleadoLayout() {
           borderTopWidth: esPC ? 2 : 1,
           borderTopColor: esPC ? '#D1D5DB' : '#E5E7EB',
           paddingHorizontal: 20,
-          paddingBottom: esPC ? 8 : 8,
+          paddingBottom: 8,
           height: esPC ? 72 : 65,
         },
         tabBarLabelStyle: {
@@ -45,7 +45,7 @@ export default function EmpleadoLayout() {
           fontWeight: 'bold',
         },
         headerRight: () => (
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.profileButton}
             onPress={() => router.push('/(empleado)/perfil')}
           >
@@ -58,34 +58,28 @@ export default function EmpleadoLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="stats-chart" size={24} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="stats-chart" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="productos"
         options={{
           title: 'Productos',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="cube" size={24} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="cube" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="ventas"
         options={{
           title: 'Ventas',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="cart" size={24} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="cart" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="perfil"
         options={{
           title: 'Perfil',
-          href: null, // Ocultar de la barra de tabs
+          href: null,
         }}
       />
       <Tabs.Screen

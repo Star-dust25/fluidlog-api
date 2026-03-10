@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,7 +54,7 @@ public class Venta {
     @PrePersist
     protected void onCreate() {
         if (fechaVenta == null) {
-            fechaVenta = LocalDateTime.now();
+            fechaVenta = LocalDateTime.now(ZoneId.of("America/Lima"));
         }
     }
 

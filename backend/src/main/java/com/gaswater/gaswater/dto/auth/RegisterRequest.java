@@ -1,13 +1,8 @@
 package com.gaswater.gaswater.dto.auth;
 
 import com.gaswater.gaswater.entity.enums.Rol;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.validation.constraints.*;
+import lombok.*;
 
 @Data
 @NoArgsConstructor
@@ -26,6 +21,23 @@ public class RegisterRequest {
     @NotNull(message = "El rol es obligatorio")
     private Rol rol;
 
-    @NotNull(message = "El ID de la persona es obligatorio")
-    private Long personaId;
+    @NotBlank(message = "Los nombres son obligatorios")
+    private String nombres;
+
+    @NotBlank(message = "El apellido paterno es obligatorio")
+    private String apellidoPaterno;
+
+    private String apellidoMaterno;
+
+    @Pattern(regexp = "\\d{8}", message = "El DNI debe tener 8 dígitos")
+    private String dni;
+
+    @NotBlank(message = "El teléfono es obligatorio")
+    @Pattern(regexp = "\\d{9}", message = "El teléfono debe tener 9 dígitos")
+    private String telefono;
+
+    private String direccion;
+
+    @Email(message = "El email debe ser válido")
+    private String email;
 }
