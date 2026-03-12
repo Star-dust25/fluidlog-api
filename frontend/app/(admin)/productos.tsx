@@ -16,7 +16,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   Modal,
-  Animated,
   Alert,
   Platform,
   useWindowDimensions,
@@ -110,47 +109,6 @@ export default function ProductosScreen() {
     useState<MarcaAgrupada | null>(null);
   const [detalleModalVisible, setDetalleModalVisible] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editNombre, setEditNombre] = useState("");
-  const [editDescripcion, setEditDescripcion] = useState("");
-  const [editPrecio, setEditPrecio] = useState("");
-  const [editLoading, setEditLoading] = useState(false);
-  const [editErrors, setEditErrors] = useState<{
-    nombre?: string;
-    precio?: string;
-  }>({});
-  const [editOriginal, setEditOriginal] = useState<{
-    nombre: string;
-    descripcion: string;
-    precio: string;
-  }>({ nombre: "", descripcion: "", precio: "" });
-  const [showSuccessToast, setShowSuccessToast] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
-  const slideAnim = useRef(new Animated.Value(-100)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (showSuccessToast) {
-      slideAnim.setValue(-100);
-      opacityAnim.setValue(1);
-      Animated.sequence([
-        Animated.timing(slideAnim, {
-          toValue: 20,
-          duration: 400,
-          useNativeDriver: true,
-        }),
-        Animated.delay(2000),
-        Animated.timing(opacityAnim, {
-          toValue: 0,
-          duration: 350,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setShowSuccessToast(false);
-        opacityAnim.setValue(1);
-      });
-    }
-  }, [showSuccessToast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -158,7 +116,6 @@ export default function ProductosScreen() {
       cargarProductos();
       return () => {
         setDetalleModalVisible(false);
-        setEditModalVisible(false);
       };
     }, []),
   );
@@ -178,60 +135,6 @@ export default function ProductosScreen() {
   const handleRefresh = () => {
     setRefreshing(true);
     cargarProductos();
-  };
-
-  const abrirEditar = (marca: MarcaAgrupada) => {
-    const orig = {
-      nombre: marca.nombre,
-      descripcion: marca.descripcion ?? "",
-      precio: marca.precio.toFixed(2),
-    };
-    setEditOriginal(orig);
-    setEditNombre(orig.nombre);
-    setEditDescripcion(orig.descripcion);
-    setEditPrecio(orig.precio);
-    setEditErrors({});
-    setDetalleModalVisible(false);
-    setEditModalVisible(true);
-  };
-
-  const handleGuardarEdicion = async () => {
-    const errors: { nombre?: string; precio?: string } = {};
-    if (!editNombre.trim()) errors.nombre = "El nombre es requerido";
-    const precioNum = parseFloat(editPrecio);
-    if (!editPrecio.trim() || isNaN(precioNum) || precioNum <= 0)
-      errors.precio = "Ingresa un precio válido";
-    if (Object.keys(errors).length > 0) {
-      setEditErrors(errors);
-      return;
-    }
-    if (!marcaSeleccionada?.idCarga) {
-      Alert.alert("Error", "No se encontró el registro CARGA de esta marca");
-      return;
-    }
-    setEditLoading(true);
-    try {
-      await apiClient(
-        `${API_ENDPOINTS.PRODUCTOS}/${marcaSeleccionada.idCarga}/par`,
-        {
-          method: "PATCH",
-          body: {
-            nombre: editNombre.trim(),
-            descripcion: editDescripcion.trim() || null,
-            precio: precioNum,
-          },
-        },
-      );
-      setEditModalVisible(false);
-      setMarcaSeleccionada(null);
-      setToastMessage("Producto actualizado correctamente");
-      setShowSuccessToast(true);
-      cargarProductos();
-    } catch (err: any) {
-      Alert.alert("Error", err?.message || "Error al actualizar el producto");
-    } finally {
-      setEditLoading(false);
-    }
   };
 
   const marcasFiltradas = useMemo(
@@ -272,14 +175,6 @@ export default function ProductosScreen() {
   const totalVacio = useMemo(
     () => marcasFiltradas.reduce((s, m) => s + m.stockVacio, 0),
     [marcasFiltradas],
-  );
-
-  const hayEdicionesPendientes = useMemo(
-    () =>
-      editNombre.trim() !== editOriginal.nombre ||
-      editDescripcion.trim() !== editOriginal.descripcion ||
-      parseFloat(editPrecio) !== parseFloat(editOriginal.precio),
-    [editNombre, editDescripcion, editPrecio, editOriginal],
   );
 
   const handleToggleAcordeon = () => {
@@ -766,9 +661,19 @@ export default function ProductosScreen() {
               {user?.rol === "ADMIN" && (
                 <TouchableOpacity
                   style={styles.detalleModalEditarButton}
-                  onPress={() =>
-                    marcaSeleccionada && abrirEditar(marcaSeleccionada)
-                  }
+                  onPress={() => {
+                    if (!marcaSeleccionada) return;
+                    setDetalleModalVisible(false);
+                    router.push({
+                      pathname: "/(admin)/editar-producto" as any,
+                      params: {
+                        idCarga: marcaSeleccionada.idCarga,
+                        nombre: marcaSeleccionada.nombre,
+                        descripcion: marcaSeleccionada.descripcion ?? "",
+                        precio: marcaSeleccionada.precio.toFixed(2),
+                      },
+                    });
+                  }}
                 >
                   <LapizEditarIcon size={16} color="#FFFFFF" />
                   <Text style={styles.detalleModalEditarText}>Editar</Text>
@@ -784,147 +689,6 @@ export default function ProductosScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
-
-      {/* Modal Editar Marca */}
-      {user?.rol === "ADMIN" && (
-        <Modal
-          visible={editModalVisible}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setEditModalVisible(false)}
-        >
-          <View style={styles.editOverlay}>
-            <View style={styles.editContainer}>
-              <View style={styles.editHeader}>
-                <Text style={styles.editHeaderTitle}>Editar Marca</Text>
-                <TouchableOpacity onPress={() => setEditModalVisible(false)}>
-                  <Ionicons name="close" size={28} color="#6B7280" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView style={styles.editForm}>
-                <View style={styles.editFieldGroup}>
-                  <Text style={styles.editLabel}>Marca / Nombre</Text>
-                  <TextInput
-                    style={[
-                      styles.editInput,
-                      editErrors.nombre ? styles.editInputError : null,
-                      Platform.OS === "web"
-                        ? ({ outlineStyle: "none" } as any)
-                        : null,
-                    ]}
-                    placeholder="Ej: Progas, Primax"
-                    placeholderTextColor="#9CA3AF"
-                    value={editNombre}
-                    onChangeText={(t) => {
-                      setEditNombre(t);
-                      setEditErrors((e) => ({ ...e, nombre: undefined }));
-                    }}
-                    editable={!editLoading}
-                  />
-                  {editErrors.nombre && (
-                    <Text style={styles.editErrorText}>
-                      {editErrors.nombre}
-                    </Text>
-                  )}
-                </View>
-                <View style={styles.editFieldGroup}>
-                  <Text style={styles.editLabel}>Descripción (Opcional)</Text>
-                  <TextInput
-                    style={[
-                      styles.editInput,
-                      styles.editInputMultiline,
-                      Platform.OS === "web"
-                        ? ({ outlineStyle: "none" } as any)
-                        : null,
-                    ]}
-                    placeholder="Observaciones adicionales"
-                    placeholderTextColor="#9CA3AF"
-                    value={editDescripcion}
-                    onChangeText={setEditDescripcion}
-                    multiline
-                    numberOfLines={3}
-                    editable={!editLoading}
-                  />
-                </View>
-                <View style={styles.editFieldGroup}>
-                  <Text style={styles.editLabel}>Precio Unitario (S/)</Text>
-                  <TextInput
-                    style={[
-                      styles.editInput,
-                      editErrors.precio ? styles.editInputError : null,
-                      Platform.OS === "web"
-                        ? ({ outlineStyle: "none" } as any)
-                        : null,
-                    ]}
-                    placeholder="0.00"
-                    placeholderTextColor="#9CA3AF"
-                    value={editPrecio}
-                    keyboardType="decimal-pad"
-                    onChangeText={(t) => {
-                      const n = t.replace(/[^0-9.]/g, "");
-                      const p = n.split(".");
-                      setEditPrecio(
-                        p.length > 2 ? p[0] + "." + p.slice(1).join("") : n,
-                      );
-                      setEditErrors((e) => ({ ...e, precio: undefined }));
-                    }}
-                    editable={!editLoading}
-                  />
-                  {editErrors.precio && (
-                    <Text style={styles.editErrorText}>
-                      {editErrors.precio}
-                    </Text>
-                  )}
-                </View>
-                <View style={styles.editFooter}>
-                  <TouchableOpacity
-                    style={styles.editBotonCancelar}
-                    onPress={() => setEditModalVisible(false)}
-                    disabled={editLoading}
-                  >
-                    <Text style={styles.editBotonCancelarText}>Cancelar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.editBotonGuardar,
-                      (editLoading || !hayEdicionesPendientes) && {
-                        opacity: 0.45,
-                      },
-                    ]}
-                    onPress={handleGuardarEdicion}
-                    disabled={editLoading || !hayEdicionesPendientes}
-                  >
-                    {editLoading ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.editBotonGuardarText}>Guardar</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-      )}
-
-      {showSuccessToast && (
-        <Animated.View
-          style={[
-            styles.successToast,
-            esPC &&
-              ({
-                left: 0,
-                right: 0,
-                maxWidth: 400,
-                marginHorizontal: "auto",
-              } as any),
-            { transform: [{ translateY: slideAnim }], opacity: opacityAnim },
-          ]}
-        >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
-          <Text style={styles.successToastText}>{toastMessage}</Text>
-        </Animated.View>
-      )}
     </View>
   );
 }
@@ -1256,86 +1020,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#315762",
   },
   detalleModalEditarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  editOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  editContainer: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    width: "100%",
-    maxWidth: 700,
-    alignSelf: "center",
-    maxHeight: "90%",
-    paddingBottom: 36,
-  },
-  editHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  editHeaderTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  editForm: { padding: 20 },
-  editFieldGroup: { marginBottom: 20 },
-  editLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 8,
-  },
-  editInput: {
-    backgroundColor: "#EFEFEF",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#1F2937",
-  },
-  editInputError: { borderWidth: 2, borderColor: "#EF4444" },
-  editInputMultiline: { minHeight: 80, textAlignVertical: "top" },
-  editErrorText: { color: "#EF4444", fontSize: 12, marginTop: 4 },
-  editFooter: { flexDirection: "row", gap: 12, marginTop: 8, marginBottom: 20 },
-  editBotonCancelar: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "#315762",
-    alignItems: "center",
-  },
-  editBotonCancelarText: { fontSize: 15, fontWeight: "600", color: "#315762" },
-  editBotonGuardar: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 12,
-    backgroundColor: "#315762",
-    alignItems: "center",
-  },
-  editBotonGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  successToast: {
-    position: "absolute",
-    top: 0,
-    left: 20,
-    right: 20,
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-    zIndex: 9999,
-  },
-  successToastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   paginationRow: {
     flexDirection: "row",
     alignItems: "center",

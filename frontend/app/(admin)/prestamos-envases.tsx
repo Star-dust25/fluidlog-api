@@ -59,7 +59,7 @@ export default function PrestamosEnvasesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const hasLoadedRef = useRef(false);
   const isActiveRef = useRef(true);
-  const [filtroTab, setFiltroTab] = useState<FiltroTab>("PENDIENTES");
+  const [filtroTab, setFiltroTab] = useState<FiltroTab>("TODOS");
   const [filtroMovimiento, setFiltroMovimiento] =
     useState<FiltroMovimiento>("AMBOS");
   const [searchQuery, setSearchQuery] = useState("");

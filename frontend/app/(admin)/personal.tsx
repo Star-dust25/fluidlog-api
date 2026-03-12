@@ -126,6 +126,7 @@ export default function PersonalScreen() {
     React.useCallback(() => {
       isActiveRef.current = true;
       cargarClientes(hasClientesRef.current);
+      if (dataLoaded.empleados) cargarEmpleados(true);
       return () => {
         isActiveRef.current = false;
       };
