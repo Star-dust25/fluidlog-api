@@ -31,7 +31,6 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
-import AddProductoModal from "@/components/modals/AddProductoModal";
 import { useFocusEffect, useRouter } from "expo-router";
 import ResponsiveWrapper from "@/components/ui/ResponsiveWrapper";
 
@@ -101,7 +100,6 @@ export default function ProductosScreen() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState<
     "TODOS" | "BALON_GAS" | "BIDON_AGUA"
@@ -159,7 +157,6 @@ export default function ProductosScreen() {
       setIsNavigating(false);
       cargarProductos();
       return () => {
-        setModalVisible(false);
         setDetalleModalVisible(false);
         setEditModalVisible(false);
       };
@@ -180,13 +177,6 @@ export default function ProductosScreen() {
 
   const handleRefresh = () => {
     setRefreshing(true);
-    cargarProductos();
-  };
-
-  const handleProductoAgregado = () => {
-    setModalVisible(false);
-    setToastMessage("Producto registrado correctamente");
-    setShowSuccessToast(true);
     cargarProductos();
   };
 
@@ -428,7 +418,7 @@ export default function ProductosScreen() {
             {user?.rol === "ADMIN" && (
               <TouchableOpacity
                 style={styles.addButton}
-                onPress={() => setModalVisible(true)}
+                onPress={() => router.push("/(admin)/nuevo-producto" as any)}
               >
                 <Ionicons name="add-circle" size={40} color="#315762" />
               </TouchableOpacity>
@@ -692,14 +682,6 @@ export default function ProductosScreen() {
           <View style={{ height: 32 }} />
         </ResponsiveWrapper>
       </ScrollView>
-
-      {user?.rol === "ADMIN" && (
-        <AddProductoModal
-          visible={modalVisible}
-          onClose={() => setModalVisible(false)}
-          onSuccess={handleProductoAgregado}
-        />
-      )}
 
       {/* Modal Detalle Marca */}
       <Modal

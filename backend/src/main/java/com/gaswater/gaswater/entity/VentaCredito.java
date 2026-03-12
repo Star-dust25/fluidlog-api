@@ -51,6 +51,9 @@ public class VentaCredito {
     @Column(name = "fecha_vencimiento", nullable = false)
     private LocalDate fechaVencimiento;
 
+    @Column(name = "fecha_pago")
+    private LocalDateTime fechaPago;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false, length = 20)

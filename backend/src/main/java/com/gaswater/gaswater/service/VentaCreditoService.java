@@ -183,6 +183,7 @@ public class VentaCreditoService {
 
                 ventaCredito.setEstado(EstadoCredito.PAGADO);
                 ventaCredito.setMontoPagado(ventaCredito.getMontoTotal());
+                ventaCredito.setFechaPago(LocalDateTime.now(ZoneId.of("America/Lima")));
 
                 return convertirAResponse(ventaCreditoRepository.save(ventaCredito));
         }

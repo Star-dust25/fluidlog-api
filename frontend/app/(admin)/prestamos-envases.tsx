@@ -14,11 +14,9 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  KeyboardAvoidingView,
   Platform,
   TextInput,
   Modal,
-  ScrollView,
   Animated,
   useWindowDimensions,
 } from "react-native";
@@ -33,14 +31,6 @@ type TipoMovimiento = "DAMOS_PRESTADO" | "RECIBIMOS_PRESTADO";
 type EstadoPrestamo = "PENDIENTE" | "DEVUELTO";
 type FiltroTab = "TODOS" | "PENDIENTES" | "DEVUELTOS";
 type FiltroMovimiento = "AMBOS" | "DAMOS_PRESTADO" | "RECIBIMOS_PRESTADO";
-
-interface Producto {
-  id: number;
-  nombre: string;
-  tipo: string;
-  estado: string;
-  stockActual: number;
-}
 
 interface PrestamoEnvase {
   id: number;
@@ -75,20 +65,7 @@ export default function PrestamosEnvasesScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [paginaPrestamos, setPaginaPrestamos] = useState(1);
   const [modalFiltrosVisible, setModalFiltrosVisible] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const [tipoEntidad, setTipoEntidad] = useState<TipoEntidad>("CLIENTE");
-  const [nombreEntidad, setNombreEntidad] = useState("");
-  const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
-  const [tipoMovimiento, setTipoMovimiento] =
-    useState<TipoMovimiento>("DAMOS_PRESTADO");
-  const [cantidad, setCantidad] = useState("1");
-  const [observaciones, setObservaciones] = useState("");
-  const [productos, setProductos] = useState<Producto[]>([]);
-  const [searchProducto, setSearchProducto] = useState("");
-  const [productoSeleccionado, setProductoSeleccionado] =
-    useState<Producto | null>(null);
-  const [cargandoProductos, setCargandoProductos] = useState(false);
+
   const [modalConfirmVisible, setModalConfirmVisible] = useState(false);
   const [prestamoParaConfirmar, setPrestamoParaConfirmar] =
     useState<PrestamoEnvase | null>(null);
@@ -98,7 +75,6 @@ export default function PrestamosEnvasesScreen() {
   const [toastMsg, setToastMsg] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modalScrollRef = useRef<ScrollView>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -127,34 +103,10 @@ export default function PrestamosEnvasesScreen() {
     }
   };
 
-  const cargarProductos = async () => {
-    setCargandoProductos(true);
-    try {
-      const data = await apiClient<Producto[]>(API_ENDPOINTS.PRODUCTOS_ACTIVOS);
-      setProductos(data);
-    } catch {
-      Alert.alert("Error", "No se pudo cargar los productos");
-    } finally {
-      setCargandoProductos(false);
-    }
-  };
-
   const onRefresh = async () => {
     setRefreshing(true);
     await cargarPrestamos();
     setRefreshing(false);
-  };
-
-  const abrirModal = () => {
-    setTipoEntidad("CLIENTE");
-    setNombreEntidad("");
-    setTipoMovimiento("DAMOS_PRESTADO");
-    setCantidad("1");
-    setObservaciones("");
-    setProductoSeleccionado(null);
-    setSearchProducto("");
-    if (productos.length === 0) cargarProductos();
-    setModalVisible(true);
   };
 
   const showToast = useCallback(
@@ -183,44 +135,6 @@ export default function PrestamosEnvasesScreen() {
     },
     [toastTranslateY, toastOpacity],
   );
-
-  const guardarPrestamo = async () => {
-    if (!nombreEntidad.trim()) {
-      Alert.alert("Error", "El nombre es obligatorio");
-      return;
-    }
-    if (!productoSeleccionado) {
-      Alert.alert("Error", "Debe seleccionar un producto");
-      return;
-    }
-    const cantidadNum = parseInt(cantidad);
-    if (isNaN(cantidadNum) || cantidadNum <= 0) {
-      Alert.alert("Error", "La cantidad debe ser mayor a 0");
-      return;
-    }
-    if (errorNombre) return;
-    setGuardando(true);
-    try {
-      await apiClient(API_ENDPOINTS.PRESTAMOS_ENVASE, {
-        method: "POST",
-        body: {
-          tipoEntidad,
-          nombreEntidad: nombreEntidad.trim(),
-          productoId: productoSeleccionado.id,
-          cantidad: cantidadNum,
-          tipoMovimiento,
-          observaciones: observaciones.trim() || null,
-        },
-      });
-      setModalVisible(false);
-      await cargarPrestamos();
-      showToast("Préstamo registrado correctamente");
-    } catch (err: any) {
-      Alert.alert("Error", err?.message || "No se pudo registrar el préstamo");
-    } finally {
-      setGuardando(false);
-    }
-  };
 
   const marcarDevuelto = (prestamo: PrestamoEnvase) => {
     setPrestamoParaConfirmar(prestamo);
@@ -273,53 +187,6 @@ export default function PrestamosEnvasesScreen() {
     }
   };
 
-  const productosFiltrados = useMemo(
-    () =>
-      productos
-        .filter((p) => p.estado === "VACIO")
-        .filter((p) =>
-          p.nombre.toLowerCase().includes(searchProducto.toLowerCase()),
-        ),
-    [productos, searchProducto],
-  );
-
-  const sugerenciasEntidad = useMemo(() => {
-    const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
-    const seen = new Set<string>();
-    return allPrestamos
-      .filter((p) => p.tipoEntidad === tipoEntidad)
-      .map((p) => p.nombreEntidad.trim())
-      .filter((name) => {
-        if (!name) return false;
-        const key = norm(name);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-  }, [allPrestamos, tipoEntidad]);
-
-  const sugerenciasFiltradas = useMemo(() => {
-    const q = nombreEntidad.trim().toLowerCase();
-    if (!q) return [];
-    return sugerenciasEntidad
-      .filter((name) => name.toLowerCase().includes(q))
-      .slice(0, 5);
-  }, [sugerenciasEntidad, nombreEntidad]);
-
-  const errorNombre = useMemo(() => {
-    if (!nombreEntidad.trim()) return "";
-    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
-    const historial = allPrestamos.find(
-      (p) => norm(p.nombreEntidad) === norm(nombreEntidad),
-    );
-    if (historial && historial.tipoEntidad !== tipoEntidad) {
-      const label =
-        historial.tipoEntidad === "CLIENTE" ? "Cliente" : "Negocio Vecino";
-      return `Este nombre ya está registrado como ${label}.`;
-    }
-    return "";
-  }, [nombreEntidad, tipoEntidad, allPrestamos]);
-
   const formatTipoProducto = (tipo: string) => {
     if (tipo === "BIDON_AGUA") return "Bidón de Agua";
     if (tipo === "BALON_GAS") return "Balón de Gas";
@@ -348,14 +215,6 @@ export default function PrestamosEnvasesScreen() {
   useEffect(() => {
     setPaginaPrestamos(1);
   }, [allPrestamos, filtroTab, filtroMovimiento, searchQuery]);
-
-  const stockExcedido = useMemo(() => {
-    if (!productoSeleccionado || tipoMovimiento !== "DAMOS_PRESTADO")
-      return false;
-    const cant = parseInt(cantidad);
-    if (isNaN(cant) || cant <= 0) return false;
-    return cant > productoSeleccionado.stockActual;
-  }, [productoSeleccionado, tipoMovimiento, cantidad]);
 
   const renderItem = ({ item }: { item: PrestamoEnvase }) => {
     const esDamos = item.tipoMovimiento === "DAMOS_PRESTADO";
@@ -501,7 +360,10 @@ export default function PrestamosEnvasesScreen() {
               <View style={styles.filtrosBadge} />
             )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.addBtn} onPress={abrirModal}>
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => router.push("/(admin)/nuevo-prestamo" as any)}
+          >
             <Ionicons name="add" size={24} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
@@ -702,390 +564,6 @@ export default function PrestamosEnvasesScreen() {
             </View>
           </TouchableOpacity>
         </TouchableOpacity>
-      </Modal>
-
-      {/* Modal Nuevo Préstamo */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalSheetOverlay}>
-            <View style={styles.modalFormContent}>
-              <View style={styles.modalFormHeader}>
-                <Text style={styles.modalFormTitle}>Nuevo Préstamo</Text>
-                <TouchableOpacity onPress={() => setModalVisible(false)}>
-                  <Ionicons name="close" size={28} color="#6B7280" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView
-                ref={modalScrollRef}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                <View style={styles.formContainer}>
-                  <View>
-                    <Text style={styles.label}>Tipo de Entidad *</Text>
-                    <View style={styles.toggleRow}>
-                      {(["CLIENTE", "NEGOCIO_VECINO"] as TipoEntidad[]).map(
-                        (tipo) => (
-                          <TouchableOpacity
-                            key={tipo}
-                            style={[
-                              styles.toggleBtn,
-                              tipoEntidad === tipo && styles.toggleBtnActive,
-                            ]}
-                            onPress={() => setTipoEntidad(tipo)}
-                          >
-                            <Ionicons
-                              name={
-                                tipo === "CLIENTE"
-                                  ? "person-outline"
-                                  : "storefront-outline"
-                              }
-                              size={18}
-                              color={
-                                tipoEntidad === tipo ? "#FFFFFF" : "#315762"
-                              }
-                            />
-                            <Text
-                              style={[
-                                styles.toggleBtnText,
-                                tipoEntidad === tipo &&
-                                  styles.toggleBtnTextActive,
-                              ]}
-                            >
-                              {tipo === "CLIENTE"
-                                ? "Cliente"
-                                : "Negocio Vecino"}
-                            </Text>
-                          </TouchableOpacity>
-                        ),
-                      )}
-                    </View>
-                  </View>
-
-                  <View style={{ zIndex: 20 }}>
-                    <Text style={styles.label}>Nombre *</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        !!errorNombre && {
-                          borderColor: "#DC2626",
-                          borderWidth: 1.5,
-                        },
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      placeholder="Nombre del cliente o negocio"
-                      placeholderTextColor="#9CA3AF"
-                      value={nombreEntidad}
-                      onChangeText={(t) => {
-                        setNombreEntidad(t);
-                        setMostrarSugerencias(true);
-                      }}
-                      autoCapitalize="words"
-                    />
-                    {!!errorNombre && (
-                      <Text style={styles.inputError}>{errorNombre}</Text>
-                    )}
-                    {mostrarSugerencias &&
-                      sugerenciasFiltradas.length > 0 &&
-                      !errorNombre && (
-                        <View
-                          style={[styles.productDropdown, { maxHeight: 176 }]}
-                        >
-                          <ScrollView
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="always"
-                          >
-                            {sugerenciasFiltradas.map((nombre) => (
-                              <TouchableOpacity
-                                key={nombre}
-                                style={styles.productDropdownItem}
-                                onPress={() => {
-                                  setNombreEntidad(nombre);
-                                  setMostrarSugerencias(false);
-                                }}
-                              >
-                                <View
-                                  style={{
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                  }}
-                                >
-                                  <Ionicons
-                                    name="time-outline"
-                                    size={14}
-                                    color="#9CA3AF"
-                                    style={{ marginRight: 6 }}
-                                  />
-                                  <Text style={styles.productDropdownName}>
-                                    {nombre}
-                                  </Text>
-                                </View>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      )}
-                  </View>
-
-                  <View>
-                    <Text style={styles.label}>Movimiento *</Text>
-                    <View style={styles.toggleRow}>
-                      <TouchableOpacity
-                        style={[
-                          styles.toggleBtn,
-                          tipoMovimiento === "DAMOS_PRESTADO" &&
-                            styles.toggleBtnRed,
-                        ]}
-                        onPress={() => setTipoMovimiento("DAMOS_PRESTADO")}
-                      >
-                        <Ionicons
-                          name="arrow-up-circle-outline"
-                          size={18}
-                          color={
-                            tipoMovimiento === "DAMOS_PRESTADO"
-                              ? "#FFFFFF"
-                              : "#DC2626"
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.toggleBtnText,
-                            tipoMovimiento === "DAMOS_PRESTADO"
-                              ? { color: "#FFFFFF" }
-                              : { color: "#DC2626" },
-                          ]}
-                        >
-                          Nosotros damos
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[
-                          styles.toggleBtn,
-                          tipoMovimiento === "RECIBIMOS_PRESTADO" &&
-                            styles.toggleBtnGreen,
-                        ]}
-                        onPress={() => setTipoMovimiento("RECIBIMOS_PRESTADO")}
-                      >
-                        <Ionicons
-                          name="arrow-down-circle-outline"
-                          size={18}
-                          color={
-                            tipoMovimiento === "RECIBIMOS_PRESTADO"
-                              ? "#FFFFFF"
-                              : "#059669"
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.toggleBtnText,
-                            tipoMovimiento === "RECIBIMOS_PRESTADO"
-                              ? { color: "#FFFFFF" }
-                              : { color: "#059669" },
-                          ]}
-                        >
-                          Nosotros recibimos
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <View style={{ zIndex: 10 }}>
-                    <Text style={styles.label}>Producto *</Text>
-                    {productoSeleccionado ? (
-                      <View style={styles.selectedProductChip}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.selectedProductChipName}>
-                            {productoSeleccionado.nombre}
-                          </Text>
-                          <Text style={styles.selectedProductChipMeta}>
-                            {formatTipoProducto(productoSeleccionado.tipo)} •
-                            Vacios: {productoSeleccionado.stockActual}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={() => setProductoSeleccionado(null)}
-                        >
-                          <Ionicons
-                            name="close-circle-outline"
-                            size={22}
-                            color="#9CA3AF"
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    ) : cargandoProductos ? (
-                      <View style={styles.loadingRow}>
-                        <ActivityIndicator size="small" color="#315762" />
-                        <Text style={styles.loadingText}>Cargando...</Text>
-                      </View>
-                    ) : (
-                      <>
-                        <TextInput
-                          style={[
-                            styles.input,
-                            Platform.OS === "web" &&
-                              ({ outlineStyle: "none" } as any),
-                          ]}
-                          placeholder="Buscar producto..."
-                          placeholderTextColor="#9CA3AF"
-                          value={searchProducto}
-                          onChangeText={setSearchProducto}
-                          onFocus={() =>
-                            setTimeout(
-                              () =>
-                                modalScrollRef.current?.scrollTo({
-                                  y: 450,
-                                  animated: true,
-                                }),
-                              100,
-                            )
-                          }
-                        />
-                        {searchProducto.trim().length > 0 && (
-                          <View style={styles.productDropdown}>
-                            <ScrollView
-                              nestedScrollEnabled
-                              keyboardShouldPersistTaps="always"
-                            >
-                              {productosFiltrados.slice(0, 5).length > 0 ? (
-                                productosFiltrados.slice(0, 5).map((p) => (
-                                  <TouchableOpacity
-                                    key={p.id}
-                                    style={styles.productDropdownItem}
-                                    onPress={() => {
-                                      setProductoSeleccionado(p);
-                                      setSearchProducto("");
-                                    }}
-                                  >
-                                    <Text style={styles.productDropdownName}>
-                                      {p.nombre}
-                                    </Text>
-                                    <Text style={styles.productDropdownMeta}>
-                                      {formatTipoProducto(p.tipo)} • Stock
-                                      Vacío: {p.stockActual}
-                                    </Text>
-                                  </TouchableOpacity>
-                                ))
-                              ) : (
-                                <Text style={styles.noResults}>
-                                  Sin resultados
-                                </Text>
-                              )}
-                            </ScrollView>
-                          </View>
-                        )}
-                      </>
-                    )}
-                  </View>
-
-                  <View>
-                    <Text style={styles.label}>Cantidad *</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        stockExcedido && { borderColor: "#DC2626" },
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      placeholder="1"
-                      placeholderTextColor="#9CA3AF"
-                      value={cantidad}
-                      onChangeText={(t) =>
-                        setCantidad(t.replace(/[^0-9]/g, ""))
-                      }
-                      keyboardType="number-pad"
-                    />
-                    {productoSeleccionado && (
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          marginTop: 4,
-                          color: stockExcedido ? "#DC2626" : "#6B7280",
-                        }}
-                      >
-                        {stockExcedido
-                          ? "La cantidad supera el stock de envases vacíos."
-                          : `Stock vacío disponible: ${productoSeleccionado.stockActual} unidades`}
-                      </Text>
-                    )}
-                  </View>
-
-                  <View>
-                    <Text style={styles.label}>Observaciones</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        styles.inputMultiline,
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      placeholder="Notas adicionales (opcional)"
-                      placeholderTextColor="#9CA3AF"
-                      value={observaciones}
-                      onChangeText={setObservaciones}
-                      multiline
-                      numberOfLines={3}
-                      textAlignVertical="top"
-                    />
-                  </View>
-                </View>
-              </ScrollView>
-              <View style={styles.modalFooter}>
-                <TouchableOpacity
-                  style={styles.btnCancelar}
-                  onPress={() => setModalVisible(false)}
-                  disabled={guardando}
-                >
-                  <Text style={styles.btnCancelarText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.btnGuardar,
-                    (guardando ||
-                      !nombreEntidad.trim() ||
-                      !!errorNombre ||
-                      !productoSeleccionado ||
-                      !cantidad ||
-                      !(parseInt(cantidad) >= 1) ||
-                      stockExcedido) &&
-                      styles.btnDisabled,
-                  ]}
-                  onPress={guardarPrestamo}
-                  disabled={
-                    guardando ||
-                    !nombreEntidad.trim() ||
-                    !!errorNombre ||
-                    !productoSeleccionado ||
-                    !cantidad ||
-                    !(parseInt(cantidad) >= 1) ||
-                    stockExcedido
-                  }
-                >
-                  {guardando ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={18}
-                        color="#FFFFFF"
-                      />
-                      <Text style={styles.btnGuardarText}>Registrar</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
       </Modal>
 
       {/* Modal Confirmar Devolución */}
@@ -1370,151 +848,12 @@ const styles = StyleSheet.create({
     textAlign: "right",
     flexShrink: 1,
   },
-  formContainer: { padding: 16, gap: 18 },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 8 },
-  input: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: "#111827",
-  },
-  inputMultiline: { height: 80, textAlignVertical: "top" },
-  inputError: {
-    fontSize: 12,
-    color: "#DC2626",
-    marginTop: 4,
-    fontWeight: "500",
-  },
-  toggleRow: { flexDirection: "row", gap: 10 },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 2,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingVertical: 12,
-  },
-  toggleBtnActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  toggleBtnRed: { backgroundColor: "#DC2626", borderColor: "#DC2626" },
-  toggleBtnGreen: { backgroundColor: "#059669", borderColor: "#059669" },
-  toggleBtnText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  toggleBtnTextActive: { color: "#FFFFFF" },
-  selectedProductChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F9FAFB",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    padding: 12,
-    gap: 8,
-  },
-  selectedProductChipName: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  selectedProductChipMeta: { fontSize: 12, color: "#6B7280", marginTop: 3 },
-  loadingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 12,
-  },
-  loadingText: { fontSize: 13, color: "#6B7280" },
-  productDropdown: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    maxHeight: 260,
-    marginTop: 4,
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-  },
-  productDropdownItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  productDropdownName: { fontSize: 14, fontWeight: "600", color: "#111827" },
-  productDropdownMeta: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  noResults: {
-    padding: 14,
-    textAlign: "center",
-    color: "#9CA3AF",
-    fontSize: 13,
-  },
-  modalFooter: {
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  btnCancelar: {
-    flex: 1,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#6B7280" },
-  btnGuardar: {
-    flex: 2,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#10B981",
-    borderRadius: 8,
-    paddingVertical: 14,
-  },
-  btnDisabled: { opacity: 0.6 },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
   },
-  modalSheetOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalFormContent: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "92%",
-    maxWidth: 700,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  modalFormHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  modalFormTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
   confirmModalContent: {
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
