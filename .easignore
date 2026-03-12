@@ -1,0 +1,13 @@
+backend/
+electron-wrapper/
+frontend/node_modules/
+frontend/dist/
+frontend/.expo/
+frontend/dist-electron/
+*.log
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.DS_Store

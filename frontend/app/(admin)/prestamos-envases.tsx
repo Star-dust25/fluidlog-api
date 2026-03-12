@@ -4,7 +4,6 @@ import React, {
   useMemo,
   useEffect,
   useRef,
-  useLayoutEffect,
 } from "react";
 import {
   View,
@@ -27,7 +26,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
-import { useFocusEffect, useNavigation } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 
 type TipoEntidad = "CLIENTE" | "NEGOCIO_VECINO";
 type TipoMovimiento = "DAMOS_PRESTADO" | "RECIBIMOS_PRESTADO";
@@ -63,6 +62,7 @@ interface PrestamoEnvase {
 export default function PrestamosEnvasesScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
+  const router = useRouter();
 
   const [allPrestamos, setAllPrestamos] = useState<PrestamoEnvase[]>([]);
   const [loading, setLoading] = useState(false);
@@ -99,33 +99,6 @@ export default function PrestamosEnvasesScreen() {
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modalScrollRef = useRef<ScrollView>(null);
-
-  const navigation = useNavigation();
-  useLayoutEffect(() => {
-    const parent = navigation.getParent();
-    if (parent) {
-      parent.setOptions({
-        headerShown: false,
-        tabBarStyle: { display: "none" },
-      });
-    }
-    return () => {
-      if (parent) {
-        parent.setOptions({
-          headerShown: true,
-          tabBarStyle: {
-            display: "flex",
-            backgroundColor: "#FFFFFF",
-            borderTopColor: "#E5E7EB",
-            borderTopWidth: 1,
-            paddingHorizontal: 20,
-            paddingBottom: 8,
-            height: 65,
-          },
-        });
-      }
-    };
-  }, [navigation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -487,6 +460,17 @@ export default function PrestamosEnvasesScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
+      <View style={styles.screenHeader}>
+        <TouchableOpacity
+          onPress={() => router.navigate("/(admin)/productos" as any)}
+          style={styles.backButton}
+        >
+          <Ionicons name="arrow-back" size={24} color="#111827" />
+        </TouchableOpacity>
+        <Text style={styles.screenHeaderTitle}>Préstamos de Envases</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
       <View style={styles.searchRow}>
         <View style={[styles.searchRowInner, esPC && styles.searchRowInnerPC]}>
           <View style={styles.searchContainer}>
@@ -1174,7 +1158,19 @@ export default function PrestamosEnvasesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6" },
+  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
+  screenHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  backButton: { padding: 4 },
+  screenHeaderTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
   searchRow: {
     flexDirection: "column" as const,
     backgroundColor: "#FFFFFF",

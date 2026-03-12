@@ -78,7 +78,6 @@ export default function AdminLayout() {
         name="productos"
         options={{
           title: "Productos",
-          href: "/(admin)/productos",
           tabBarIcon: ({ color }) => <ProductosIcon size={24} color={color} />,
         }}
       />
@@ -120,6 +119,30 @@ export default function AdminLayout() {
       />
       <Tabs.Screen
         name="nuevo-egreso"
+        options={{
+          href: null,
+          headerShown: false,
+          tabBarStyle: { display: "none" },
+        }}
+      />
+      <Tabs.Screen
+        name="nuevo-cliente"
+        options={{
+          href: null,
+          headerShown: false,
+          tabBarStyle: { display: "none" },
+        }}
+      />
+      <Tabs.Screen
+        name="nuevo-empleado"
+        options={{
+          href: null,
+          headerShown: false,
+          tabBarStyle: { display: "none" },
+        }}
+      />
+      <Tabs.Screen
+        name="prestamos-envases"
         options={{
           href: null,
           headerShown: false,

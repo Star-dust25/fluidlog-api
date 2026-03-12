@@ -1,1 +1,1 @@
-export { default } from '../(admin)/productos/index';
+export { default } from "../(admin)/productos";

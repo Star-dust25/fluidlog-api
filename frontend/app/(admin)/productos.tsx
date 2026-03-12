@@ -443,7 +443,7 @@ export default function ProductosScreen() {
               onPress={() => {
                 if (isNavigating) return;
                 setIsNavigating(true);
-                router.push("/(admin)/productos/prestamos-envases");
+                router.push("/(admin)/prestamos-envases" as any);
               }}
               activeOpacity={0.8}
             >

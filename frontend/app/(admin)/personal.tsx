@@ -16,6 +16,7 @@ import {
   Platform,
   ScrollView,
   useWindowDimensions,
+  Animated,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,13 +24,11 @@ import {
   GgPhoneIcon,
   FaSolidUsersCogIcon,
   HealthiconsHealthWorkerFormIcon,
-  MingcuteUserAdd2LineIcon,
-  FluentCreditCardPerson20FilledIcon,
   MaterialSymbolsIdCardIcon,
 } from "@/components/ui/custom-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, router } from "expo-router";
 
 interface Cliente {
   id: number;
@@ -91,27 +90,15 @@ export default function PersonalScreen() {
     clientes: false,
     empleados: false,
   });
-  const [modalExitoVisible, setModalExitoVisible] = useState(false);
-  const [mensajeExito, setMensajeExito] = useState("");
+  const [showToast, setShowToast] = useState(false);
+  const [toastMsg, setToastMsg] = useState("");
+  const toastAnim = useRef(new Animated.Value(-100)).current;
   const [modalConfirmClienteVisible, setModalConfirmClienteVisible] =
     useState(false);
   const [clienteParaConfirmar, setClienteParaConfirmar] =
     useState<ClienteDisplay | null>(null);
   const [menuAbiertoId, setMenuAbiertoId] = useState<number | null>(null);
-  const [modalNuevoClienteVisible, setModalNuevoClienteVisible] =
-    useState(false);
-  const [modalNuevoEmpleadoVisible, setModalNuevoEmpleadoVisible] =
-    useState(false);
   const [modalFiltrosVisible, setModalFiltrosVisible] = useState(false);
-  const [tipoClienteNuevo, setTipoClienteNuevo] = useState<
-    "CONTADO" | "CREDITO"
-  >("CONTADO");
-  const [clienteDni, setClienteDni] = useState("");
-  const [clienteNombres, setClienteNombres] = useState("");
-  const [clienteApellidoPaterno, setClienteApellidoPaterno] = useState("");
-  const [clienteApellidoMaterno, setClienteApellidoMaterno] = useState("");
-  const [clienteTelefono, setClienteTelefono] = useState("");
-  const [clienteNombreCompleto, setClienteNombreCompleto] = useState("");
   const [filtroTipoCliente, setFiltroTipoCliente] = useState<
     "TODOS" | "CONTADO" | "CREDITO"
   >("TODOS");
@@ -120,13 +107,6 @@ export default function PersonalScreen() {
   >("TODOS");
   const [currentPageClientes, setCurrentPageClientes] = useState(1);
   const CLIENTES_PAGE_SIZE = 10;
-  const [clienteCreditoNombre, setClienteCreditoNombre] = useState("");
-  const [clienteCreditoTelefono, setClienteCreditoTelefono] = useState("");
-  const [empleadoNombreCompleto, setEmpleadoNombreCompleto] = useState("");
-  const [empleadoDni, setEmpleadoDni] = useState("");
-  const [empleadoTelefono, setEmpleadoTelefono] = useState("");
-  const [empleadoSueldo, setEmpleadoSueldo] = useState("");
-  const [guardando, setGuardando] = useState(false);
   const [filtroEstadoEmpleado, setFiltroEstadoEmpleado] = useState<
     "TODOS" | "ACTIVOS" | "INACTIVOS"
   >("TODOS");
@@ -202,67 +182,6 @@ export default function PersonalScreen() {
       ),
     [clientesFiltrados, currentPageClientes],
   );
-
-  const nombreDuplicado = useMemo(() => {
-    if (!modalNuevoClienteVisible) return false;
-    const nombre =
-      tipoClienteNuevo === "CREDITO"
-        ? clienteCreditoNombre
-        : clienteNombreCompleto;
-    const trimmed = nombre.trim();
-    if (!trimmed) return false;
-    const norm = (s: string) =>
-      (s || "")
-        .split(" ")
-        .filter((p) => p !== "-" && p.toLowerCase() !== "na")
-        .join("")
-        .toLowerCase();
-    const normInput = norm(trimmed);
-    return clientes.some((c) => norm(c.nombreCompleto) === normInput);
-  }, [
-    clienteNombreCompleto,
-    clienteCreditoNombre,
-    tipoClienteNuevo,
-    clientes,
-    modalNuevoClienteVisible,
-  ]);
-
-  const puedeGuardarCliente = useMemo(() => {
-    if (!modalNuevoClienteVisible || nombreDuplicado) return false;
-    if (tipoClienteNuevo === "CREDITO")
-      return (
-        clienteCreditoNombre.trim().length > 0 &&
-        clienteCreditoTelefono.length === 9
-      );
-    return (
-      clienteNombreCompleto.trim().length > 0 &&
-      (clienteTelefono === "" || clienteTelefono.length === 9)
-    );
-  }, [
-    tipoClienteNuevo,
-    clienteCreditoNombre,
-    clienteCreditoTelefono,
-    clienteNombreCompleto,
-    clienteTelefono,
-    nombreDuplicado,
-    modalNuevoClienteVisible,
-  ]);
-
-  const empleadoNombreDuplicado = useMemo(() => {
-    if (!modalNuevoEmpleadoVisible) return false;
-    const trimmed = empleadoNombreCompleto.trim();
-    if (!trimmed) return false;
-    const norm = (s: string) =>
-      limpiarNombreDisplay(s).toLowerCase().replace(/\s+/g, "");
-    return empleados.some((e) => norm(e.nombreCompleto) === norm(trimmed));
-  }, [empleadoNombreCompleto, empleados, modalNuevoEmpleadoVisible]);
-
-  const empleadoDniDuplicado = useMemo(() => {
-    if (!modalNuevoEmpleadoVisible) return false;
-    const dni = empleadoDni.trim();
-    if (!dni || dni.length !== 8) return false;
-    return empleados.some((e) => e.dni === dni);
-  }, [empleadoDni, empleados, modalNuevoEmpleadoVisible]);
 
   const empleadosFiltrados = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -377,13 +296,11 @@ export default function PersonalScreen() {
       await apiClient(`${base}/${item.id}/estado?activo=${!item.activo}`, {
         method: "PATCH",
       });
-      setMensajeExito(
+      mostrarToast(
         !item.activo
           ? `${limpiarNombreDisplay(item.nombreCompleto)} activado correctamente`
           : `${limpiarNombreDisplay(item.nombreCompleto)} desactivado correctamente`,
       );
-      setModalExitoVisible(true);
-      setTimeout(() => setModalExitoVisible(false), 2000);
     } catch {
       setClientes((prev) =>
         prev.map((c) =>
@@ -418,13 +335,11 @@ export default function PersonalScreen() {
         `${API_ENDPOINTS.EMPLEADOS_ESTADO}/${item.id}/estado?activo=${!item.activo}`,
         { method: "PATCH" },
       );
-      setMensajeExito(
+      mostrarToast(
         !item.activo
           ? `${limpiarNombreDisplay(item.nombreCompleto)} activado correctamente`
           : `${limpiarNombreDisplay(item.nombreCompleto)} desactivado correctamente`,
       );
-      setModalExitoVisible(true);
-      setTimeout(() => setModalExitoVisible(false), 2000);
     } catch {
       setEmpleados((prev) =>
         prev.map((e) => (e.id === item.id ? { ...e, activo: item.activo } : e)),
@@ -456,11 +371,9 @@ export default function PersonalScreen() {
         `${API_ENDPOINTS.EMPLEADOS_SUELDO}/${empleadoParaSueldo.id}/sueldo?sueldo=${sueldo}`,
         { method: "PATCH" },
       );
-      setMensajeExito(
+      mostrarToast(
         `Sueldo actualizado a S/ ${sueldo.toFixed(2)} correctamente`,
       );
-      setModalExitoVisible(true);
-      setTimeout(() => setModalExitoVisible(false), 2000);
     } catch {
       setEmpleados((prev) =>
         prev.map((e) =>
@@ -473,132 +386,23 @@ export default function PersonalScreen() {
     }
   };
 
-  const limpiarFormularioCliente = () => {
-    setTipoClienteNuevo("CONTADO");
-    setClienteDni("");
-    setClienteNombres("");
-    setClienteApellidoPaterno("");
-    setClienteApellidoMaterno("");
-    setClienteNombreCompleto("");
-    setClienteTelefono("");
-    setClienteCreditoNombre("");
-    setClienteCreditoTelefono("");
-  };
-
-  const limpiarFormularioEmpleado = () => {
-    setEmpleadoNombreCompleto("");
-    setEmpleadoDni("");
-    setEmpleadoTelefono("");
-    setEmpleadoSueldo("");
-  };
-
-  const crearCliente = async () => {
-    if (tipoClienteNuevo === "CREDITO") {
-      if (!clienteCreditoNombre.trim() || clienteCreditoTelefono.length !== 9)
-        return;
-      setGuardando(true);
-      try {
-        await apiClient(API_ENDPOINTS.CLIENTES_CREDITO, {
-          method: "POST",
-          body: {
-            nombre: clienteCreditoNombre.trim(),
-            telefono: clienteCreditoTelefono.trim(),
-          },
-        });
-        setModalNuevoClienteVisible(false);
-        limpiarFormularioCliente();
-        await cargarClientes();
-        setMensajeExito("Cliente a crédito registrado correctamente");
-        setModalExitoVisible(true);
-        setTimeout(() => setModalExitoVisible(false), 2000);
-      } catch (e: any) {
-        Alert.alert(
-          "Error",
-          e.message || "No se pudo registrar el cliente a crédito",
-        );
-      } finally {
-        setGuardando(false);
-      }
-      return;
-    }
-    if (!clienteNombreCompleto.trim()) return;
-    setGuardando(true);
-    try {
-      await apiClient(API_ENDPOINTS.CLIENTES, {
-        method: "POST",
-        body: {
-          dni: null,
-          nombres: clienteNombreCompleto.trim(),
-          apellidoPaterno: "NA",
-          apellidoMaterno: "NA",
-          telefono: clienteTelefono || "000000000",
-        },
-      });
-      setModalNuevoClienteVisible(false);
-      limpiarFormularioCliente();
-      await cargarClientes();
-      setMensajeExito("Cliente registrado correctamente");
-      setModalExitoVisible(true);
-      setTimeout(() => setModalExitoVisible(false), 2000);
-    } catch (e: any) {
-      Alert.alert("Error", e.message || "No se pudo registrar el cliente");
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const crearEmpleado = async () => {
-    if (!empleadoNombreCompleto.trim()) {
-      Alert.alert("Error", "El nombre es obligatorio");
-      return;
-    }
-    if (!empleadoDni || empleadoDni.length !== 8) {
-      Alert.alert("Error", "El DNI es obligatorio y debe tener 8 dígitos");
-      return;
-    }
-    if (!empleadoSueldo) {
-      Alert.alert("Error", "El sueldo es obligatorio");
-      return;
-    }
-    if (empleadoTelefono && empleadoTelefono.length !== 9) {
-      Alert.alert("Error", "El teléfono debe tener 9 dígitos");
-      return;
-    }
-    const sueldo = parseFloat(empleadoSueldo);
-    if (isNaN(sueldo) || sueldo <= 0) {
-      Alert.alert("Error", "Ingresa un sueldo válido mayor a 0");
-      return;
-    }
-    setGuardando(true);
-    try {
-      await apiClient(API_ENDPOINTS.EMPLEADOS, {
-        method: "POST",
-        body: {
-          dni: empleadoDni,
-          nombres: empleadoNombreCompleto.trim(),
-          apellidoPaterno: "NA",
-          apellidoMaterno: "NA",
-          telefono: empleadoTelefono || null,
-          sueldo,
-        },
-      });
-      setModalNuevoEmpleadoVisible(false);
-      limpiarFormularioEmpleado();
-      await cargarEmpleados();
-      setMensajeExito("Empleado registrado correctamente");
-      setModalExitoVisible(true);
-      setTimeout(() => setModalExitoVisible(false), 2000);
-    } catch (e: any) {
-      Alert.alert("Error", e.message || "No se pudo registrar el empleado");
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const mostrarExito = (msg: string) => {
-    setMensajeExito(msg);
-    setModalExitoVisible(true);
-    setTimeout(() => setModalExitoVisible(false), 2000);
+  const mostrarToast = (msg: string) => {
+    setToastMsg(msg);
+    setShowToast(true);
+    toastAnim.setValue(-100);
+    Animated.sequence([
+      Animated.timing(toastAnim, {
+        toValue: 60,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+      Animated.delay(2200),
+      Animated.timing(toastAnim, {
+        toValue: -100,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+    ]).start(() => setShowToast(false));
   };
 
   const renderClienteItem = ({ item }: { item: ClienteDisplay }) => {
@@ -1126,8 +930,9 @@ export default function PersonalScreen() {
           <TouchableOpacity
             style={styles.addButton}
             onPress={() => {
-              if (activeTab === "clientes") setModalNuevoClienteVisible(true);
-              else setModalNuevoEmpleadoVisible(true);
+              if (activeTab === "clientes")
+                router.push("/(admin)/nuevo-cliente");
+              else router.push("/(admin)/nuevo-empleado");
             }}
           >
             <Ionicons name="add" size={24} color="#FFFFFF" />
@@ -1619,421 +1424,6 @@ export default function PersonalScreen() {
       </Modal>
 
       <Modal
-        visible={modalExitoVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalExitoVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContentExito}>
-            <Ionicons name="checkmark-circle" size={80} color="#10B981" />
-            <Text style={styles.modalExitoTitle}>¡Operación Exitosa!</Text>
-            <Text style={styles.modalExitoMessage}>{mensajeExito}</Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ── Modal: Agregar nuevo cliente (contado o crédito) ── */}
-      <Modal
-        visible={modalNuevoClienteVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          setModalNuevoClienteVisible(false);
-          limpiarFormularioCliente();
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalFormContent}>
-              <ScrollView
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ flexGrow: 1 }}
-              >
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalFormTitle}>Nuevo Cliente</Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setModalNuevoClienteVisible(false);
-                      limpiarFormularioCliente();
-                    }}
-                  >
-                    <Ionicons name="close" size={28} color="#6B7280" />
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.tipoClienteContainer}>
-                  <Text style={styles.tipoClienteLabel}>Tipo de Cliente:</Text>
-                  <View style={styles.tipoClienteButtons}>
-                    <TouchableOpacity
-                      style={[
-                        styles.tipoClienteButton,
-                        tipoClienteNuevo === "CONTADO" &&
-                          styles.tipoClienteButtonActive,
-                      ]}
-                      onPress={() => setTipoClienteNuevo("CONTADO")}
-                      disabled={guardando}
-                    >
-                      <MingcuteUserAdd2LineIcon
-                        size={18}
-                        color={
-                          tipoClienteNuevo === "CONTADO" ? "#fff" : "#315762"
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.tipoClienteButtonText,
-                          tipoClienteNuevo === "CONTADO" &&
-                            styles.tipoClienteButtonTextActive,
-                        ]}
-                      >
-                        Al Contado
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.tipoClienteButton,
-                        tipoClienteNuevo === "CREDITO" &&
-                          styles.tipoClienteButtonActive,
-                      ]}
-                      onPress={() => setTipoClienteNuevo("CREDITO")}
-                      disabled={guardando}
-                    >
-                      <FluentCreditCardPerson20FilledIcon
-                        size={18}
-                        color={
-                          tipoClienteNuevo === "CREDITO" ? "#fff" : "#315762"
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.tipoClienteButtonText,
-                          tipoClienteNuevo === "CREDITO" &&
-                            styles.tipoClienteButtonTextActive,
-                        ]}
-                      >
-                        A Crédito
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                {tipoClienteNuevo === "CONTADO" && (
-                  <View style={styles.formContainer}>
-                    <View style={styles.formField}>
-                      <Text style={styles.formLabel}>Nombre / Entidad *</Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          nombreDuplicado && { borderColor: "#DC2626" },
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={clienteNombreCompleto}
-                        onChangeText={setClienteNombreCompleto}
-                        placeholder="Ej: Tony Stark / Stark Industries"
-                        placeholderTextColor="#9CA3AF"
-                        autoCapitalize="words"
-                        editable={!guardando}
-                      />
-                      <Text
-                        style={{
-                          color: "#DC2626",
-                          fontSize: 12,
-                          marginTop: 4,
-                          opacity: nombreDuplicado ? 1 : 0,
-                        }}
-                      >
-                        Este cliente ya está registrado.
-                      </Text>
-                    </View>
-                    <View style={styles.formField}>
-                      <Text style={styles.formLabel}>Teléfono (Opcional)</Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={clienteTelefono}
-                        onChangeText={(text) =>
-                          setClienteTelefono(text.replace(/[^0-9]/g, ""))
-                        }
-                        placeholder="Ej: 987654321"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="phone-pad"
-                        maxLength={9}
-                        editable={!guardando}
-                      />
-                    </View>
-                  </View>
-                )}
-                {tipoClienteNuevo === "CREDITO" && (
-                  <View style={styles.formContainer}>
-                    <View style={styles.formField}>
-                      <Text style={styles.formLabel}>Nombre / Entidad *</Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          nombreDuplicado && { borderColor: "#DC2626" },
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={clienteCreditoNombre}
-                        onChangeText={setClienteCreditoNombre}
-                        placeholder="Ej: Bruce Wayne / Wayne Enterprises"
-                        placeholderTextColor="#9CA3AF"
-                        autoCapitalize="words"
-                        editable={!guardando}
-                      />
-                      <Text
-                        style={{
-                          color: "#DC2626",
-                          fontSize: 12,
-                          marginTop: 4,
-                          opacity: nombreDuplicado ? 1 : 0,
-                        }}
-                      >
-                        Este cliente ya está registrado.
-                      </Text>
-                    </View>
-                    <View style={styles.formField}>
-                      <Text style={styles.formLabel}>
-                        Teléfono (WhatsApp) *
-                      </Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={clienteCreditoTelefono}
-                        onChangeText={(text) =>
-                          setClienteCreditoTelefono(text.replace(/[^0-9]/g, ""))
-                        }
-                        placeholder="Ej: 987654321"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="phone-pad"
-                        maxLength={9}
-                        editable={!guardando}
-                      />
-                    </View>
-                  </View>
-                )}
-              </ScrollView>
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalButtonCancel]}
-                  onPress={() => {
-                    setModalNuevoClienteVisible(false);
-                    limpiarFormularioCliente();
-                  }}
-                  disabled={guardando}
-                >
-                  <Text style={styles.modalButtonCancelText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.modalButton,
-                    styles.modalButtonConfirm,
-                    (guardando || !puedeGuardarCliente) && { opacity: 0.5 },
-                  ]}
-                  onPress={crearCliente}
-                  disabled={guardando || !puedeGuardarCliente}
-                >
-                  {guardando ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.modalButtonConfirmText}>Guardar</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      <Modal
-        visible={modalNuevoEmpleadoVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          setModalNuevoEmpleadoVisible(false);
-          limpiarFormularioEmpleado();
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalFormContent}>
-              <ScrollView
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ flexGrow: 1 }}
-              >
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalFormTitle}>Nuevo Empleado</Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setModalNuevoEmpleadoVisible(false);
-                      limpiarFormularioEmpleado();
-                    }}
-                  >
-                    <Ionicons name="close" size={28} color="#6B7280" />
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.formContainer}>
-                  <View style={styles.formField}>
-                    <Text style={styles.formLabel}>Nombre Completo *</Text>
-                    <TextInput
-                      style={[
-                        styles.formInput,
-                        empleadoNombreDuplicado && { borderColor: "#DC2626" },
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      value={empleadoNombreCompleto}
-                      onChangeText={setEmpleadoNombreCompleto}
-                      placeholder="Ej: Harry Osborn"
-                      placeholderTextColor="#9CA3AF"
-                      autoCapitalize="words"
-                      editable={!guardando}
-                    />
-                    <Text
-                      style={{
-                        color: "#DC2626",
-                        fontSize: 12,
-                        marginTop: 4,
-                        opacity: empleadoNombreDuplicado ? 1 : 0,
-                      }}
-                    >
-                      Este empleado ya está registrado.
-                    </Text>
-                  </View>
-                  <View style={styles.formRow}>
-                    <View style={styles.formFieldHalf}>
-                      <Text style={styles.formLabel}>DNI *</Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          empleadoDniDuplicado && { borderColor: "#DC2626" },
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={empleadoDni}
-                        onChangeText={(text) =>
-                          setEmpleadoDni(text.replace(/[^0-9]/g, ""))
-                        }
-                        placeholder="8 dígitos"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        maxLength={8}
-                        editable={!guardando}
-                      />
-                      <Text
-                        style={{
-                          color: "#DC2626",
-                          fontSize: 12,
-                          marginTop: 4,
-                          opacity: empleadoDniDuplicado ? 1 : 0,
-                        }}
-                      >
-                        Este DNI ya está registrado.
-                      </Text>
-                    </View>
-                    <View style={styles.formFieldHalf}>
-                      <Text style={styles.formLabel}>Teléfono</Text>
-                      <TextInput
-                        style={[
-                          styles.formInput,
-                          Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
-                        ]}
-                        value={empleadoTelefono}
-                        onChangeText={(text) =>
-                          setEmpleadoTelefono(text.replace(/[^0-9]/g, ""))
-                        }
-                        placeholder="Ej: 987654321"
-                        placeholderTextColor="#9CA3AF"
-                        keyboardType="numeric"
-                        maxLength={9}
-                        editable={!guardando}
-                      />
-                    </View>
-                  </View>
-                  <View style={[styles.formField, { marginTop: -8 }]}>
-                    <Text style={styles.formLabel}>Sueldo (S/) *</Text>
-                    <TextInput
-                      style={[
-                        styles.formInput,
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      value={empleadoSueldo}
-                      onChangeText={(text) =>
-                        setEmpleadoSueldo(text.replace(/[^0-9.]/g, ""))
-                      }
-                      placeholder="Ej: 1500.00"
-                      placeholderTextColor="#9CA3AF"
-                      keyboardType="decimal-pad"
-                      editable={!guardando}
-                    />
-                  </View>
-                </View>
-              </ScrollView>
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalButtonCancel]}
-                  onPress={() => {
-                    setModalNuevoEmpleadoVisible(false);
-                    limpiarFormularioEmpleado();
-                  }}
-                  disabled={guardando}
-                >
-                  <Text style={styles.modalButtonCancelText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.modalButton,
-                    styles.modalButtonConfirm,
-                    (guardando ||
-                      empleadoNombreDuplicado ||
-                      empleadoDniDuplicado ||
-                      !empleadoNombreCompleto.trim() ||
-                      !empleadoDni ||
-                      empleadoDni.length !== 8 ||
-                      !empleadoSueldo.trim() ||
-                      !(parseFloat(empleadoSueldo) > 0)) && { opacity: 0.5 },
-                  ]}
-                  onPress={crearEmpleado}
-                  disabled={
-                    guardando ||
-                    empleadoNombreDuplicado ||
-                    empleadoDniDuplicado ||
-                    !empleadoNombreCompleto.trim() ||
-                    !empleadoDni ||
-                    empleadoDni.length !== 8 ||
-                    !empleadoSueldo.trim() ||
-                    !(parseFloat(empleadoSueldo) > 0)
-                  }
-                >
-                  {guardando ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.modalButtonConfirmText}>Guardar</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      <Modal
         visible={modalFiltrosVisible}
         transparent
         animationType="slide"
@@ -2161,6 +1551,15 @@ export default function PersonalScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      {showToast && (
+        <Animated.View
+          style={[styles.toast, { transform: [{ translateY: toastAnim }] }]}
+        >
+          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Text style={styles.toastText}>{toastMsg}</Text>
+        </Animated.View>
+      )}
     </SafeAreaView>
   );
 }
@@ -2301,103 +1700,25 @@ const styles = StyleSheet.create({
   modalButtonCancelText: { fontSize: 15, fontWeight: "600", color: "#374151" },
   modalButtonConfirm: { backgroundColor: "#315762" },
   modalButtonConfirmText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  modalContentExito: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    padding: 32,
+  toast: {
+    position: "absolute",
+    top: 0,
+    alignSelf: "center",
+    backgroundColor: "#10B981",
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    flexDirection: "row",
     alignItems: "center",
-    maxWidth: 320,
-    width: "85%",
+    gap: 12,
+    elevation: 8,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
-    elevation: 8,
+    zIndex: 9999,
   },
-  modalExitoTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#10B981",
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  modalExitoMessage: {
-    fontSize: 16,
-    color: "#374151",
-    textAlign: "center",
-    lineHeight: 22,
-  },
-  modalFormContent: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 24,
-    maxWidth: 500,
-    width: "90%",
-    maxHeight: "80%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  modalFormTitle: { fontSize: 22, fontWeight: "700", color: "#315762" },
-  formContainer: { marginBottom: 20 },
-  formRow: { flexDirection: "row", gap: 12, marginBottom: 16 },
-  formField: { marginBottom: 16 },
-  formFieldHalf: { flex: 1 },
-  formLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 6,
-  },
-  formInput: {
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: "#111827",
-    backgroundColor: "#FFFFFF",
-  },
-  tipoClienteContainer: {
-    marginBottom: 20,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  tipoClienteLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 12,
-  },
-  tipoClienteButtons: { flexDirection: "row", gap: 12 },
-  tipoClienteButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#315762",
-    backgroundColor: "#FFFFFF",
-  },
-  tipoClienteButtonActive: { backgroundColor: "#315762" },
-  tipoClienteButtonText: { fontSize: 14, fontWeight: "600", color: "#315762" },
-  tipoClienteButtonTextActive: { color: "#FFFFFF" },
+  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   paginationRow: {
     flexDirection: "row",
     justifyContent: "space-between",

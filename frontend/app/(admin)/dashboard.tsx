@@ -141,13 +141,13 @@ export default function AdminDashboard() {
 
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
-                title="Envases Prestados"
+                title="Prestamos Pendientes"
                 value={`${data?.envasesPrestados || 0}`}
                 customIcon={
                   <EnvasesPrestadosIcon size={iconSize} color="#FFFFFF" />
                 }
                 color="primary"
-                subtitle="Pendientes"
+                subtitle="Registros sin devolver"
                 valueSize={esPC ? 33 : undefined}
                 titleSize={esPC ? 15 : undefined}
               />

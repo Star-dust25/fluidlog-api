@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 
 export const API_BASE_URL = __DEV__
   ? Platform.OS === "web"
-    ? "http://localhost:8080/api"
+    ? "http://92.112.176.81:8080/api"
     : "http://192.168.1.14:8080/api"
   : "http://92.112.176.81:8080/api";
 
