@@ -108,3 +108,7 @@ coverage/
 *.swo
 *~
 .cache/
+
+# Electron Wrapper
+electron-wrapper/dist-electron/
+electron-wrapper/node_modules/
