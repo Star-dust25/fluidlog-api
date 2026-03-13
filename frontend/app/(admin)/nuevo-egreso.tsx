@@ -13,7 +13,7 @@ import {
   Animated,
   useWindowDimensions,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -113,13 +113,21 @@ export default function NuevoEgresoScreen() {
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [preciosTexto, setPreciosTexto] = useState<Record<number, string>>({});
+  const [preciosEnvaseTexto, setPreciosEnvaseTexto] = useState<
+    Record<number, string>
+  >({});
   const [cantidadesTexto, setCantidadesTexto] = useState<
     Record<number, string>
   >({});
+
   const slideAnim = useRef(new Animated.Value(-100)).current;
   const scrollViewRef = useRef<ScrollView>(null);
   const isSubmittingRef = useRef(false);
-
+  useFocusEffect(
+    React.useCallback(() => {
+      resetFormulario();
+    }, []),
+  );
   const proveedoresFiltrados = useMemo(() => {
     const q = queryProveedor.trim().toLowerCase();
     if (!q) return [];
@@ -414,13 +422,20 @@ export default function NuevoEgresoScreen() {
       delete next[productoId];
       return next;
     });
+    setPreciosEnvaseTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
   }
 
   function cambiarPrecioEnvase(productoId: number, val: string) {
+    const cleaned = val.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    setPreciosEnvaseTexto((prev) => ({ ...prev, [productoId]: cleaned }));
     setCarrito((prev) =>
       prev.map((i) =>
         i.productoId === productoId
-          ? { ...i, precioEnvase: parseFloat(val) || 0 }
+          ? { ...i, precioEnvase: parseFloat(cleaned) || 0 }
           : i,
       ),
     );
@@ -1049,6 +1064,22 @@ export default function NuevoEgresoScreen() {
                                 onChangeText={(v) =>
                                   cambiarCantidadTexto(item.productoId, v)
                                 }
+                                onBlur={() => {
+                                  if (cantidadesTexto[item.productoId] === "") {
+                                    setCantidadesTexto((prev) => {
+                                      const next = { ...prev };
+                                      delete next[item.productoId];
+                                      return next;
+                                    });
+                                    setCarrito((prev) =>
+                                      prev.map((i) =>
+                                        i.productoId === item.productoId
+                                          ? { ...i, cantidad: 1 }
+                                          : i,
+                                      ),
+                                    );
+                                  }
+                                }}
                                 keyboardType="number-pad"
                                 editable={!isBlocked}
                                 selectTextOnFocus
@@ -1172,9 +1203,12 @@ export default function NuevoEgresoScreen() {
                                       styles.envaseInputError,
                                   ]}
                                   value={
-                                    item.precioEnvase > 0
-                                      ? String(item.precioEnvase)
-                                      : ""
+                                    preciosEnvaseTexto[item.productoId] !==
+                                    undefined
+                                      ? preciosEnvaseTexto[item.productoId]
+                                      : item.precioEnvase > 0
+                                        ? String(item.precioEnvase)
+                                        : ""
                                   }
                                   onChangeText={(t) =>
                                     cambiarPrecioEnvase(item.productoId, t)
@@ -1772,7 +1806,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#111827",
-    width: 44,
+    width: 80,
     textAlign: "center",
     paddingHorizontal: 2,
   },

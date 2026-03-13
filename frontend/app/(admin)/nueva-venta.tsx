@@ -118,6 +118,9 @@ export default function NuevaVentaScreen() {
   const [clienteSeleccionadoId, setClienteSeleccionadoId] = useState<
     number | null
   >(null);
+  const [cantidadesTexto, setCantidadesTexto] = useState<
+    Record<number, string>
+  >({});
   const [busquedaCliente, setBusquedaCliente] = useState("");
   const [mostrarClientes, setMostrarClientes] = useState(false);
   const [esClienteNuevo, setEsClienteNuevo] = useState(false);
@@ -130,6 +133,9 @@ export default function NuevaVentaScreen() {
   const [busquedaProducto, setBusquedaProducto] = useState("");
   const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+  const [preciosEnvaseTexto, setPreciosEnvaseTexto] = useState<
+    Record<number, string>
+  >({});
   const [isSaving, setIsSaving] = useState(false);
   const [ventaExitosa, setVentaExitosa] = useState(false);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
@@ -320,6 +326,11 @@ export default function NuevaVentaScreen() {
   };
 
   const cambiarCantidad = (productoId: number, delta: number) => {
+    setCantidadesTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
     setCarrito((prev) =>
       prev.map((item) => {
         if (item.productoId !== productoId) return item;
@@ -336,9 +347,36 @@ export default function NuevaVentaScreen() {
       }),
     );
   };
-
+  const cambiarCantidadTexto = (productoId: number, val: string) => {
+    const soloDigitos = val.replace(/[^0-9]/g, "");
+    setCantidadesTexto((prev) => ({ ...prev, [productoId]: soloDigitos }));
+    if (soloDigitos === "") return;
+    const parsed = parseInt(soloDigitos, 10);
+    const nuevaCantidad = isNaN(parsed) || parsed < 1 ? 1 : parsed;
+    const producto = productos.find((p) => p.id === productoId);
+    if (producto && nuevaCantidad > producto.stockActual) {
+      setStockToastMsg(`Stock insuficiente. Máximo: ${producto.stockActual}`);
+      setShowStockToast(true);
+      return;
+    }
+    setCarrito((prev) =>
+      prev.map((i) =>
+        i.productoId === productoId ? { ...i, cantidad: nuevaCantidad } : i,
+      ),
+    );
+  };
   const eliminarDelCarrito = (productoId: number) => {
     setCarrito((prev) => prev.filter((i) => i.productoId !== productoId));
+    setCantidadesTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
+    setPreciosEnvaseTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
   };
 
   const toggleCanje = (productoId: number) => {
@@ -352,11 +390,12 @@ export default function NuevaVentaScreen() {
   };
 
   const actualizarPrecioEnvase = (productoId: number, texto: string) => {
-    const valor = texto.replace(/[^0-9.]/g, "");
+    const cleaned = texto.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    setPreciosEnvaseTexto((prev) => ({ ...prev, [productoId]: cleaned }));
     setCarrito((prev) =>
       prev.map((i) =>
         i.productoId === productoId
-          ? { ...i, precioEnvase: parseFloat(valor) || 0 }
+          ? { ...i, precioEnvase: parseFloat(cleaned) || 0 }
           : i,
       ),
     );
@@ -1124,14 +1163,40 @@ export default function NuevaVentaScreen() {
                             color="#315762"
                           />
                         </TouchableOpacity>
-                        <Text
+                        <TextInput
                           style={[
                             styles.cantidadValor,
+                            noOutline,
                             esPC && { fontSize: 18 },
                           ]}
-                        >
-                          {item.cantidad}
-                        </Text>
+                          value={
+                            cantidadesTexto[item.productoId] !== undefined
+                              ? cantidadesTexto[item.productoId]
+                              : String(item.cantidad)
+                          }
+                          onChangeText={(v) =>
+                            cambiarCantidadTexto(item.productoId, v)
+                          }
+                          onBlur={() => {
+                            if (cantidadesTexto[item.productoId] === "") {
+                              setCantidadesTexto((prev) => {
+                                const next = { ...prev };
+                                delete next[item.productoId];
+                                return next;
+                              });
+                              setCarrito((prev) =>
+                                prev.map((i) =>
+                                  i.productoId === item.productoId
+                                    ? { ...i, cantidad: 1 }
+                                    : i,
+                                ),
+                              );
+                            }
+                          }}
+                          keyboardType="number-pad"
+                          editable={!isBlocked}
+                          selectTextOnFocus
+                        />
                         <TouchableOpacity
                           style={[
                             styles.cantidadBtn,
@@ -1224,9 +1289,11 @@ export default function NuevaVentaScreen() {
                               esPC && { fontSize: 16, width: 80 },
                             ]}
                             value={
-                              item.precioEnvase > 0
-                                ? String(item.precioEnvase)
-                                : ""
+                              preciosEnvaseTexto[item.productoId] !== undefined
+                                ? preciosEnvaseTexto[item.productoId]
+                                : item.precioEnvase > 0
+                                  ? String(item.precioEnvase)
+                                  : ""
                             }
                             onChangeText={(t) =>
                               actualizarPrecioEnvase(item.productoId, t)
@@ -1568,9 +1635,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#111827",
-    minWidth: 40,
+    width: 80,
     textAlign: "center",
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
   subtotalLabel: {

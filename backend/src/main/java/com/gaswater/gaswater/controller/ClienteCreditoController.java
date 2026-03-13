@@ -20,7 +20,6 @@ public class ClienteCreditoController {
     private final ClienteCreditoService clienteCreditoService;
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ClienteCreditoResponse> crear(@Valid @RequestBody ClienteCreditoRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(clienteCreditoService.crear(request));
     }

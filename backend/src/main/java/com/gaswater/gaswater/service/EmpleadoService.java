@@ -9,12 +9,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
+import com.gaswater.gaswater.repository.UsuarioRepository;
 
 @Service
 @RequiredArgsConstructor
 public class EmpleadoService {
 
     private final EmpleadoRepository empleadoRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Transactional
     public EmpleadoResponse crear(EmpleadoRequest request) {
@@ -105,7 +107,13 @@ public class EmpleadoService {
     public EmpleadoResponse cambiarEstado(Long id, boolean activo) {
         Empleado empleado = findEmpleadoById(id);
         empleado.setActivo(activo);
-        return mapToResponse(empleadoRepository.save(empleado));
+        empleadoRepository.save(empleado);
+        usuarioRepository.findByPersonaId(id).ifPresent(usuario -> {
+            usuario.setActivo(activo);
+            usuarioRepository.save(usuario);
+        });
+
+        return mapToResponse(empleado);
     }
 
     @Transactional

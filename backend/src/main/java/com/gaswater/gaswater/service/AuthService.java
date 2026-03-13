@@ -74,17 +74,17 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.getUsername(),
-                        request.getPassword()));
-
         Usuario usuario = usuarioRepository.findByUsername(request.getUsername())
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
 
         if (!usuario.getActivo()) {
-            throw new IllegalArgumentException("Usuario inactivo");
+            throw new IllegalArgumentException("Tu cuenta está desactivada. Contacta al administrador.");
         }
+
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getUsername(),
+                        request.getPassword()));
 
         return buildAuthResponse(usuario, jwtService.generateToken(usuario));
     }
