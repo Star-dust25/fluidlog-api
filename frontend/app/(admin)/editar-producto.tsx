@@ -61,6 +61,8 @@ export default function EditarProductoScreen() {
       setGuardando(false);
       setExitoso(false);
       setErrors({});
+      setShowToast(false);
+      slideAnim.setValue(-100);
     }, [params.idCarga, params.nombre, params.descripcion, params.precio]),
   );
 

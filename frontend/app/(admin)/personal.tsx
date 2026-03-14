@@ -120,13 +120,14 @@ export default function PersonalScreen() {
     null,
   );
   const hasClientesRef = useRef(false);
+  const hasEmpleadosRef = useRef(false);
   const isActiveRef = useRef(true);
 
   useFocusEffect(
     React.useCallback(() => {
       isActiveRef.current = true;
       cargarClientes(hasClientesRef.current);
-      if (dataLoaded.empleados) cargarEmpleados(true);
+      cargarEmpleados(hasEmpleadosRef.current);
       return () => {
         isActiveRef.current = false;
       };
@@ -251,6 +252,7 @@ export default function PersonalScreen() {
       if (!isActiveRef.current) return;
       setEmpleados(data);
       setDataLoaded((prev) => ({ ...prev, empleados: true }));
+      hasEmpleadosRef.current = true;
     } catch {
       if (isActiveRef.current)
         Alert.alert("Error", "No se pudieron cargar los empleados");
@@ -861,7 +863,7 @@ export default function PersonalScreen() {
                 setActiveTab("empleados");
                 setSearchQuery("");
                 setMenuAbiertoId(null);
-                if (!dataLoaded.empleados) cargarEmpleados();
+                cargarEmpleados(hasEmpleadosRef.current);
               }
             }}
           >
@@ -1270,7 +1272,7 @@ export default function PersonalScreen() {
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : "padding"}
           style={{ flex: 1 }}
         >
           <View style={styles.modalOverlay}>

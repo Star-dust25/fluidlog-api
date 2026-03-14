@@ -159,6 +159,19 @@ export default function NuevoEgresoScreen() {
     return grupos;
   }, [catalogo, queryCatalogo]);
 
+  useEffect(() => {
+    if (
+      mostrarCatalogo &&
+      catalogoFiltrado.length > 0 &&
+      carrito.length === 0
+    ) {
+      setTimeout(
+        () => scrollViewRef.current?.scrollToEnd({ animated: true }),
+        100,
+      );
+    }
+  }, [mostrarCatalogo, catalogoFiltrado.length, carrito.length]);
+
   const empleadosFiltrados = useMemo(() => {
     const q = queryEmpleado.trim().toLowerCase();
     if (!q) return [];
@@ -901,16 +914,17 @@ export default function NuevoEgresoScreen() {
                         placeholder="Buscar producto del catálogo..."
                         placeholderTextColor="#9CA3AF"
                         editable={!isBlocked}
-                        onFocus={() =>
-                          setTimeout(
-                            () =>
-                              scrollViewRef.current?.scrollTo({
-                                y: 550,
-                                animated: true,
-                              }),
-                            150,
-                          )
-                        }
+                        onFocus={() => {
+                          if (carrito.length === 0)
+                            setTimeout(
+                              () =>
+                                scrollViewRef.current?.scrollTo({
+                                  y: 550,
+                                  animated: true,
+                                }),
+                              150,
+                            );
+                        }}
                       />
                       {queryCatalogo.length > 0 && (
                         <TouchableOpacity

@@ -129,11 +129,9 @@ export default function VentasScreen() {
   );
 
   const obtenerFechaLocal = () => {
-    const ahora = new Date();
-    const offsetPeru = -5 * 60;
-    const offsetLocal = ahora.getTimezoneOffset();
-    const diffMinutes = offsetPeru - offsetLocal;
-    return new Date(ahora.getTime() + diffMinutes * 60000);
+    return new Date(
+      new Date().toLocaleString("en-US", { timeZone: "America/Lima" }),
+    );
   };
 
   const fetchVentas = async (silencioso = false) => {
@@ -262,7 +260,11 @@ export default function VentasScreen() {
       const matchTipo = filtroTipo === "TODAS" || v.tipoVenta === filtroTipo;
       let matchFecha = true;
       if (filtroActivo !== "total" && v.fechaVenta) {
-        const fechaVenta = new Date(v.fechaVenta);
+        const fechaVenta = new Date(
+          new Date(v.fechaVenta).toLocaleString("en-US", {
+            timeZone: "America/Lima",
+          }),
+        );
         if (filtroActivo === "hoy") {
           const hoy = new Date(
             fechaLocal.getFullYear(),

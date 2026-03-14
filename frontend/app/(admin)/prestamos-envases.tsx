@@ -20,7 +20,10 @@ import {
   Animated,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
@@ -53,7 +56,7 @@ export default function PrestamosEnvasesScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const router = useRouter();
-
+  const insets = useSafeAreaInsets();
   const [allPrestamos, setAllPrestamos] = useState<PrestamoEnvase[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -609,6 +612,7 @@ export default function PrestamosEnvasesScreen() {
           style={[
             styles.toastOverlay,
             {
+              top: insets.top + 12,
               transform: [{ translateY: toastTranslateY }],
               opacity: toastOpacity,
             },
@@ -888,7 +892,6 @@ const styles = StyleSheet.create({
   confirmBtnConfirmText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   toastOverlay: {
     position: "absolute",
-    top: 16,
     left: 16,
     right: 16,
     zIndex: 1000,
