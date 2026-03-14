@@ -150,6 +150,7 @@ export default function NuevoClienteScreen() {
   useFocusEffect(
     useCallback(() => {
       limpiarFormularioCliente();
+      cargarClientes();
     }, []),
   );
 

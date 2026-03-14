@@ -35,6 +35,7 @@ const noOutline =
 interface Cliente {
   id: number;
   nombreCompleto: string;
+  telefono?: string;
 }
 
 interface ClienteCredito {
@@ -783,31 +784,42 @@ export default function NuevaVentaScreen() {
                       keyboardShouldPersistTaps="always"
                       style={{ maxHeight: 180 }}
                     >
-                      {clientesFiltrados.slice(0, 20).map((c) => (
-                        <TouchableOpacity
-                          key={c.id}
-                          style={styles.dropdownItem}
-                          onPress={() =>
-                            seleccionarCliente(
-                              c.id,
-                              tipoVenta === "CONTADO"
-                                ? limpiarNombre((c as Cliente).nombreCompleto)
-                                : (c as ClienteCredito).nombre,
-                            )
-                          }
-                        >
-                          <Ionicons
-                            name="person-outline"
-                            size={14}
-                            color="#6B7280"
-                          />
-                          <Text style={styles.dropdownText}>
-                            {tipoVenta === "CONTADO"
-                              ? limpiarNombre((c as Cliente).nombreCompleto)
-                              : (c as ClienteCredito).nombre}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
+                      {clientesFiltrados.slice(0, 20).map((c) => {
+                        const nombre =
+                          tipoVenta === "CONTADO"
+                            ? limpiarNombre((c as Cliente).nombreCompleto)
+                            : (c as ClienteCredito).nombre;
+                        const telefono =
+                          tipoVenta === "CREDITO"
+                            ? (c as ClienteCredito).telefono
+                            : (c as Cliente).telefono;
+                        const telefonoLimpio = telefono?.trim();
+                        const mostrarTelefono =
+                          !!telefonoLimpio && telefonoLimpio !== "000000000";
+                        return (
+                          <TouchableOpacity
+                            key={c.id}
+                            style={styles.dropdownItem}
+                            onPress={() => seleccionarCliente(c.id, nombre)}
+                          >
+                            <Ionicons
+                              name="person-outline"
+                              size={14}
+                              color="#6B7280"
+                            />
+                            <Text style={[styles.dropdownText, { flex: 1 }]}>
+                              {nombre}
+                            </Text>
+                            {mostrarTelefono ? (
+                              <Text
+                                style={[styles.dropdownSub, { marginLeft: 8 }]}
+                              >
+                                {telefonoLimpio}
+                              </Text>
+                            ) : null}
+                          </TouchableOpacity>
+                        );
+                      })}
                     </ScrollView>
                   </View>
                 )}

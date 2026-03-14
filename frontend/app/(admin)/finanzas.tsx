@@ -2258,6 +2258,22 @@ export default function FinanzasScreen() {
               <TouchableOpacity
                 style={[
                   styles.filtroTipoChip,
+                  filtroTipo === "TODOS" && styles.filtroTipoChipActive,
+                ]}
+                onPress={() => setFiltroTipo("TODOS")}
+              >
+                <Text
+                  style={[
+                    styles.filtroTipoChipText,
+                    filtroTipo === "TODOS" && styles.filtroTipoChipTextActive,
+                  ]}
+                >
+                  Todas
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.filtroTipoChip,
                   filtroTipo === "CONTADO" && styles.filtroTipoChipContado,
                 ]}
                 onPress={() =>
