@@ -60,4 +60,26 @@ public interface VentaCreditoRepository extends JpaRepository<VentaCredito, Long
                         "AND vc.fechaPago BETWEEN :inicio AND :fin")
         BigDecimal getTotalPagadasPorPeriodo(@Param("inicio") LocalDateTime inicio,
                         @Param("fin") LocalDateTime fin);
+
+        @Query("SELECT COUNT(vc) FROM VentaCredito vc " +
+                        "WHERE vc.estado = 'PAGADO' " +
+                        "AND vc.fechaPago BETWEEN :inicio AND :fin")
+        Long getCountPagadasPorPeriodo(@Param("inicio") LocalDateTime inicio,
+                        @Param("fin") LocalDateTime fin);
+
+        @Query("SELECT COALESCE(SUM(vc.montoTotal), 0) FROM VentaCredito vc " +
+                        "WHERE vc.usuarioRegistro.id = :usuarioId " +
+                        "AND vc.estado = 'PAGADO' " +
+                        "AND vc.fechaPago BETWEEN :inicio AND :fin")
+        BigDecimal getTotalPagadasPorPeriodoYUsuario(@Param("usuarioId") Long usuarioId,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fin") LocalDateTime fin);
+
+        @Query("SELECT COUNT(vc) FROM VentaCredito vc " +
+                        "WHERE vc.usuarioRegistro.id = :usuarioId " +
+                        "AND vc.estado = 'PAGADO' " +
+                        "AND vc.fechaPago BETWEEN :inicio AND :fin")
+        Long getCountPagadasPorPeriodoYUsuario(@Param("usuarioId") Long usuarioId,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fin") LocalDateTime fin);
 }

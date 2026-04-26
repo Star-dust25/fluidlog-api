@@ -8,6 +8,7 @@ import com.gaswater.gaswater.entity.enums.Rol;
 import com.gaswater.gaswater.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -233,6 +234,23 @@ public class VentaCreditoService {
                 return ventaCreditoRepository.findByUsuarioRegistroId(usuario.getId()).stream()
                                 .map(this::convertirAResponse)
                                 .toList();
+        }
+
+        @Transactional
+        public void eliminar(Long id) {
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                Usuario usuario = (Usuario) auth.getPrincipal();
+
+                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Venta a crédito no encontrada con id: " + id));
+
+                if (usuario.getRol() != Rol.ADMIN
+                                && !ventaCredito.getUsuarioRegistro().getId().equals(usuario.getId())) {
+                        throw new AccessDeniedException("No tienes permisos para eliminar esta venta a crédito");
+                }
+
+                ventaCreditoRepository.delete(ventaCredito);
         }
 
         private VentaCreditoResponse convertirAResponse(VentaCredito ventaCredito) {

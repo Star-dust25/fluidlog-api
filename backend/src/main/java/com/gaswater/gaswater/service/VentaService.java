@@ -7,6 +7,7 @@ import com.gaswater.gaswater.entity.enums.Rol;
 import com.gaswater.gaswater.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -73,20 +74,24 @@ public class VentaService {
 
                         boolean esCanje = Boolean.TRUE.equals(detalleRequest.getCanje());
 
+                        BigDecimal precioUnitario = detalleRequest.getPrecioUnitario() != null
+                                        ? detalleRequest.getPrecioUnitario()
+                                        : producto.getPrecio();
+
                         BigDecimal precioEnvaseAplicado = detalleRequest.getPrecioEnvaseAplicado() != null
                                         ? detalleRequest.getPrecioEnvaseAplicado()
                                         : producto.getPrecioEnvase();
 
                         BigDecimal precioEfectivo = esCanje
-                                        ? producto.getPrecio()
-                                        : producto.getPrecio().add(precioEnvaseAplicado);
+                                        ? precioUnitario
+                                        : precioUnitario.add(precioEnvaseAplicado);
 
                         BigDecimal subtotal = precioEfectivo.multiply(BigDecimal.valueOf(detalleRequest.getCantidad()));
 
                         DetalleVenta detalle = DetalleVenta.builder()
                                         .producto(producto)
                                         .cantidad(detalleRequest.getCantidad())
-                                        .precioUnitario(producto.getPrecio())
+                                        .precioUnitario(precioUnitario)
                                         .precioEnvaseAplicado(esCanje ? BigDecimal.ZERO : precioEnvaseAplicado)
                                         .subtotal(subtotal)
                                         .entregaEnvaseVacio(esCanje)
@@ -213,6 +218,29 @@ public class VentaService {
                 return ventaRepository.findByUsuarioId(usuario.getId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
+        }
+
+        @Transactional
+        public void eliminar(Long id) {
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                Usuario usuario = (Usuario) auth.getPrincipal();
+
+                Venta venta = ventaRepository.findByIdWithDetails(id)
+                                .orElseThrow(() -> new IllegalArgumentException("Venta no encontrada con id: " + id));
+
+                if (usuario.getRol() != Rol.ADMIN && !venta.getUsuario().getId().equals(usuario.getId())) {
+                        throw new AccessDeniedException("No tienes permisos para eliminar esta venta");
+                }
+
+                Cliente cliente = venta.getCliente();
+                BigDecimal nuevoTotalCompras = cliente.getTotalCompras().subtract(venta.getTotal());
+                if (nuevoTotalCompras.compareTo(BigDecimal.ZERO) < 0) {
+                        nuevoTotalCompras = BigDecimal.ZERO;
+                }
+                cliente.setTotalCompras(nuevoTotalCompras);
+                clienteRepository.save(cliente);
+
+                ventaRepository.delete(venta);
         }
 
         private VentaResponse mapToResponse(Venta venta) {

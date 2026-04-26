@@ -11,6 +11,10 @@ public class DetalleEgresoResponse {
     Long id;
     Long productoId;
     String productoNombre;
+    Long productoOrigenId;
+    String productoOrigenNombre;
+    String productoOrigenTipo;
+    String productoOrigenEstado;
     String productoTipo;
     String productoEstado;
     Integer cantidad;

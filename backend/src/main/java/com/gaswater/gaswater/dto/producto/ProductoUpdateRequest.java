@@ -23,4 +23,10 @@ public class ProductoUpdateRequest {
     @NotNull(message = "El precio es obligatorio")
     @DecimalMin(value = "0.0", inclusive = false, message = "El precio debe ser mayor que 0")
     private BigDecimal precio;
+
+    @Min(value = 0, message = "La cantidad en carga no puede ser negativa")
+    private Integer cantidadCarga;
+
+    @Min(value = 0, message = "La cantidad en vacio no puede ser negativa")
+    private Integer cantidadVacio;
 }

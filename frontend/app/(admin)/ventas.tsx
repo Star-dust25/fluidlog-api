@@ -50,6 +50,9 @@ interface Venta {
   fechaVencimiento?: string;
 }
 
+const ventaCuentaEnTotales = (venta: Venta): boolean =>
+  venta.tipoVenta !== "CREDITO" || venta.estado === "PAGADO";
+
 const limpiarNombre = (nombre: string): string =>
   nombre
     .split(" ")
@@ -103,6 +106,10 @@ export default function VentasScreen() {
   const [ventaPendientePago, setVentaPendientePago] = useState<Venta | null>(
     null,
   );
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+  const [ventaPendienteEliminar, setVentaPendienteEliminar] =
+    useState<Venta | null>(null);
+  const [isEliminandoVenta, setIsEliminandoVenta] = useState(false);
   const [resultModal, setResultModal] = useState<{
     visible: boolean;
     tipo: "success" | "error";
@@ -251,6 +258,75 @@ export default function VentasScreen() {
     }
   };
 
+  const confirmarEliminarVenta = (venta: Venta) => {
+    setVentaPendienteEliminar(venta);
+    setDetalleModalVisible(false);
+    setConfirmDeleteVisible(true);
+  };
+
+  const cancelarEliminacionVenta = () => {
+    if (isEliminandoVenta) return;
+    setConfirmDeleteVisible(false);
+    setVentaPendienteEliminar(null);
+  };
+
+  const ejecutarEliminacionVenta = async () => {
+    if (!ventaPendienteEliminar) return;
+
+    setIsEliminandoVenta(true);
+    const ventaAEliminar = ventaPendienteEliminar;
+
+    try {
+      const endpoint =
+        ventaAEliminar.tipoVenta === "CREDITO"
+          ? `${API_ENDPOINTS.VENTAS_CREDITO}/${ventaAEliminar.id}`
+          : `${API_ENDPOINTS.VENTAS}/${ventaAEliminar.id}`;
+
+      await apiClient(endpoint, { method: "DELETE" });
+
+      setVentas((prev) =>
+        prev.filter(
+          (v) =>
+            !(
+              v.id === ventaAEliminar.id &&
+              v.tipoVenta === ventaAEliminar.tipoVenta
+            ),
+        ),
+      );
+      setVentaSeleccionada((prev) =>
+        prev &&
+        prev.id === ventaAEliminar.id &&
+        prev.tipoVenta === ventaAEliminar.tipoVenta
+          ? null
+          : prev,
+      );
+
+      setConfirmDeleteVisible(false);
+      setVentaPendienteEliminar(null);
+
+      if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
+      setResultModal({
+        visible: true,
+        tipo: "success",
+        mensaje:
+          ventaAEliminar.tipoVenta === "CREDITO"
+            ? "Venta a crédito eliminada correctamente."
+            : "Venta eliminada correctamente.",
+      });
+      resultTimerRef.current = setTimeout(() => {
+        setResultModal((r) => ({ ...r, visible: false }));
+      }, 2000);
+    } catch (error: any) {
+      setResultModal({
+        visible: true,
+        tipo: "error",
+        mensaje: error.message || "No se pudo eliminar la venta.",
+      });
+    } finally {
+      setIsEliminandoVenta(false);
+    }
+  };
+
   const ventasFiltradas = useMemo(() => {
     const fechaLocal = obtenerFechaLocal();
     return ventas.filter((v) => {
@@ -301,7 +377,11 @@ export default function VentasScreen() {
   }, [ventas, busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
 
   const totalFiltrado = useMemo(
-    () => ventasFiltradas.reduce((sum, v) => sum + v.total, 0),
+    () =>
+      ventasFiltradas.reduce(
+        (sum, v) => (ventaCuentaEnTotales(v) ? sum + v.total : sum),
+        0,
+      ),
     [ventasFiltradas],
   );
 
@@ -319,6 +399,16 @@ export default function VentasScreen() {
   React.useEffect(() => {
     setCurrentPage(1);
   }, [busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
+
+  React.useEffect(() => {
+    if (totalPages === 0 && currentPage !== 1) {
+      setCurrentPage(1);
+      return;
+    }
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   if (loading && ventas.length === 0 && !refreshing) {
     return (
@@ -400,7 +490,8 @@ export default function VentasScreen() {
                 TOTAL
                 {ventasFiltradas.length !== ventas.length
                   ? " FILTRADO"
-                  : " GENERAL"}
+                  : " GENERAL"}{" "}
+                CONTABILIZADO
               </Text>
             </View>
             <Text style={[styles.totalGeneralValor, esPC && { fontSize: 32 }]}>
@@ -626,6 +717,15 @@ export default function VentasScreen() {
                         : "Crédito"}
                     </Text>
                   </View>
+                )}
+                {ventaSeleccionada && (
+                  <TouchableOpacity
+                    onPress={() => confirmarEliminarVenta(ventaSeleccionada)}
+                    style={styles.detalleDeleteBtn}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="trash-outline" size={18} color="#B91C1C" />
+                  </TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={() => setDetalleModalVisible(false)}>
                   <Ionicons name="close" size={26} color="#6B7280" />
@@ -877,6 +977,63 @@ export default function VentasScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={styles.confirmOkText}>Confirmar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Confirmar Eliminación */}
+      <Modal
+        visible={confirmDeleteVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelarEliminacionVenta}
+      >
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmContainer}>
+            <View style={styles.confirmIconRow}>
+              <View
+                style={[
+                  styles.confirmIconBg,
+                  {
+                    backgroundColor: "#FEE2E2",
+                    borderColor: "#FCA5A5",
+                  },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={28} color="#DC2626" />
+              </View>
+            </View>
+            <Text style={styles.confirmTitle}>¿Eliminar venta?</Text>
+            <Text style={styles.confirmMessage}>
+              Esta acción no se puede deshacer. ¿Deseas eliminar la venta
+              seleccionada?
+            </Text>
+            <View style={styles.confirmBtnRow}>
+              <TouchableOpacity
+                style={styles.confirmCancelBtn}
+                onPress={cancelarEliminacionVenta}
+                disabled={isEliminandoVenta}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.confirmCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmOkBtn,
+                  { backgroundColor: "#DC2626" },
+                  isEliminandoVenta && { opacity: 0.7 },
+                ]}
+                onPress={ejecutarEliminacionVenta}
+                disabled={isEliminandoVenta}
+                activeOpacity={0.8}
+              >
+                {isEliminandoVenta ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.confirmOkText}>Eliminar</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -1213,6 +1370,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
     gap: 10,
+  },
+  detalleDeleteBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+    backgroundColor: "#FEF2F2",
+    alignItems: "center",
+    justifyContent: "center",
   },
   detalleTipoBadge: {
     flexDirection: "row",

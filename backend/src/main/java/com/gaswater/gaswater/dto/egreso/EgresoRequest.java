@@ -28,4 +28,7 @@ public class EgresoRequest {
 
     @Builder.Default
     private List<DetalleEgresoRequest> detalles = new ArrayList<>();
+
+    @Builder.Default
+    private List<EntregaVacioRequest> entregasVacio = new ArrayList<>();
 }

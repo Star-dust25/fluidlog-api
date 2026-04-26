@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/custom-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
-import { useFocusEffect, router } from "expo-router";
+import { useFocusEffect, router, useLocalSearchParams } from "expo-router";
 import FechaPersonalizadaModal from "@/components/modals/FechaPersonalizadaModal";
 
 interface Venta {
@@ -60,6 +60,10 @@ interface DetalleEgreso {
   id: number;
   productoId: number;
   productoNombre: string;
+  productoOrigenId?: number;
+  productoOrigenNombre?: string;
+  productoOrigenTipo?: string;
+  productoOrigenEstado?: string;
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
@@ -82,9 +86,16 @@ interface Egreso {
   detalles?: DetalleEgreso[];
 }
 
+const ventaCuentaEnIngresos = (venta: Venta): boolean =>
+  venta.tipoVenta !== "CREDITO" || venta.estado === "PAGADO";
+
 type TabType = "ingresos" | "egresos";
 
 export default function FinanzasScreen() {
+  const params = useLocalSearchParams();
+  const tabParamRaw = params.tab;
+  const tabParam = Array.isArray(tabParamRaw) ? tabParamRaw[0] : tabParamRaw;
+
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const insets = useSafeAreaInsets();
@@ -129,7 +140,9 @@ export default function FinanzasScreen() {
     }).start(() => setDrawerVisible(false));
   };
 
-  const [activeTab, setActiveTab] = useState<TabType>("ingresos");
+  const [activeTab, setActiveTab] = useState<TabType>(
+    tabParam === "egresos" ? "egresos" : "ingresos",
+  );
   const [ventasSeleccionadas, setVentasSeleccionadas] = useState<Set<string>>(
     new Set(),
   );
@@ -194,6 +207,12 @@ export default function FinanzasScreen() {
       };
     }, [activeTab]),
   );
+
+  useEffect(() => {
+    if (tabParam === "ingresos" || tabParam === "egresos") {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
 
   const ventasFiltradas = useMemo(() => {
     let base = [...todasLasVentas];
@@ -290,6 +309,18 @@ export default function FinanzasScreen() {
     fechaInicioEgresos,
     fechaFinEgresos,
   ]);
+
+  const marcasRecibidasDetalleEgreso = useMemo(() => {
+    if (egresoDetalleItem?.tipo !== "COMPRA_PRODUCTOS") return [];
+
+    return Array.from(
+      new Set(
+        (egresoDetalleItem.detalles ?? [])
+          .map((d) => limpiarNombre(d.productoNombre))
+          .filter((nombre) => nombre.length > 0),
+      ),
+    );
+  }, [egresoDetalleItem]);
 
   useEffect(() => {
     setPaginaVentas(1);
@@ -427,10 +458,15 @@ export default function FinanzasScreen() {
       (acc, v) => {
         const m = v.total ?? 0;
         if (v.tipoVenta === "CREDITO") {
-          acc.credito += m;
           acc.porCobrar += v.saldoPendiente ?? 0;
-        } else acc.contado += m;
-        acc.total += m;
+          if (ventaCuentaEnIngresos(v)) {
+            acc.credito += m;
+            acc.total += m;
+          }
+        } else {
+          acc.contado += m;
+          acc.total += m;
+        }
         return acc;
       },
       { contado: 0, credito: 0, total: 0, porCobrar: 0 },
@@ -524,17 +560,20 @@ export default function FinanzasScreen() {
     }));
   };
 
-  const limpiarNombre = (nombre: string): string =>
-    (nombre ?? "")
-      .split(" ")
-      .filter(
-        (p) =>
-          p.toLowerCase() !== "na" &&
-          p.toLowerCase() !== "null" &&
-          p.trim() !== "",
-      )
-      .join(" ")
-      .trim() || "Cliente General";
+  function limpiarNombre(nombre: string): string {
+    return (
+      (nombre ?? "")
+        .split(" ")
+        .filter(
+          (p) =>
+            p.toLowerCase() !== "na" &&
+            p.toLowerCase() !== "null" &&
+            p.trim() !== "",
+        )
+        .join(" ")
+        .trim() || "Cliente General"
+    );
+  }
 
   const parseFechaEgreso = (str: string): Date => {
     if (!str) return new Date();
@@ -911,6 +950,16 @@ export default function FinanzasScreen() {
                 {(filtroFechaEgresos !== "TODOS" || tipoEgreso !== "") && (
                   <View style={styles.filtrosBadge} />
                 )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.egresosMultimarcaBtn}
+                onPress={() => router.push("/(admin)/compra-multimarca")}
+              >
+                <Ionicons
+                  name="git-compare-outline"
+                  size={17}
+                  color="#FFFFFF"
+                />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.egresosAddBtn}
@@ -1647,6 +1696,15 @@ export default function FinanzasScreen() {
             >
               {egresoDetalleItem?.tipo === "COMPRA_PRODUCTOS" ? (
                 <>
+                  {marcasRecibidasDetalleEgreso.length > 0 && (
+                    <View style={styles.detalleVentaMarcaRecibidaCard}>
+                      <Text style={styles.detalleVentaMarcaRecibidaText}>
+                        {marcasRecibidasDetalleEgreso.length > 1
+                          ? `Marcas recibidas: ${marcasRecibidasDetalleEgreso.join(", ")}`
+                          : `Marca recibida: ${marcasRecibidasDetalleEgreso[0]}`}
+                      </Text>
+                    </View>
+                  )}
                   <Text style={styles.detalleVentaSeccionTitulo}>
                     Productos
                   </Text>
@@ -1656,11 +1714,14 @@ export default function FinanzasScreen() {
                     const cantSinCanje = d.cantidad - cantidadCanje;
                     const precioEnvase = d.precioEnvaseAplicado ?? 0;
                     const costoEnvaseExtra = precioEnvase * cantSinCanje;
+                    const nombreOrigen = limpiarNombre(
+                      d.productoOrigenNombre ?? d.productoNombre,
+                    );
                     return (
                       <View key={idx} style={styles.detalleVentaProductoRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.detalleVentaProductoNombre}>
-                            {d.productoNombre}
+                            {nombreOrigen}
                           </Text>
                           <View style={styles.detalleVentaTicketPrecioRow}>
                             <Text style={styles.detalleVentaProductoPrecio}>
@@ -2494,6 +2555,9 @@ export default function FinanzasScreen() {
                 {activeTab === "ingresos"
                   ? (() => {
                       const res = calcularResumenFinanciero();
+                      const ventasContabilizadas = ventasFiltradas.filter(
+                        ventaCuentaEnIngresos,
+                      ).length;
                       return (
                         <>
                           <View style={styles.drawerKpiCard}>
@@ -2509,8 +2573,8 @@ export default function FinanzasScreen() {
                               S/ {res.total.toFixed(2)}
                             </Text>
                             <Text style={styles.drawerKpiSub}>
-                              {ventasFiltradas.length} venta
-                              {ventasFiltradas.length !== 1 ? "s" : ""}
+                              {ventasContabilizadas} venta
+                              {ventasContabilizadas !== 1 ? "s" : ""}
                             </Text>
                           </View>
                           <View style={styles.drawerKpiCard}>
@@ -2540,7 +2604,9 @@ export default function FinanzasScreen() {
                                   { backgroundColor: "#F59E0B" },
                                 ]}
                               />
-                              <Text style={styles.drawerKpiLabel}>Crédito</Text>
+                              <Text style={styles.drawerKpiLabel}>
+                                Crédito pagado
+                              </Text>
                             </View>
                             <Text
                               style={[
@@ -2943,6 +3009,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  egresosMultimarcaBtn: {
+    backgroundColor: "#0F766E",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   listContainer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20 },
   paginationRow: {
     flexDirection: "row",
@@ -3122,6 +3196,18 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 8,
+  },
+  detalleVentaMarcaRecibidaCard: {
+    backgroundColor: "#EEF2FF",
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  detalleVentaMarcaRecibidaText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#1E3A8A",
   },
   detalleVentaProductoRow: {
     flexDirection: "row",

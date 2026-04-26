@@ -671,6 +671,8 @@ export default function ProductosScreen() {
                         nombre: marcaSeleccionada.nombre,
                         descripcion: marcaSeleccionada.descripcion ?? "",
                         precio: marcaSeleccionada.precio.toFixed(2),
+                        cantidadCarga: String(marcaSeleccionada.stockCarga),
+                        cantidadVacio: String(marcaSeleccionada.stockVacio),
                       },
                     });
                   }}

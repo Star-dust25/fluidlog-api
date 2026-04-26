@@ -4,9 +4,11 @@ import com.gaswater.gaswater.dto.egreso.DetalleEgresoRequest;
 import com.gaswater.gaswater.dto.egreso.DetalleEgresoResponse;
 import com.gaswater.gaswater.dto.egreso.EgresoRequest;
 import com.gaswater.gaswater.dto.egreso.EgresoResponse;
+import com.gaswater.gaswater.dto.egreso.EntregaVacioRequest;
 import com.gaswater.gaswater.entity.*;
 import com.gaswater.gaswater.entity.enums.EstadoProducto;
 import com.gaswater.gaswater.entity.enums.TipoEgreso;
+import com.gaswater.gaswater.entity.enums.TipoProducto;
 import com.gaswater.gaswater.repository.EmpleadoRepository;
 import com.gaswater.gaswater.repository.EgresoRepository;
 import com.gaswater.gaswater.repository.ProductoRepository;
@@ -21,12 +23,26 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EgresoService {
+
+        private static class EntregaVacioDisponible {
+                private final Long productoId;
+                private final String nombre;
+                private int restante;
+
+                private EntregaVacioDisponible(Long productoId, String nombre, int restante) {
+                        this.productoId = productoId;
+                        this.nombre = nombre;
+                        this.restante = restante;
+                }
+        }
 
         private final EgresoRepository egresoRepository;
         private final ProductoRepository productoRepository;
@@ -77,6 +93,17 @@ public class EgresoService {
                                 .build();
 
                 BigDecimal montoTotal = BigDecimal.ZERO;
+                boolean usaEntregasSeleccionadas = request.getEntregasVacio() != null
+                                && !request.getEntregasVacio().isEmpty();
+                TipoProducto tipoUnicoEntregasSeleccionadas = usaEntregasSeleccionadas
+                                ? obtenerTipoUnicoEntregas(request.getEntregasVacio())
+                                : null;
+                Map<TipoProducto, Integer> stockVacioDisponiblePorTipo = usaEntregasSeleccionadas
+                                ? construirDisponibilidadCanjeDesdeEntregas(request.getEntregasVacio())
+                                : new HashMap<>();
+                Map<TipoProducto, List<EntregaVacioDisponible>> entregasDisponiblesPorTipo = usaEntregasSeleccionadas
+                                ? construirEntregasDisponiblesPorTipo(request.getEntregasVacio())
+                                : new HashMap<>();
 
                 for (DetalleEgresoRequest detalleReq : request.getDetalles()) {
                         Producto productoCarga = productoRepository.findById(detalleReq.getProductoId())
@@ -84,11 +111,75 @@ public class EgresoService {
                                                         "Producto no encontrado con id: "
                                                                         + detalleReq.getProductoId()));
 
+                        Producto productoOrigen = null;
+                        if (detalleReq.getProductoOrigenId() != null) {
+                                productoOrigen = productoRepository.findById(detalleReq.getProductoOrigenId())
+                                                .orElseThrow(() -> new IllegalArgumentException(
+                                                                "Producto origen no encontrado con id: "
+                                                                                + detalleReq.getProductoOrigenId()));
+
+                                if (productoOrigen.getEstado() != EstadoProducto.VACIO) {
+                                        throw new IllegalArgumentException(
+                                                        "El producto origen debe ser VACIO. Producto inválido: "
+                                                                        + productoOrigen.getNombre());
+                                }
+                        }
+
+                        if (productoCarga.getEstado() != EstadoProducto.CARGA) {
+                                throw new IllegalArgumentException(
+                                                "Solo se pueden registrar productos CARGA en compra. Producto inválido: "
+                                                                + productoCarga.getNombre());
+                        }
+
+                        TipoProducto tipoProducto = productoCarga.getTipo();
+                        if (tipoUnicoEntregasSeleccionadas != null && tipoProducto != tipoUnicoEntregasSeleccionadas) {
+                                throw new IllegalArgumentException(
+                                                "Compra multimarca inválida: solo se permite un tipo por operación. "
+                                                                + "Tipo esperado: " + tipoUnicoEntregasSeleccionadas
+                                                                + ", producto recibido: " + tipoProducto);
+                        }
+
+                        if (productoOrigen != null && productoOrigen.getTipo() != tipoProducto) {
+                                throw new IllegalArgumentException(
+                                                "El producto origen no corresponde al tipo del producto recibido.");
+                        }
+
+                        if (usaEntregasSeleccionadas && productoOrigen != null) {
+                                boolean origenDeclarado = request.getEntregasVacio().stream()
+                                                .anyMatch(entrega -> entrega.getProductoId() != null
+                                                                && entrega.getProductoId()
+                                                                                .equals(detalleReq
+                                                                                                .getProductoOrigenId()));
+                                if (!origenDeclarado) {
+                                        throw new IllegalArgumentException(
+                                                        "El producto origen debe formar parte de envases vacíos entregados.");
+                                }
+                        }
+
+                        int cantidadSolicitada = detalleReq.getCantidad();
                         boolean canjeActivo = Boolean.TRUE.equals(detalleReq.getEntregaEnvaseVacio());
-                        int cantidadCanje = canjeActivo && detalleReq.getCantidadCanje() != null
+                        int cantidadCanjeSolicitada = canjeActivo && detalleReq.getCantidadCanje() != null
                                         ? Math.max(0, detalleReq.getCantidadCanje())
                                         : 0;
-                        int cantidadSinCanje = detalleReq.getCantidad() - cantidadCanje;
+                        int stockVacioDisponibleTipo = usaEntregasSeleccionadas
+                                        ? stockVacioDisponiblePorTipo.getOrDefault(tipoProducto, 0)
+                                        : stockVacioDisponiblePorTipo.computeIfAbsent(
+                                                        tipoProducto,
+                                                        tipo -> productoRepository.getStockTotalByTipoAndEstado(tipo,
+                                                                        EstadoProducto.VACIO));
+                        int cantidadCanje = canjeActivo
+                                        ? Math.min(cantidadCanjeSolicitada,
+                                                        Math.min(cantidadSolicitada, stockVacioDisponibleTipo))
+                                        : 0;
+                        int cantidadSinCanje = cantidadSolicitada - cantidadCanje;
+
+                        if (canjeActivo && cantidadCanjeSolicitada > cantidadCanje) {
+                                log.warn(
+                                                "Canje ajustado en egreso para tipo {}: solicitado={}, aplicado={}, disponibleActual={}",
+                                                tipoProducto, cantidadCanjeSolicitada, cantidadCanje,
+                                                stockVacioDisponibleTipo);
+                        }
+
                         BigDecimal precioEnvase = detalleReq.getPrecioEnvaseAplicado() != null
                                         ? detalleReq.getPrecioEnvaseAplicado()
                                         : BigDecimal.ZERO;
@@ -96,13 +187,14 @@ public class EgresoService {
                                         ? precioEnvase.multiply(BigDecimal.valueOf(cantidadSinCanje))
                                         : BigDecimal.ZERO;
                         BigDecimal subtotal = detalleReq.getPrecioUnitario()
-                                        .multiply(BigDecimal.valueOf(detalleReq.getCantidad()))
+                                        .multiply(BigDecimal.valueOf(cantidadSolicitada))
                                         .add(costoEnvase);
                         montoTotal = montoTotal.add(subtotal);
 
                         DetalleEgreso detalle = DetalleEgreso.builder()
                                         .producto(productoCarga)
-                                        .cantidad(detalleReq.getCantidad())
+                                        .productoOrigen(productoOrigen)
+                                        .cantidad(cantidadSolicitada)
                                         .precioUnitario(detalleReq.getPrecioUnitario())
                                         .precioEnvaseAplicado(precioEnvase)
                                         .entregaEnvaseVacio(canjeActivo)
@@ -112,28 +204,197 @@ public class EgresoService {
 
                         egreso.addDetalle(detalle);
 
-                        productoService.actualizarStock(productoCarga.getId(), detalleReq.getCantidad());
+                        productoService.actualizarStock(productoCarga.getId(), cantidadSolicitada);
 
                         if (cantidadCanje > 0) {
-                                productoRepository.findEquivalentePorTipoNombreYEstado(
-                                                productoCarga.getTipo(), productoCarga.getNombre(),
-                                                EstadoProducto.VACIO)
-                                                .ifPresent(vacio -> {
-                                                        int safeQty = Math.min(cantidadCanje, vacio.getStockActual());
-                                                        if (safeQty > 0) {
-                                                                productoService.actualizarStock(vacio.getId(),
-                                                                                -safeQty);
-                                                                log.info("Canje parcial egreso: -{}/{} vacios de '{}' (id={}). Stock anterior: {}.",
-                                                                                safeQty, cantidadCanje,
-                                                                                vacio.getNombre(), vacio.getId(),
-                                                                                vacio.getStockActual());
-                                                        }
-                                                });
+                                if (usaEntregasSeleccionadas) {
+                                        descontarVaciosSeleccionadosPorTipo(
+                                                        tipoProducto,
+                                                        cantidadCanje,
+                                                        entregasDisponiblesPorTipo);
+                                } else {
+                                        descontarVaciosPorTipo(tipoProducto, cantidadCanje);
+                                }
+                                stockVacioDisponiblePorTipo.put(tipoProducto, stockVacioDisponibleTipo - cantidadCanje);
                         }
                 }
 
                 egreso.setMonto(montoTotal);
                 return egreso;
+        }
+
+        private Map<TipoProducto, Integer> construirDisponibilidadCanjeDesdeEntregas(
+                        List<EntregaVacioRequest> entregasVacio) {
+                Map<TipoProducto, Integer> disponibilidadPorTipo = new HashMap<>();
+
+                for (EntregaVacioRequest entrega : entregasVacio) {
+                        Producto productoVacio = productoRepository.findById(entrega.getProductoId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Producto vacio no encontrado con id: "
+                                                                        + entrega.getProductoId()));
+
+                        if (productoVacio.getEstado() != EstadoProducto.VACIO) {
+                                throw new IllegalArgumentException(
+                                                "El producto seleccionado para entrega no es VACIO: "
+                                                                + productoVacio.getNombre());
+                        }
+
+                        int cantidadSolicitada = entrega.getCantidad() != null ? entrega.getCantidad() : 0;
+                        int cantidadCanjeSolicitada = obtenerCantidadCanjeSolicitada(entrega);
+                        int stockDisponible = productoVacio.getStockActual() != null ? productoVacio.getStockActual()
+                                        : 0;
+                        int aporteCanje = Math.min(cantidadCanjeSolicitada, stockDisponible);
+
+                        if (cantidadSolicitada > stockDisponible) {
+                                log.warn("Entrega de vacios ajustada para '{}' (id={}): solicitado={}, stock={}",
+                                                productoVacio.getNombre(),
+                                                productoVacio.getId(), cantidadSolicitada, stockDisponible);
+                        }
+
+                        if (aporteCanje > 0) {
+                                disponibilidadPorTipo.merge(productoVacio.getTipo(), aporteCanje, Integer::sum);
+                        }
+                }
+
+                return disponibilidadPorTipo;
+        }
+
+        private TipoProducto obtenerTipoUnicoEntregas(List<EntregaVacioRequest> entregasVacio) {
+                TipoProducto tipoUnico = null;
+
+                for (EntregaVacioRequest entrega : entregasVacio) {
+                        Producto productoVacio = productoRepository.findById(entrega.getProductoId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Producto vacio no encontrado con id: "
+                                                                        + entrega.getProductoId()));
+
+                        if (productoVacio.getEstado() != EstadoProducto.VACIO) {
+                                throw new IllegalArgumentException(
+                                                "El producto seleccionado para entrega no es VACIO: "
+                                                                + productoVacio.getNombre());
+                        }
+
+                        if (tipoUnico == null) {
+                                tipoUnico = productoVacio.getTipo();
+                                continue;
+                        }
+
+                        if (tipoUnico != productoVacio.getTipo()) {
+                                throw new IllegalArgumentException(
+                                                "Compra multimarca inválida: no se permite mezclar bidones y balones en una misma operación.");
+                        }
+                }
+
+                return tipoUnico;
+        }
+
+        private Map<TipoProducto, List<EntregaVacioDisponible>> construirEntregasDisponiblesPorTipo(
+                        List<EntregaVacioRequest> entregasVacio) {
+                Map<TipoProducto, List<EntregaVacioDisponible>> entregasPorTipo = new HashMap<>();
+
+                for (EntregaVacioRequest entrega : entregasVacio) {
+                        Producto productoVacio = productoRepository.findById(entrega.getProductoId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Producto vacio no encontrado con id: "
+                                                                        + entrega.getProductoId()));
+
+                        if (productoVacio.getEstado() != EstadoProducto.VACIO) {
+                                continue;
+                        }
+
+                        int cantidadCanjeSolicitada = obtenerCantidadCanjeSolicitada(entrega);
+                        int stockDisponible = productoVacio.getStockActual() != null ? productoVacio.getStockActual()
+                                        : 0;
+                        int restante = Math.min(cantidadCanjeSolicitada, stockDisponible);
+
+                        if (restante <= 0) {
+                                continue;
+                        }
+
+                        entregasPorTipo.computeIfAbsent(productoVacio.getTipo(), k -> new ArrayList<>())
+                                        .add(new EntregaVacioDisponible(
+                                                        productoVacio.getId(),
+                                                        productoVacio.getNombre(),
+                                                        restante));
+                }
+
+                return entregasPorTipo;
+        }
+
+        private int obtenerCantidadCanjeSolicitada(EntregaVacioRequest entrega) {
+                int cantidadEntregada = entrega.getCantidad() != null ? Math.max(0, entrega.getCantidad()) : 0;
+                int cantidadCanjeSolicitada = entrega.getCantidadCanje() != null
+                                ? Math.max(0, entrega.getCantidadCanje())
+                                : cantidadEntregada;
+
+                return Math.min(cantidadCanjeSolicitada, cantidadEntregada);
+        }
+
+        private void descontarVaciosSeleccionadosPorTipo(
+                        TipoProducto tipoProducto,
+                        int cantidadCanje,
+                        Map<TipoProducto, List<EntregaVacioDisponible>> entregasDisponiblesPorTipo) {
+                int restante = cantidadCanje;
+                List<EntregaVacioDisponible> entregas = entregasDisponiblesPorTipo.getOrDefault(tipoProducto,
+                                new ArrayList<>());
+
+                for (EntregaVacioDisponible entrega : entregas) {
+                        if (restante <= 0) {
+                                break;
+                        }
+
+                        if (entrega.restante <= 0) {
+                                continue;
+                        }
+
+                        int aDescontar = Math.min(restante, entrega.restante);
+                        productoService.actualizarStock(entrega.productoId, -aDescontar);
+                        entrega.restante -= aDescontar;
+                        restante -= aDescontar;
+
+                        log.info("Canje egreso multimarca por tipo {}: -{} vacios de '{}' (id={}).",
+                                        tipoProducto,
+                                        aDescontar,
+                                        entrega.nombre,
+                                        entrega.productoId);
+                }
+
+                if (restante > 0) {
+                        log.warn("No se pudo descontar todo el canje multimarca para tipo {}. Restante: {}",
+                                        tipoProducto,
+                                        restante);
+                }
+        }
+
+        private void descontarVaciosPorTipo(TipoProducto tipoProducto, int cantidadCanje) {
+                int restante = cantidadCanje;
+                List<Producto> productosVacios = productoRepository
+                                .findByTipoAndEstadoAndActivoTrue(tipoProducto, EstadoProducto.VACIO);
+
+                for (Producto vacio : productosVacios) {
+                        if (restante <= 0) {
+                                break;
+                        }
+
+                        int disponible = vacio.getStockActual() != null ? vacio.getStockActual() : 0;
+                        if (disponible <= 0) {
+                                continue;
+                        }
+
+                        int aDescontar = Math.min(restante, disponible);
+                        productoService.actualizarStock(vacio.getId(), -aDescontar);
+                        restante -= aDescontar;
+
+                        log.info("Canje egreso por tipo {}: -{} vacios de '{}' (id={}).", tipoProducto,
+                                        aDescontar,
+                                        vacio.getNombre(), vacio.getId());
+                }
+
+                if (restante > 0) {
+                        log.warn("No se pudo descontar todo el canje de egreso para tipo {}. Restante: {}",
+                                        tipoProducto,
+                                        restante);
+                }
         }
 
         private Egreso construirSueldoEmpleado(EgresoRequest request, Usuario usuario, LocalDateTime fecha) {
@@ -224,6 +485,18 @@ public class EgresoService {
                                                 .id(d.getId())
                                                 .productoId(d.getProducto().getId())
                                                 .productoNombre(d.getProducto().getNombre())
+                                                .productoOrigenId(d.getProductoOrigen() != null
+                                                                ? d.getProductoOrigen().getId()
+                                                                : null)
+                                                .productoOrigenNombre(d.getProductoOrigen() != null
+                                                                ? d.getProductoOrigen().getNombre()
+                                                                : null)
+                                                .productoOrigenTipo(d.getProductoOrigen() != null
+                                                                ? d.getProductoOrigen().getTipo().name()
+                                                                : null)
+                                                .productoOrigenEstado(d.getProductoOrigen() != null
+                                                                ? d.getProductoOrigen().getEstado().name()
+                                                                : null)
                                                 .productoTipo(d.getProducto().getTipo().name())
                                                 .productoEstado(d.getProducto().getEstado().name())
                                                 .cantidad(d.getCantidad())

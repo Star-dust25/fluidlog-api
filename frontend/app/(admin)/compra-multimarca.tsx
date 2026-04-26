@@ -1,0 +1,2493 @@
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Alert,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { API_ENDPOINTS } from "@/constants/api";
+import { apiClient } from "@/services/apiClient";
+import ConfirmarCambioTipoModal from "@/components/modals/ConfirmarCambioTipoModal";
+
+const noOutline =
+  Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
+
+interface Proveedor {
+  id: number;
+  nombre: string;
+  telefono?: string;
+}
+
+interface ProductoCatalogo {
+  id: number;
+  nombre: string;
+  tipo: string;
+  estado: string;
+  precio: number;
+  precioEnvase: number;
+  stockActual: number;
+}
+
+interface ItemCompra {
+  productoId: number;
+  productoNombre: string;
+  productoTipo: string;
+  cantidad: number;
+  precioUnitario: number;
+  precioEnvase: number;
+  cantidadCanje: number;
+  cantidadSinCanje: number;
+  stockCarga: number;
+  stockVaciosDisponiblesTipo: number;
+}
+
+interface EntregaVacioItem {
+  productoId: number;
+  productoNombre: string;
+  productoTipo: string;
+  cantidad: number;
+  precioUnitario: number;
+  precioEnvase: number;
+  canjeActivo: boolean;
+  cantidadCanje: number;
+  stockDisponible: number;
+}
+
+type TipoCompra = "BIDON_AGUA" | "BALON_GAS";
+
+const TIPO_OPTIONS: Array<{ value: TipoCompra; label: string }> = [
+  { value: "BIDON_AGUA", label: "Bidones de Agua" },
+  { value: "BALON_GAS", label: "Balones de Gas" },
+];
+
+const limpiarNombre = (nombre: string): string =>
+  nombre
+    .split(" ")
+    .filter((t) => t !== "NA")
+    .join(" ")
+    .trim();
+
+const formatToYMD = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const formatoFechaAmigable = (d: Date): string =>
+  d.toLocaleDateString("es-PE", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+const getPrecioEnvaseDefault = (p: ProductoCatalogo): number => {
+  if (p.precioEnvase > 0) return p.precioEnvase;
+  const upper = p.nombre.toUpperCase();
+  return upper.includes("GAS") || upper.includes("BALON") ? 50 : 20;
+};
+
+const tipoLabel = (tipo: TipoCompra): string =>
+  tipo === "BIDON_AGUA" ? "Bidones de Agua" : "Balones de Gas";
+
+export default function CompraMultimarcaScreen() {
+  const { width } = useWindowDimensions();
+  const esPC = width > 768;
+
+  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [queryProveedor, setQueryProveedor] = useState("");
+  const [mostrarProveedores, setMostrarProveedores] = useState(false);
+  const [proveedorSel, setProveedorSel] = useState<Proveedor | null>(null);
+  const [esProveedorNuevo, setEsProveedorNuevo] = useState(false);
+  const [provNuevoNombre, setProvNuevoNombre] = useState("");
+  const [provNuevoTel, setProvNuevoTel] = useState("");
+
+  const [catalogo, setCatalogo] = useState<ProductoCatalogo[]>([]);
+  const [loadingCatalogo, setLoadingCatalogo] = useState(false);
+  const [queryCatalogo, setQueryCatalogo] = useState("");
+  const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
+  const [tipoSeleccionado, setTipoSeleccionado] =
+    useState<TipoCompra>("BIDON_AGUA");
+
+  const [queryVacios, setQueryVacios] = useState("");
+  const [mostrarVacios, setMostrarVacios] = useState(false);
+  const [entregasVacio, setEntregasVacio] = useState<EntregaVacioItem[]>([]);
+  const [cantidadesEntregaTexto, setCantidadesEntregaTexto] = useState<
+    Record<number, string>
+  >({});
+  const [preciosEntregaTexto, setPreciosEntregaTexto] = useState<
+    Record<number, string>
+  >({});
+  const [preciosEnvaseEntregaTexto, setPreciosEnvaseEntregaTexto] = useState<
+    Record<number, string>
+  >({});
+
+  const [carrito, setCarrito] = useState<ItemCompra[]>([]);
+
+  const [descripcion, setDescripcion] = useState("");
+  const [fecha, setFecha] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [compraExitosa, setCompraExitosa] = useState(false);
+  const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const [showCambioTipoModal, setShowCambioTipoModal] = useState(false);
+  const [tipoPendiente, setTipoPendiente] = useState<TipoCompra | null>(null);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+
+  const scrollViewRef = useRef<ScrollView>(null);
+  const slideAnim = useRef(new Animated.Value(-100)).current;
+  const isSubmittingRef = useRef(false);
+  const isBlocked = guardando || compraExitosa;
+
+  const proveedoresFiltrados = useMemo(() => {
+    const q = queryProveedor.trim().toLowerCase();
+    if (!q) return [];
+    return proveedores
+      .filter((p) => p.nombre.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [proveedores, queryProveedor]);
+
+  const vaciosCatalogoFiltrado = useMemo(() => {
+    const q = queryVacios.trim().toLowerCase();
+    if (!q) return [];
+
+    return catalogo
+      .filter(
+        (p) =>
+          p.estado === "VACIO" &&
+          p.tipo === tipoSeleccionado &&
+          p.nombre.toLowerCase().includes(q) &&
+          !entregasVacio.some((e) => e.productoId === p.id),
+      )
+      .slice(0, 10);
+  }, [catalogo, queryVacios, entregasVacio, tipoSeleccionado]);
+
+  const entregasPorTipo = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        totalEntregado: number;
+        totalCanje: number;
+        detalle: {
+          productoId: number;
+          nombre: string;
+          cantidad: number;
+          cantidadCanje: number;
+        }[];
+      }
+    > = {};
+
+    for (const entrega of entregasVacio) {
+      if (!map[entrega.productoTipo]) {
+        map[entrega.productoTipo] = {
+          totalEntregado: 0,
+          totalCanje: 0,
+          detalle: [],
+        };
+      }
+
+      map[entrega.productoTipo].totalEntregado += entrega.cantidad;
+      map[entrega.productoTipo].totalCanje += entrega.cantidadCanje;
+      map[entrega.productoTipo].detalle.push({
+        productoId: entrega.productoId,
+        nombre: entrega.productoNombre,
+        cantidad: entrega.cantidad,
+        cantidadCanje: entrega.cantidadCanje,
+      });
+    }
+
+    return map;
+  }, [entregasVacio]);
+
+  const totalEntregadoTipoSeleccionado =
+    entregasPorTipo[tipoSeleccionado]?.totalEntregado ?? 0;
+
+  const catalogoFiltrado = useMemo(() => {
+    const q = queryCatalogo.trim().toLowerCase();
+    if (!q || totalEntregadoTipoSeleccionado <= 0 || carrito.length > 0)
+      return [];
+
+    const coincidentes = catalogo.filter(
+      (p) =>
+        p.estado === "CARGA" &&
+        p.tipo === tipoSeleccionado &&
+        p.nombre.toLowerCase().includes(q),
+    );
+
+    return coincidentes.slice(0, 10);
+  }, [
+    catalogo,
+    queryCatalogo,
+    tipoSeleccionado,
+    totalEntregadoTipoSeleccionado,
+    carrito.length,
+  ]);
+
+  const totalCompra = useMemo(
+    () =>
+      entregasVacio.reduce((acc, item) => {
+        const cantidadCanjeAplicada = item.canjeActivo
+          ? Math.min(item.cantidadCanje, item.cantidad)
+          : 0;
+        const cantidadSinCanje = Math.max(
+          0,
+          item.cantidad - cantidadCanjeAplicada,
+        );
+        return (
+          acc +
+          item.precioUnitario * item.cantidad +
+          item.precioEnvase * cantidadSinCanje
+        );
+      }, 0),
+    [entregasVacio],
+  );
+
+  const puedeGuardar = useMemo(() => {
+    const carritoLigado = carrito.every(
+      (i) => i.productoTipo === tipoSeleccionado,
+    );
+    const carritoSeleccionValido = carrito.length === 1 && carritoLigado;
+    const hayEntregas = entregasVacio.some((e) => e.cantidad > 0);
+    const entregasValidas = entregasVacio.every((e) => {
+      const cantidadCanjeAplicada = e.canjeActivo
+        ? Math.min(e.cantidadCanje, e.cantidad)
+        : 0;
+      const cantidadSinCanje = Math.max(0, e.cantidad - cantidadCanjeAplicada);
+
+      if (e.cantidad <= 0 || e.precioUnitario <= 0) return false;
+      if (cantidadSinCanje > 0 && e.precioEnvase <= 0) return false;
+      return true;
+    });
+
+    return (
+      hayEntregas &&
+      entregasValidas &&
+      carritoSeleccionValido &&
+      (esProveedorNuevo
+        ? provNuevoNombre.trim().length > 0
+        : proveedorSel !== null)
+    );
+  }, [
+    carrito,
+    entregasVacio,
+    tipoSeleccionado,
+    esProveedorNuevo,
+    provNuevoNombre,
+    proveedorSel,
+  ]);
+
+  const ajustarCanjePorTipo = useCallback(
+    (items: ItemCompra[]): ItemCompra[] => {
+      const restanteCanjePorTipo: Record<string, number> = {};
+
+      return items
+        .map((item) => {
+          const infoTipo = entregasPorTipo[item.productoTipo];
+          const cantidadEntregadaTipo = infoTipo?.totalEntregado ?? 0;
+          const cantidadCanjeTipo = infoTipo?.totalCanje ?? 0;
+          const productoActual = catalogo.find((p) => p.id === item.productoId);
+
+          const precioUnitario = productoActual?.precio ?? item.precioUnitario;
+          const precioEnvase = productoActual
+            ? getPrecioEnvaseDefault(productoActual)
+            : item.precioEnvase;
+          const stockCarga = productoActual?.stockActual ?? item.stockCarga;
+
+          return {
+            ...item,
+            cantidad: cantidadEntregadaTipo,
+            precioUnitario,
+            precioEnvase,
+            stockCarga,
+            stockVaciosDisponiblesTipo: cantidadCanjeTipo,
+          };
+        })
+        .filter((item) => item.cantidad > 0)
+        .map((item) => {
+          if (restanteCanjePorTipo[item.productoTipo] === undefined) {
+            restanteCanjePorTipo[item.productoTipo] =
+              entregasPorTipo[item.productoTipo]?.totalCanje ?? 0;
+          }
+
+          const cantidadCanje = Math.min(
+            item.cantidad,
+            Math.max(0, restanteCanjePorTipo[item.productoTipo]),
+          );
+          const cantidadSinCanje = Math.max(0, item.cantidad - cantidadCanje);
+
+          restanteCanjePorTipo[item.productoTipo] = Math.max(
+            0,
+            restanteCanjePorTipo[item.productoTipo] - cantidadCanje,
+          );
+
+          return {
+            ...item,
+            cantidadCanje,
+            cantidadSinCanje,
+          };
+        });
+    },
+    [entregasPorTipo, catalogo],
+  );
+
+  const cargarDatosIniciales = useCallback(async (silencioso = false) => {
+    setLoadingCatalogo(true);
+    try {
+      const [proveedoresData, productosData] = await Promise.all([
+        apiClient<Proveedor[]>(API_ENDPOINTS.PROVEEDORES),
+        apiClient<ProductoCatalogo[]>(API_ENDPOINTS.PRODUCTOS_ACTIVOS),
+      ]);
+      setProveedores(proveedoresData);
+      setCatalogo(productosData);
+    } catch {
+      if (!silencioso) {
+        Alert.alert("Error", "No se pudieron cargar proveedores/productos.");
+      }
+    } finally {
+      setLoadingCatalogo(false);
+    }
+  }, []);
+
+  const resetFormulario = useCallback(() => {
+    setTipoSeleccionado("BIDON_AGUA");
+    setQueryProveedor("");
+    setMostrarProveedores(false);
+    setProveedorSel(null);
+    setEsProveedorNuevo(false);
+    setProvNuevoNombre("");
+    setProvNuevoTel("");
+
+    setQueryVacios("");
+    setMostrarVacios(false);
+    setEntregasVacio([]);
+    setCantidadesEntregaTexto({});
+    setPreciosEntregaTexto({});
+    setPreciosEnvaseEntregaTexto({});
+
+    setQueryCatalogo("");
+    setMostrarCatalogo(false);
+    setCarrito([]);
+
+    setDescripcion("");
+    setFecha(new Date());
+    setShowDatePicker(false);
+    setErrores({});
+
+    setShowCambioTipoModal(false);
+    setTipoPendiente(null);
+
+    setGuardando(false);
+    setCompraExitosa(false);
+    setShowSuccessToast(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      resetFormulario();
+      cargarDatosIniciales(true);
+    }, [cargarDatosIniciales, resetFormulario]),
+  );
+
+  useEffect(() => {
+    if (showSuccessToast) {
+      slideAnim.setValue(-100);
+      Animated.sequence([
+        Animated.timing(slideAnim, {
+          toValue: 60,
+          duration: 400,
+          useNativeDriver: true,
+        }),
+        Animated.delay(2200),
+      ]).start(() => setShowSuccessToast(false));
+    }
+  }, [showSuccessToast, slideAnim]);
+
+  useEffect(() => {
+    setCarrito((prev) => ajustarCanjePorTipo(prev));
+  }, [ajustarCanjePorTipo]);
+
+  useEffect(() => {
+    setEntregasVacio((prev) =>
+      prev.map((entrega) => {
+        const actualizado = catalogo.find((p) => p.id === entrega.productoId);
+        if (!actualizado) return entrega;
+
+        const stockDisponible = Math.max(0, actualizado.stockActual || 0);
+        const cantidadCanje = entrega.canjeActivo
+          ? Math.min(entrega.cantidad, stockDisponible)
+          : 0;
+        return {
+          ...entrega,
+          stockDisponible,
+          cantidadCanje,
+        };
+      }),
+    );
+  }, [catalogo]);
+
+  const agregarEntregaVacio = (producto: ProductoCatalogo) => {
+    if (producto.tipo !== tipoSeleccionado) {
+      Alert.alert("Info", "Solo puedes agregar envases del tipo seleccionado.");
+      return;
+    }
+
+    if (entregasVacio.some((e) => e.productoId === producto.id)) {
+      Alert.alert("Info", "Esa marca de vacíos ya está seleccionada.");
+      return;
+    }
+
+    const stockDisponible = Math.max(0, producto.stockActual || 0);
+    const precioUnitario = producto.precio > 0 ? producto.precio : 1;
+    const precioEnvase = getPrecioEnvaseDefault(producto);
+    const canjeActivo = stockDisponible > 0;
+
+    setEntregasVacio((prev) => [
+      ...prev,
+      {
+        productoId: producto.id,
+        productoNombre: producto.nombre,
+        productoTipo: producto.tipo,
+        cantidad: 1,
+        precioUnitario,
+        precioEnvase,
+        canjeActivo,
+        cantidadCanje: canjeActivo ? 1 : 0,
+        stockDisponible,
+      },
+    ]);
+
+    setQueryVacios("");
+    setMostrarVacios(false);
+  };
+
+  const quitarEntregaVacio = (productoId: number) => {
+    setEntregasVacio((prev) => prev.filter((e) => e.productoId !== productoId));
+    setCantidadesEntregaTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
+    setPreciosEntregaTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
+    setPreciosEnvaseEntregaTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
+  };
+
+  const cambiarCantidadEntrega = (productoId: number, valor: string) => {
+    const soloDigitos = valor.replace(/[^0-9]/g, "");
+    setCantidadesEntregaTexto((prev) => ({
+      ...prev,
+      [productoId]: soloDigitos,
+    }));
+
+    setEntregasVacio((prev) =>
+      prev.map((e) => {
+        if (e.productoId !== productoId) return e;
+
+        if (soloDigitos === "") {
+          return { ...e, cantidad: 0, cantidadCanje: 0 };
+        }
+
+        const parsed = parseInt(soloDigitos, 10);
+        const cantidad = Math.max(1, isNaN(parsed) ? 1 : parsed);
+        const cantidadCanje = e.canjeActivo
+          ? Math.min(cantidad, e.stockDisponible)
+          : 0;
+
+        return {
+          ...e,
+          cantidad,
+          cantidadCanje,
+        };
+      }),
+    );
+  };
+
+  const cambiarPrecioUnitarioEntrega = (productoId: number, valor: string) => {
+    const cleaned = valor.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    setPreciosEntregaTexto((prev) => ({ ...prev, [productoId]: cleaned }));
+
+    setEntregasVacio((prev) =>
+      prev.map((e) =>
+        e.productoId === productoId
+          ? { ...e, precioUnitario: parseFloat(cleaned) || 0 }
+          : e,
+      ),
+    );
+  };
+
+  const cambiarPrecioEnvaseEntrega = (productoId: number, valor: string) => {
+    const cleaned = valor.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    setPreciosEnvaseEntregaTexto((prev) => ({
+      ...prev,
+      [productoId]: cleaned,
+    }));
+
+    setEntregasVacio((prev) =>
+      prev.map((e) =>
+        e.productoId === productoId
+          ? { ...e, precioEnvase: parseFloat(cleaned) || 0 }
+          : e,
+      ),
+    );
+  };
+
+  const toggleCanjeEntrega = (productoId: number) => {
+    setEntregasVacio((prev) =>
+      prev.map((e) => {
+        if (e.productoId !== productoId) return e;
+        const activar = !e.canjeActivo;
+        return {
+          ...e,
+          canjeActivo: activar,
+          cantidadCanje: activar ? Math.min(e.cantidad, e.stockDisponible) : 0,
+        };
+      }),
+    );
+  };
+
+  const aplicarCambioTipoCompra = (tipo: TipoCompra) => {
+    if (tipo === tipoSeleccionado) return;
+
+    setTipoSeleccionado(tipo);
+    setEntregasVacio([]);
+    setCarrito([]);
+    setCantidadesEntregaTexto({});
+    setPreciosEntregaTexto({});
+    setPreciosEnvaseEntregaTexto({});
+    setQueryVacios("");
+    setMostrarVacios(false);
+    setQueryCatalogo("");
+    setMostrarCatalogo(false);
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.carrito;
+      delete next.precios;
+      return next;
+    });
+  };
+
+  const solicitarCambioTipoCompra = (tipo: TipoCompra) => {
+    if (isBlocked || tipo === tipoSeleccionado) return;
+
+    const hayDatosCargados = entregasVacio.length > 0 || carrito.length > 0;
+    if (!hayDatosCargados) {
+      aplicarCambioTipoCompra(tipo);
+      return;
+    }
+
+    setTipoPendiente(tipo);
+    setShowCambioTipoModal(true);
+  };
+
+  const confirmarCambioTipoCompra = () => {
+    if (!tipoPendiente) return;
+    aplicarCambioTipoCompra(tipoPendiente);
+    setShowCambioTipoModal(false);
+    setTipoPendiente(null);
+  };
+
+  const cancelarCambioTipoCompra = () => {
+    setShowCambioTipoModal(false);
+    setTipoPendiente(null);
+  };
+
+  const agregarAlCarrito = (producto: ProductoCatalogo) => {
+    if (carrito.length > 0) {
+      Alert.alert(
+        "Info",
+        "Solo puedes seleccionar una marca a recibir. Elimina la actual para cambiarla.",
+      );
+      return;
+    }
+
+    if (producto.tipo !== tipoSeleccionado) {
+      Alert.alert(
+        "Info",
+        "La marca a recibir debe corresponder al tipo seleccionado arriba.",
+      );
+      return;
+    }
+
+    if (carrito.some((i) => i.productoTipo === producto.tipo)) {
+      Alert.alert(
+        "Info",
+        "Solo puedes seleccionar una marca a recibir por tipo. Quita la actual si deseas cambiarla.",
+      );
+      return;
+    }
+
+    const cantidadEntregadaTipo =
+      entregasPorTipo[producto.tipo]?.totalEntregado ?? 0;
+    const stockTipo = entregasPorTipo[producto.tipo]?.totalCanje ?? 0;
+
+    if (cantidadEntregadaTipo <= 0) {
+      Alert.alert(
+        "Info",
+        "Primero registra envases vacíos entregados para ese tipo.",
+      );
+      return;
+    }
+
+    setCarrito((prev) =>
+      ajustarCanjePorTipo([
+        ...prev,
+        {
+          productoId: producto.id,
+          productoNombre: producto.nombre,
+          productoTipo: producto.tipo,
+          cantidad: cantidadEntregadaTipo,
+          precioUnitario: producto.precio,
+          precioEnvase: getPrecioEnvaseDefault(producto),
+          cantidadCanje: 0,
+          cantidadSinCanje: cantidadEntregadaTipo,
+          stockCarga: producto.stockActual,
+          stockVaciosDisponiblesTipo: stockTipo,
+        },
+      ]),
+    );
+
+    setQueryCatalogo("");
+    setMostrarCatalogo(false);
+    setErrores((prev) => {
+      const next = { ...prev };
+      delete next.carrito;
+      return next;
+    });
+  };
+
+  const quitarDelCarrito = (productoId: number) => {
+    setCarrito((prev) => prev.filter((i) => i.productoId !== productoId));
+    setQueryCatalogo("");
+    setMostrarCatalogo(false);
+  };
+
+  const validar = (): boolean => {
+    const e: Record<string, string> = {};
+
+    if (esProveedorNuevo) {
+      if (!provNuevoNombre.trim()) {
+        e.proveedor = "El nombre del proveedor es obligatorio.";
+      }
+    } else if (!proveedorSel) {
+      e.proveedor = "Selecciona un proveedor.";
+    }
+
+    const lineasEntrega = entregasVacio.filter((x) => x.cantidad > 0);
+
+    if (lineasEntrega.length === 0) {
+      e.carrito = "Agrega al menos una marca en envases vacíos entregados.";
+    }
+
+    if (
+      lineasEntrega.some((x) => {
+        const cantidadCanjeAplicada = x.canjeActivo
+          ? Math.min(x.cantidadCanje, x.cantidad)
+          : 0;
+        const cantidadSinCanje = Math.max(
+          0,
+          x.cantidad - cantidadCanjeAplicada,
+        );
+
+        if (x.cantidad <= 0 || x.precioUnitario <= 0) return true;
+        if (cantidadSinCanje > 0 && x.precioEnvase <= 0) return true;
+        return false;
+      })
+    ) {
+      e.precios =
+        "En envases entregados, cantidad y precio unitario deben ser mayores a 0; el precio envase es obligatorio solo si hay unidades sin canje.";
+    }
+
+    if (carrito.length === 0) {
+      e.carrito =
+        "Selecciona la marca cargada a recibir para completar la compra multimarca.";
+    } else if (carrito.length > 1) {
+      e.carrito = "Solo se permite una marca cargada a recibir.";
+    }
+
+    if (!carrito.every((i) => i.productoTipo === tipoSeleccionado)) {
+      e.carrito =
+        "Las marcas a recibir deben corresponder al tipo de envases vacíos entregados.";
+    }
+
+    setErrores(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const guardarCompraMultimarca = async () => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+
+    if (!validar()) {
+      isSubmittingRef.current = false;
+      return;
+    }
+
+    setGuardando(true);
+
+    try {
+      let proveedorId: number | undefined;
+
+      if (esProveedorNuevo) {
+        const nuevoProveedor = await apiClient<Proveedor>(
+          API_ENDPOINTS.PROVEEDORES,
+          {
+            method: "POST",
+            body: {
+              nombre: provNuevoNombre.trim(),
+              telefono: provNuevoTel.trim() || null,
+            },
+          },
+        );
+
+        proveedorId = nuevoProveedor.id;
+        setProveedores((prev) => [...prev, nuevoProveedor]);
+      }
+
+      const now = new Date();
+      const fechaISO = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+      const productoRecibidoId = carrito[0]?.productoId;
+      if (!productoRecibidoId) {
+        throw new Error(
+          "Selecciona la marca cargada a recibir antes de guardar la compra multimarca.",
+        );
+      }
+
+      const payload = {
+        tipo: "COMPRA_PRODUCTOS",
+        fechaEgreso: fechaISO,
+        proveedorId: proveedorId ?? proveedorSel?.id,
+        descripcion: descripcion.trim() || "Compra multimarca",
+        entregasVacio: entregasVacio
+          .filter((e) => e.cantidad > 0)
+          .map((e) => ({
+            productoId: e.productoId,
+            cantidad: e.cantidad,
+            cantidadCanje: e.canjeActivo ? e.cantidadCanje : 0,
+          })),
+        detalles: entregasVacio
+          .filter((e) => e.cantidad > 0)
+          .map((e) => ({
+            productoId: productoRecibidoId,
+            productoOrigenId: e.productoId,
+            cantidad: e.cantidad,
+            precioUnitario: e.precioUnitario,
+            precioEnvaseAplicado: e.precioEnvase,
+            entregaEnvaseVacio: e.canjeActivo,
+            cantidadCanje: e.canjeActivo ? e.cantidadCanje : 0,
+          })),
+      };
+
+      await apiClient(API_ENDPOINTS.EGRESOS, {
+        method: "POST",
+        body: payload,
+      });
+
+      setCompraExitosa(true);
+      setShowSuccessToast(true);
+      setTimeout(() => {
+        resetFormulario();
+        router.replace({
+          pathname: "/(admin)/finanzas",
+          params: { tab: "egresos" },
+        });
+      }, 2800);
+    } catch (error: any) {
+      Alert.alert(
+        "Error",
+        error?.message || "No se pudo registrar la compra multimarca.",
+      );
+    } finally {
+      isSubmittingRef.current = false;
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={isBlocked && { opacity: 0.5 }}
+          onPress={() => router.replace("/(admin)/finanzas")}
+          disabled={isBlocked}
+        >
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={isBlocked ? "#9CA3AF" : "#315762"}
+          />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Compra Multimarca</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="always"
+      >
+        <View
+          style={[styles.formInner, esPC && styles.formInnerPC]}
+          pointerEvents={isBlocked ? "none" : "auto"}
+        >
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Proveedor</Text>
+
+            <View style={styles.inputRow}>
+              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <TextInput
+                style={[styles.inputInline, noOutline]}
+                value={queryProveedor}
+                onChangeText={(t) => {
+                  if (esProveedorNuevo) return;
+                  setQueryProveedor(t);
+                  setMostrarProveedores(t.length > 0);
+                  if (!t) setProveedorSel(null);
+                }}
+                placeholder="Buscar proveedor..."
+                placeholderTextColor="#9CA3AF"
+                editable={!esProveedorNuevo && !guardando}
+              />
+              {queryProveedor.length > 0 && !esProveedorNuevo && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setQueryProveedor("");
+                    setProveedorSel(null);
+                    setMostrarProveedores(false);
+                  }}
+                >
+                  <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {mostrarProveedores && proveedoresFiltrados.length > 0 && (
+              <View style={styles.dropdown}>
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="always"
+                  style={{ maxHeight: 180 }}
+                >
+                  {proveedoresFiltrados.map((p) => (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={styles.dropdownItem}
+                      onPress={() => {
+                        setProveedorSel(p);
+                        setQueryProveedor(p.nombre);
+                        setMostrarProveedores(false);
+                      }}
+                    >
+                      <Text style={styles.dropdownText}>{p.nombre}</Text>
+                      {!!p.telefono && (
+                        <Text style={styles.dropdownSub}>{p.telefono}</Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.checkRow}
+              onPress={() => {
+                const next = !esProveedorNuevo;
+                setEsProveedorNuevo(next);
+                if (next) {
+                  setProveedorSel(null);
+                  setQueryProveedor("");
+                  setMostrarProveedores(false);
+                } else {
+                  setProvNuevoNombre("");
+                  setProvNuevoTel("");
+                }
+              }}
+            >
+              <Ionicons
+                name={esProveedorNuevo ? "checkbox" : "square-outline"}
+                size={20}
+                color={esProveedorNuevo ? "#315762" : "#9CA3AF"}
+              />
+              <Text style={styles.checkLabel}>Registrar proveedor nuevo</Text>
+            </TouchableOpacity>
+
+            {esProveedorNuevo && (
+              <View style={styles.nuevoProveedorBox}>
+                <TextInput
+                  style={[styles.input, noOutline]}
+                  value={provNuevoNombre}
+                  onChangeText={setProvNuevoNombre}
+                  placeholder="Nombre proveedor"
+                  placeholderTextColor="#9CA3AF"
+                />
+                <TextInput
+                  style={[styles.input, noOutline]}
+                  value={provNuevoTel}
+                  onChangeText={(text) =>
+                    setProvNuevoTel(
+                      Platform.OS === "web"
+                        ? text.replace(/[^0-9]/g, "")
+                        : text,
+                    )
+                  }
+                  placeholder="Teléfono (opcional)"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="phone-pad"
+                  maxLength={9}
+                />
+              </View>
+            )}
+
+            {errores.proveedor && (
+              <Text style={styles.errorText}>{errores.proveedor}</Text>
+            )}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Descripción</Text>
+            <TextInput
+              style={[styles.input, styles.inputMultiline, noOutline]}
+              value={descripcion}
+              onChangeText={setDescripcion}
+              placeholder="Ej: Compra multimarca semanal"
+              placeholderTextColor="#9CA3AF"
+              multiline
+              numberOfLines={2}
+              textAlignVertical="top"
+              editable={!guardando}
+            />
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Fecha</Text>
+            {Platform.OS === "web" ? (
+              <View style={styles.dateButton}>
+                <Ionicons name="calendar-outline" size={18} color="#315762" />
+                <input
+                  type="date"
+                  value={formatToYMD(fecha)}
+                  onChange={(e: any) => {
+                    const now = new Date();
+                    setFecha(
+                      new Date(
+                        e.target.value +
+                          `T${String(now.getHours()).padStart(2, "0")}:${String(
+                            now.getMinutes(),
+                          ).padStart(
+                            2,
+                            "0",
+                          )}:${String(now.getSeconds()).padStart(2, "0")}`,
+                      ),
+                    );
+                  }}
+                  style={
+                    {
+                      flex: 1,
+                      border: "none",
+                      outline: "none",
+                      fontSize: 15,
+                      color: "#111827",
+                      backgroundColor: "transparent",
+                    } as any
+                  }
+                />
+              </View>
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.dateButton}
+                  onPress={() => setShowDatePicker(true)}
+                >
+                  <Ionicons name="calendar-outline" size={18} color="#315762" />
+                  <Text style={styles.dateButtonText}>
+                    {formatoFechaAmigable(fecha)}
+                  </Text>
+                  <Ionicons
+                    name="chevron-down-outline"
+                    size={16}
+                    color="#6B7280"
+                  />
+                </TouchableOpacity>
+                {showDatePicker && (
+                  <DateTimePicker
+                    value={fecha}
+                    mode="date"
+                    display="default"
+                    onChange={(_: any, d?: Date) => {
+                      setShowDatePicker(false);
+                      if (d) {
+                        const now = new Date();
+                        d.setHours(
+                          now.getHours(),
+                          now.getMinutes(),
+                          now.getSeconds(),
+                        );
+                        setFecha(d);
+                      }
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </View>
+
+          <View style={[styles.card, { zIndex: 55 }]}>
+            <Text style={styles.sectionTitle}>
+              Envases Vacíos Entregados (Por Marca)
+            </Text>
+
+            <View style={styles.tipoSwitchRow}>
+              {TIPO_OPTIONS.map((opt) => {
+                const activo = tipoSeleccionado === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[
+                      styles.tipoSwitchBtn,
+                      activo && styles.tipoSwitchBtnActive,
+                    ]}
+                    onPress={() => solicitarCambioTipoCompra(opt.value)}
+                    disabled={isBlocked}
+                  >
+                    <Text
+                      style={[
+                        styles.tipoSwitchText,
+                        activo && styles.tipoSwitchTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.inputRow}>
+              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <TextInput
+                style={[styles.inputInline, noOutline]}
+                value={queryVacios}
+                onChangeText={(t) => {
+                  setQueryVacios(t);
+                  setMostrarVacios(t.length > 0);
+                }}
+                placeholder={
+                  tipoSeleccionado === "BIDON_AGUA"
+                    ? "Buscar marca vacía de bidón..."
+                    : "Buscar marca vacía de balón..."
+                }
+                placeholderTextColor="#9CA3AF"
+                editable={!guardando}
+              />
+              {queryVacios.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setQueryVacios("");
+                    setMostrarVacios(false);
+                  }}
+                >
+                  <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {mostrarVacios && vaciosCatalogoFiltrado.length > 0 && (
+              <View style={styles.dropdown}>
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="always"
+                  style={{ maxHeight: 220 }}
+                >
+                  {vaciosCatalogoFiltrado.map((p) => (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={styles.dropdownItem}
+                      onPress={() => agregarEntregaVacio(p)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.dropdownText}>{p.nombre}</Text>
+                        <Text style={styles.dropdownSub}>
+                          Tipo: {p.tipo === "BIDON_AGUA" ? "Bidón" : "Balón"} ·
+                          Vacíos: {p.stockActual}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={20}
+                        color="#315762"
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {entregasVacio.length > 0 ? (
+              <View style={styles.entregasList}>
+                {entregasVacio.map((e) => {
+                  const cantidadCanjeAplicada = e.canjeActivo
+                    ? Math.min(
+                        e.cantidadCanje,
+                        Math.min(e.cantidad, e.stockDisponible),
+                      )
+                    : 0;
+                  const cantidadSinCanje = Math.max(
+                    0,
+                    e.cantidad - cantidadCanjeAplicada,
+                  );
+                  const esCanjeTotal =
+                    e.cantidad > 0 && cantidadCanjeAplicada >= e.cantidad;
+                  const esCanjeParcial =
+                    cantidadCanjeAplicada > 0 &&
+                    cantidadCanjeAplicada < e.cantidad;
+                  const subtotalProd = e.precioUnitario * e.cantidad;
+                  const costoEnvase = cantidadSinCanje * e.precioEnvase;
+                  const totalItem = subtotalProd + costoEnvase;
+                  const cardStyle = esCanjeTotal
+                    ? styles.envaseCardCanjeTotal
+                    : esCanjeParcial
+                      ? styles.envaseCardCanjeParcial
+                      : styles.envaseCard;
+
+                  return (
+                    <View
+                      key={e.productoId}
+                      style={[styles.carritoItem, styles.entregaItem]}
+                    >
+                      <View style={styles.carritoItemHeader}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.carritoNombre} numberOfLines={2}>
+                            {e.productoNombre}
+                          </Text>
+                          <Text style={styles.carritoStock}>
+                            {e.productoTipo === "BIDON_AGUA"
+                              ? "Bidón"
+                              : "Balón"}{" "}
+                            · Cantidad vacía: {e.stockDisponible}
+                          </Text>
+                        </View>
+
+                        <TouchableOpacity
+                          style={styles.eliminarBtn}
+                          onPress={() => quitarEntregaVacio(e.productoId)}
+                          disabled={guardando}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={18}
+                            color="#EF4444"
+                          />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={styles.qtyPriceRow}>
+                        <View style={styles.precioCol}>
+                          <Text style={styles.precioLabel}>Cant.</Text>
+                          <View style={styles.cantidadRow}>
+                            <TouchableOpacity
+                              style={[
+                                styles.cantidadBtn,
+                                guardando && { opacity: 0.5 },
+                              ]}
+                              onPress={() =>
+                                cambiarCantidadEntrega(
+                                  e.productoId,
+                                  String(Math.max(1, e.cantidad - 1)),
+                                )
+                              }
+                              disabled={guardando}
+                            >
+                              <Ionicons
+                                name="remove"
+                                size={18}
+                                color="#315762"
+                              />
+                            </TouchableOpacity>
+                            <TextInput
+                              style={[styles.cantidadValor, noOutline]}
+                              value={
+                                cantidadesEntregaTexto[e.productoId] !==
+                                undefined
+                                  ? cantidadesEntregaTexto[e.productoId]
+                                  : String(e.cantidad)
+                              }
+                              onChangeText={(v) =>
+                                cambiarCantidadEntrega(e.productoId, v)
+                              }
+                              onBlur={() => {
+                                if (
+                                  cantidadesEntregaTexto[e.productoId] === ""
+                                ) {
+                                  setCantidadesEntregaTexto((prev) => {
+                                    const next = { ...prev };
+                                    delete next[e.productoId];
+                                    return next;
+                                  });
+                                  setEntregasVacio((prev) =>
+                                    prev.map((item) =>
+                                      item.productoId === e.productoId
+                                        ? {
+                                            ...item,
+                                            cantidad: 1,
+                                            cantidadCanje: item.canjeActivo
+                                              ? Math.min(
+                                                  1,
+                                                  item.stockDisponible,
+                                                )
+                                              : 0,
+                                          }
+                                        : item,
+                                    ),
+                                  );
+                                }
+                              }}
+                              keyboardType="number-pad"
+                              editable={!guardando}
+                              selectTextOnFocus
+                            />
+                            <TouchableOpacity
+                              style={[
+                                styles.cantidadBtn,
+                                guardando && { opacity: 0.5 },
+                              ]}
+                              onPress={() =>
+                                cambiarCantidadEntrega(
+                                  e.productoId,
+                                  String(e.cantidad + 1),
+                                )
+                              }
+                              disabled={guardando}
+                            >
+                              <Ionicons name="add" size={18} color="#315762" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+
+                        <View style={styles.precioCol}>
+                          <Text style={styles.precioLabel}>C. Unit.</Text>
+                          <View style={styles.precioWrapper}>
+                            <Text style={styles.precioPrefix}>S/</Text>
+                            <TextInput
+                              style={[styles.precioInput, noOutline]}
+                              value={
+                                preciosEntregaTexto[e.productoId] !== undefined
+                                  ? preciosEntregaTexto[e.productoId]
+                                  : e.precioUnitario > 0
+                                    ? String(e.precioUnitario)
+                                    : ""
+                              }
+                              onChangeText={(v) =>
+                                cambiarPrecioUnitarioEntrega(e.productoId, v)
+                              }
+                              keyboardType="decimal-pad"
+                              placeholder="0.00"
+                              placeholderTextColor="#9CA3AF"
+                              editable={!guardando}
+                            />
+                          </View>
+                        </View>
+
+                        <View style={styles.subtotalBox}>
+                          <Text style={styles.subtotalLabel}>
+                            Subtotal prod.
+                          </Text>
+                          <Text style={styles.subtotalValor}>
+                            S/ {subtotalProd.toFixed(2)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={cardStyle}>
+                        <View style={styles.envaseCardHeader}>
+                          <View style={styles.envaseCardTitleRow}>
+                            <Text
+                              style={[
+                                styles.envaseCardTitle,
+                                esCanjeTotal && styles.envaseCardTitleCanje,
+                                esCanjeParcial && styles.envaseCardTitleParcial,
+                              ]}
+                            >
+                              Depósito de envase
+                            </Text>
+                          </View>
+                          {esCanjeTotal && (
+                            <View style={styles.canjeBadge}>
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={12}
+                                color="#166534"
+                              />
+                              <Text style={styles.canjeBadgeText}>
+                                Canje total
+                              </Text>
+                            </View>
+                          )}
+                          {esCanjeParcial && (
+                            <View style={styles.canjeBadgeParcial}>
+                              <Ionicons
+                                name="alert-circle"
+                                size={12}
+                                color="#92400E"
+                              />
+                              <Text style={styles.canjeBadgeParcialText}>
+                                Parcial
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        <View style={styles.envaseCardPrecioRow}>
+                          <Text
+                            style={[
+                              styles.envaseCardLabel,
+                              esCanjeTotal && styles.envaseCardLabelCanje,
+                              esCanjeParcial && styles.envaseCardTitleParcial,
+                            ]}
+                          >
+                            Precio por envase:
+                          </Text>
+                          {esCanjeTotal ? (
+                            <Text style={styles.envasePrecioTachado}>
+                              S/{" "}
+                              {e.precioEnvase > 0
+                                ? e.precioEnvase.toFixed(2)
+                                : "0.00"}
+                            </Text>
+                          ) : (
+                            <View style={styles.envaseInputWrapper}>
+                              <Text style={styles.envasePrefix}>S/</Text>
+                              <TextInput
+                                style={[
+                                  styles.envaseInput,
+                                  noOutline,
+                                  !(e.precioEnvase > 0) &&
+                                    styles.envaseInputError,
+                                ]}
+                                value={
+                                  preciosEnvaseEntregaTexto[e.productoId] !==
+                                  undefined
+                                    ? preciosEnvaseEntregaTexto[e.productoId]
+                                    : e.precioEnvase > 0
+                                      ? String(e.precioEnvase)
+                                      : ""
+                                }
+                                onChangeText={(v) =>
+                                  cambiarPrecioEnvaseEntrega(e.productoId, v)
+                                }
+                                keyboardType="decimal-pad"
+                                placeholder="0.00"
+                                placeholderTextColor="#EF4444"
+                                editable={!guardando}
+                              />
+                            </View>
+                          )}
+                        </View>
+
+                        {!(e.precioEnvase > 0) && !esCanjeTotal && (
+                          <Text style={styles.envasePrecioAviso}>
+                            ⚠ Ingresa el precio del envase para continuar
+                          </Text>
+                        )}
+
+                        {esCanjeParcial && (
+                          <>
+                            <View style={styles.envaseCardPrecioRow}>
+                              <Text style={styles.parcialLineLabel}>
+                                Canje: {cantidadCanjeAplicada} u.
+                              </Text>
+                              <Text style={styles.parcialLineValCanje}>
+                                S/ 0.00
+                              </Text>
+                            </View>
+                            <View style={styles.envaseCardPrecioRow}>
+                              <Text style={styles.parcialLineLabel}>
+                                Sin canje: {cantidadSinCanje} u.
+                              </Text>
+                              <Text style={styles.parcialLineValAmber}>
+                                S/ {costoEnvase.toFixed(2)}
+                              </Text>
+                            </View>
+                            <Text style={styles.parcialAviso}>
+                              Solo tienes {e.stockDisponible} envases vacíos
+                              disponibles para esta marca
+                            </Text>
+                          </>
+                        )}
+
+                        <View style={styles.envaseCardToggleRow}>
+                          <View style={styles.envaseCardToggleLabel}>
+                            <Ionicons
+                              name="swap-horizontal-outline"
+                              size={14}
+                              color="#6B7280"
+                            />
+                            <Text style={styles.envaseCardToggleText}>
+                              Entrega envase vacío (canje)
+                            </Text>
+                          </View>
+                          <Switch
+                            value={
+                              e.stockDisponible === 0 ? false : e.canjeActivo
+                            }
+                            onValueChange={() => {
+                              if (!guardando && e.stockDisponible > 0)
+                                toggleCanjeEntrega(e.productoId);
+                            }}
+                            trackColor={{ false: "#E5E7EB", true: "#86EFAC" }}
+                            thumbColor={
+                              e.canjeActivo && e.stockDisponible > 0
+                                ? "#166534"
+                                : "#9CA3AF"
+                            }
+                            ios_backgroundColor="#E5E7EB"
+                            disabled={guardando || e.stockDisponible === 0}
+                          />
+                        </View>
+
+                        {e.stockDisponible === 0 && (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: "#9CA3AF",
+                              marginTop: 4,
+                            }}
+                          >
+                            Sin vacíos disponibles para canje
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={styles.priceSummary}>
+                        <View style={styles.priceSummaryRow}>
+                          <Text style={styles.priceSummaryLabel}>
+                            Producto × {e.cantidad}
+                          </Text>
+                          <Text style={styles.priceSummaryValue}>
+                            S/ {subtotalProd.toFixed(2)}
+                          </Text>
+                        </View>
+                        {e.canjeActivo && cantidadCanjeAplicada > 0 && (
+                          <View style={styles.priceSummaryRow}>
+                            <Text style={styles.priceSummaryLabelCanje}>
+                              Depósito canjeado × {cantidadCanjeAplicada}
+                            </Text>
+                            <Text style={styles.priceSummaryValueCanje}>
+                              S/ 0.00
+                            </Text>
+                          </View>
+                        )}
+                        {cantidadSinCanje > 0 && e.precioEnvase > 0 && (
+                          <View style={styles.priceSummaryRow}>
+                            <Text style={styles.priceSummaryLabelAmber}>
+                              + Depósito × {cantidadSinCanje}
+                            </Text>
+                            <Text style={styles.priceSummaryValueAmber}>
+                              S/ {costoEnvase.toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.priceSummaryDivider} />
+                        <View style={styles.priceSummaryRow}>
+                          <Text style={styles.priceSummaryTotal}>
+                            Total ítem
+                          </Text>
+                          <Text style={styles.priceSummaryTotalVal}>
+                            S/ {totalItem.toFixed(2)}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <Text style={styles.emptyHintText}>
+                Agrega aquí las marcas vacías que entregarás al proveedor.
+              </Text>
+            )}
+          </View>
+
+          <View style={[styles.card, { zIndex: 50 }]}>
+            <Text style={styles.sectionTitle}>
+              Productos Cargados (Marca a Recibir)
+            </Text>
+            <Text style={styles.emptyHintText}>
+              {carrito.length > 0
+                ? "Ya hay una marca seleccionada. Elimínala para buscar otra."
+                : "Selecciona una única marca a recibir del tipo elegido."}
+            </Text>
+            {loadingCatalogo ? (
+              <ActivityIndicator color="#315762" />
+            ) : (
+              <>
+                <View
+                  style={[
+                    styles.inputRow,
+                    errores.carrito ? styles.inputRowError : null,
+                  ]}
+                >
+                  <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+                  <TextInput
+                    style={[styles.inputInline, noOutline]}
+                    value={queryCatalogo}
+                    onChangeText={(t) => {
+                      if (carrito.length > 0) return;
+                      setQueryCatalogo(t);
+                      setMostrarCatalogo(t.length > 0);
+                    }}
+                    placeholder={
+                      carrito.length > 0
+                        ? "Marca bloqueada. Elimina la actual para cambiarla"
+                        : totalEntregadoTipoSeleccionado <= 0
+                          ? "Primero agrega envases vacíos entregados"
+                          : "Buscar marca cargada a recibir..."
+                    }
+                    placeholderTextColor="#9CA3AF"
+                    editable={
+                      !isBlocked &&
+                      carrito.length === 0 &&
+                      totalEntregadoTipoSeleccionado > 0
+                    }
+                    onFocus={() => {
+                      if (
+                        carrito.length === 0 &&
+                        totalEntregadoTipoSeleccionado > 0
+                      ) {
+                        setTimeout(
+                          () =>
+                            scrollViewRef.current?.scrollToEnd({
+                              animated: true,
+                            }),
+                          120,
+                        );
+                      }
+                    }}
+                  />
+                </View>
+
+                {mostrarCatalogo && catalogoFiltrado.length > 0 && (
+                  <View style={styles.dropdown}>
+                    <ScrollView
+                      nestedScrollEnabled
+                      keyboardShouldPersistTaps="always"
+                      style={{ maxHeight: 260 }}
+                    >
+                      {catalogoFiltrado.map((p) => (
+                        <TouchableOpacity
+                          key={p.id}
+                          style={styles.dropdownItem}
+                          onPress={() => agregarAlCarrito(p)}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.dropdownText}>{p.nombre}</Text>
+                            <Text style={styles.dropdownSub}>
+                              Tipo:{" "}
+                              {p.tipo === "BIDON_AGUA" ? "Bidón" : "Balón"} ·
+                              Carga: {p.stockActual}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name="add-circle-outline"
+                            size={20}
+                            color="#315762"
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </>
+            )}
+            {errores.carrito && (
+              <Text style={styles.errorText}>{errores.carrito}</Text>
+            )}
+          </View>
+
+          {carrito.length > 0 && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Carrito Multimarca</Text>
+
+              {carrito.map((item, idx) => {
+                const resumenEntregas = entregasVacio
+                  .filter((e) => e.cantidad > 0)
+                  .map((e) => {
+                    const cantidadCanjeAplicada = e.canjeActivo
+                      ? Math.min(
+                          e.cantidadCanje,
+                          Math.min(e.cantidad, e.stockDisponible),
+                        )
+                      : 0;
+                    const cantidadSinCanje = Math.max(
+                      0,
+                      e.cantidad - cantidadCanjeAplicada,
+                    );
+                    const subtotalProducto = e.precioUnitario * e.cantidad;
+                    const subtotalDeposito = cantidadSinCanje * e.precioEnvase;
+
+                    return {
+                      ...e,
+                      cantidadCanjeAplicada,
+                      cantidadSinCanje,
+                      subtotalProducto,
+                      subtotalDeposito,
+                    };
+                  });
+
+                const totalCanjeUnidades = resumenEntregas.reduce(
+                  (acc, r) => acc + r.cantidadCanjeAplicada,
+                  0,
+                );
+                const totalSinCanjeUnidades = resumenEntregas.reduce(
+                  (acc, r) => acc + r.cantidadSinCanje,
+                  0,
+                );
+                const subtotalProductos = resumenEntregas.reduce(
+                  (acc, r) => acc + r.subtotalProducto,
+                  0,
+                );
+                const costoEnvaseTotal = resumenEntregas.reduce(
+                  (acc, r) => acc + r.subtotalDeposito,
+                  0,
+                );
+                const totalItem = subtotalProductos + costoEnvaseTotal;
+                const esCanjeTotal =
+                  totalCanjeUnidades >= item.cantidad && item.cantidad > 0;
+                const esCanjeParcial =
+                  totalCanjeUnidades > 0 && totalCanjeUnidades < item.cantidad;
+                const resumenCanje = resumenEntregas.filter(
+                  (r) => r.cantidadCanjeAplicada > 0,
+                );
+                const resumenSinCanje = resumenEntregas.filter(
+                  (r) => r.cantidadSinCanje > 0,
+                );
+
+                const desglose = (
+                  entregasPorTipo[item.productoTipo]?.detalle ?? []
+                )
+                  .filter((d) => d.cantidadCanje > 0)
+                  .map((d) => `${limpiarNombre(d.nombre)}: ${d.cantidadCanje}`)
+                  .join(" · ");
+
+                return (
+                  <View
+                    key={item.productoId}
+                    style={[
+                      styles.carritoItem,
+                      idx === 0 && { borderTopWidth: 0 },
+                    ]}
+                  >
+                    <View style={styles.itemHeaderRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.carritoNombre}>
+                          {item.productoNombre}
+                        </Text>
+                        <Text style={styles.carritoSubText}>
+                          Cantidad a recibir: {item.cantidad} carga(s)
+                        </Text>
+                      </View>
+
+                      <TouchableOpacity
+                        style={styles.eliminarBtn}
+                        onPress={() => quitarDelCarrito(item.productoId)}
+                        disabled={isBlocked}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={20}
+                          color="#EF4444"
+                        />
+                      </TouchableOpacity>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.canjeBox,
+                        esCanjeTotal && styles.canjeBoxFull,
+                        esCanjeParcial && styles.canjeBoxPartial,
+                      ]}
+                    >
+                      <Text style={styles.canjeTitle}>
+                        Canje aplicado automáticamente
+                      </Text>
+
+                      <View style={styles.canjeSummaryRow}>
+                        <Text style={styles.canjeSummaryLabel}>Canje:</Text>
+                        <Text style={styles.canjeSummaryVal}>
+                          {totalCanjeUnidades} u. (S/ 0.00)
+                        </Text>
+                      </View>
+                      <View style={styles.canjeSummaryRow}>
+                        <Text style={styles.canjeSummaryLabel}>Sin canje:</Text>
+                        <Text style={styles.canjeSummaryValAmber}>
+                          {totalSinCanjeUnidades} u. (S/{" "}
+                          {costoEnvaseTotal.toFixed(2)})
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.priceSummary}>
+                      <Text style={styles.priceSummarySectionTitle}>
+                        Contenido
+                      </Text>
+                      {resumenEntregas.map((r) => (
+                        <View
+                          key={`prod-${r.productoId}`}
+                          style={styles.priceSummaryRow}
+                        >
+                          <Text style={styles.priceSummaryLabel}>
+                            {`${limpiarNombre(r.productoNombre)} (S/ ${r.precioUnitario.toFixed(2)}) x ${r.cantidad}`}
+                          </Text>
+                          <Text style={styles.priceSummaryValue}>
+                            S/ {r.subtotalProducto.toFixed(2)}
+                          </Text>
+                        </View>
+                      ))}
+
+                      {resumenCanje.length > 0 && (
+                        <Text style={styles.priceSummarySectionTitle}>
+                          Envase (canje)
+                        </Text>
+                      )}
+                      {resumenCanje.map((r) => (
+                        <View
+                          key={`canje-${r.productoId}`}
+                          style={styles.priceSummaryRow}
+                        >
+                          <Text style={styles.priceSummaryLabelCanje}>
+                            {`${limpiarNombre(r.productoNombre)} envase canjeado x ${r.cantidadCanjeAplicada}`}
+                          </Text>
+                          <Text style={styles.priceSummaryValueCanje}>
+                            S/ 0.00
+                          </Text>
+                        </View>
+                      ))}
+
+                      {resumenSinCanje.length > 0 && (
+                        <Text style={styles.priceSummarySectionTitle}>
+                          Envase (sin canje)
+                        </Text>
+                      )}
+                      {resumenSinCanje.map((r) => (
+                        <View
+                          key={`sin-canje-${r.productoId}`}
+                          style={styles.priceSummaryRow}
+                        >
+                          <Text style={styles.priceSummaryLabelAmber}>
+                            {`${limpiarNombre(r.productoNombre)} envase (S/ ${r.precioEnvase.toFixed(2)}) x ${r.cantidadSinCanje}`}
+                          </Text>
+                          <Text style={styles.priceSummaryValueAmber}>
+                            S/ {r.subtotalDeposito.toFixed(2)}
+                          </Text>
+                        </View>
+                      ))}
+
+                      <View style={styles.priceSummaryDivider} />
+                      <View style={styles.priceSummaryRow}>
+                        <Text style={styles.priceSummaryTotal}>Total ítem</Text>
+                        <Text style={styles.priceSummaryTotalVal}>
+                          S/ {totalItem.toFixed(2)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+
+              {errores.precios && (
+                <Text style={styles.errorText}>{errores.precios}</Text>
+              )}
+
+              <View style={styles.totalCard}>
+                <Text style={styles.totalLabel}>TOTAL COMPRA</Text>
+                <Text style={styles.totalValor}>
+                  S/ {totalCompra.toFixed(2)}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: esPC ? 24 : 70 }]}>
+        <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
+          <TouchableOpacity
+            style={[styles.btnCancelar, isBlocked && { opacity: 0.6 }]}
+            onPress={() => router.replace("/(admin)/finanzas")}
+            disabled={isBlocked}
+          >
+            <Text style={styles.btnCancelarText}>Cancelar</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.btnGuardar,
+              (!puedeGuardar || isBlocked) && styles.btnGuardarDisabled,
+            ]}
+            onPress={guardarCompraMultimarca}
+            disabled={!puedeGuardar || isBlocked}
+          >
+            {guardando ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.btnGuardarText}>
+                Guardar Compra Multimarca
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ConfirmarCambioTipoModal
+        visible={showCambioTipoModal}
+        tipoActualLabel={tipoLabel(tipoSeleccionado)}
+        tipoNuevoLabel={tipoLabel(tipoPendiente ?? tipoSeleccionado)}
+        onCancel={cancelarCambioTipoCompra}
+        onConfirm={confirmarCambioTipoCompra}
+      />
+
+      {showSuccessToast && (
+        <Animated.View
+          style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
+        >
+          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Text style={styles.toastText}>
+            Compra multimarca registrada correctamente
+          </Text>
+        </Animated.View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
+  scroll: { flex: 1 },
+  scrollContent: {},
+  formInner: { padding: 16, gap: 12 },
+  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+  card: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    gap: 10,
+  },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#315762",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  tipoSwitchRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  tipoSwitchBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 38,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+  },
+  tipoSwitchBtnActive: {
+    borderColor: "#315762",
+    backgroundColor: "#EAF2F4",
+  },
+  tipoSwitchText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#6B7280",
+  },
+  tipoSwitchTextActive: {
+    color: "#315762",
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    height: 44,
+    backgroundColor: "#FFFFFF",
+  },
+  inputRowError: { borderColor: "#EF4444" },
+  inputInline: {
+    flex: 1,
+    fontSize: 14,
+    color: "#111827",
+    paddingVertical: 0,
+  },
+  dropdown: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+  },
+  dropdownItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  dropdownText: { fontSize: 14, fontWeight: "600", color: "#111827" },
+  dropdownSub: { fontSize: 12, color: "#6B7280" },
+  entregasList: { gap: 8 },
+  entregaItem: {
+    gap: 10,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: "#FFFFFF",
+  },
+  entregaTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  entregaNombre: { fontSize: 14, fontWeight: "700", color: "#111827" },
+  entregaMeta: { fontSize: 12, color: "#6B7280" },
+  entregaQtyWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#86EFAC",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    minHeight: 34,
+    backgroundColor: "#FFFFFF",
+  },
+  entregaQtyInput: {
+    width: 44,
+    textAlign: "right",
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#166534",
+    padding: 0,
+  },
+  entregaQtySuffix: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#166534",
+    marginLeft: 4,
+  },
+  emptyHintText: { fontSize: 12, color: "#6B7280", fontWeight: "500" },
+  checkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 2,
+  },
+  checkLabel: { fontSize: 13, color: "#374151", fontWeight: "600" },
+  nuevoProveedorBox: { gap: 8, marginTop: 2 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    height: 44,
+    fontSize: 14,
+    color: "#111827",
+    backgroundColor: "#FFFFFF",
+  },
+  inputMultiline: {
+    minHeight: 72,
+    height: 72,
+    paddingTop: 10,
+  },
+  dateButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    height: 44,
+    backgroundColor: "#FFFFFF",
+  },
+  dateButtonText: { fontSize: 14, color: "#111827", flex: 1 },
+  carritoItem: {
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+    paddingTop: 14,
+    gap: 10,
+  },
+  carritoItemHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  carritoStock: {
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 2,
+    fontWeight: "500",
+  },
+  itemHeaderRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  carritoNombre: { fontSize: 15, fontWeight: "700", color: "#111827" },
+  carritoSubText: { fontSize: 12, color: "#6B7280", marginTop: 2 },
+  eliminarBtn: { padding: 6 },
+  qtyPriceRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  precioCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
+  precioLabel: {
+    fontSize: 11,
+    color: "#6B7280",
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
+  cantidadRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  cantidadBtn: {
+    padding: 10,
+    backgroundColor: "#F9FAFB",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 40,
+    height: 40,
+  },
+  cantidadValor: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#111827",
+    width: 80,
+    textAlign: "center",
+    paddingHorizontal: 2,
+  },
+  precioWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    height: 40,
+    width: 110,
+    backgroundColor: "#F9FAFB",
+    gap: 4,
+    overflow: "hidden",
+  },
+  precioPrefix: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  precioInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#111827",
+    padding: 0,
+    textAlign: "right",
+  },
+  subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
+  subtotalLabel: {
+    fontSize: 11,
+    color: "#6B7280",
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#315762" },
+
+  envaseCard: {
+    borderWidth: 1.5,
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    backgroundColor: "#FFFBEB",
+    padding: 10,
+    gap: 8,
+  },
+  envaseCardCanjeTotal: {
+    borderWidth: 1.5,
+    borderColor: "#86EFAC",
+    borderRadius: 10,
+    backgroundColor: "#F0FDF4",
+    padding: 10,
+    gap: 8,
+  },
+  envaseCardCanjeParcial: {
+    borderWidth: 1.5,
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    backgroundColor: "#FFFBEB",
+    padding: 10,
+    gap: 8,
+  },
+  envaseCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  envaseCardTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  envaseCardTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#92400E",
+    letterSpacing: 0.3,
+  },
+  envaseCardTitleCanje: { color: "#166534" },
+  envaseCardTitleParcial: { color: "#92400E" },
+  canjeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#DCFCE7",
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: "#166534" },
+  canjeBadgeParcial: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  canjeBadgeParcialText: { fontSize: 11, fontWeight: "700", color: "#92400E" },
+  envaseCardPrecioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  envaseCardLabel: { fontSize: 13, color: "#92400E", fontWeight: "500" },
+  envaseCardLabelCanje: { color: "#166534" },
+  envasePrecioTachado: {
+    fontSize: 14,
+    color: "#9CA3AF",
+    textDecorationLine: "line-through",
+    fontWeight: "600",
+  },
+  envaseInputWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: "#FFFFFF",
+    gap: 4,
+    overflow: "hidden",
+  },
+  envasePrefix: { fontSize: 13, fontWeight: "700", color: "#92400E" },
+  envaseInput: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#92400E",
+    minWidth: 0,
+    width: 70,
+    padding: 0,
+    textAlign: "right",
+  },
+  envasePrecioAviso: {
+    fontSize: 11,
+    color: "#EF4444",
+    fontWeight: "600",
+    marginTop: 3,
+    marginLeft: 2,
+  },
+  envaseInputError: { borderColor: "#EF4444", color: "#EF4444" },
+  parcialLineLabel: { fontSize: 13, color: "#374151", fontWeight: "500" },
+  parcialLineValCanje: { fontSize: 13, fontWeight: "700", color: "#166534" },
+  parcialLineValAmber: { fontSize: 13, fontWeight: "700", color: "#D97706" },
+  parcialAviso: {
+    fontSize: 11,
+    color: "#92400E",
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  envaseCardToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
+  envaseCardToggleLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flex: 1,
+  },
+  envaseCardToggleText: {
+    fontSize: 13,
+    color: "#374151",
+    fontWeight: "500",
+    flexShrink: 1,
+  },
+  priceSummary: {
+    backgroundColor: "#F9FAFB",
+    borderRadius: 8,
+    padding: 10,
+    gap: 5,
+  },
+  priceSummaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  priceSummarySectionTitle: {
+    fontSize: 11,
+    color: "#9CA3AF",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginTop: 4,
+    marginBottom: 2,
+  },
+  priceSummaryLabel: { fontSize: 12, color: "#6B7280" },
+  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: "#374151" },
+  priceSummaryLabelAmber: { fontSize: 12, color: "#D97706", fontWeight: "500" },
+  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: "#D97706" },
+  priceSummaryLabelCanje: { fontSize: 12, color: "#166534", fontWeight: "500" },
+  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  priceSummaryDivider: {
+    height: 1,
+    backgroundColor: "#E5E7EB",
+    marginVertical: 3,
+  },
+  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: "#111827" },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#315762" },
+
+  inputsRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  inputColSmall: { minWidth: 170, flex: 1 },
+  inputColMoney: { minWidth: 140, flex: 1 },
+  inputLabel: {
+    fontSize: 11,
+    color: "#6B7280",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    marginBottom: 5,
+  },
+  qtyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 4,
+    minHeight: 42,
+  },
+  qtyBtn: {
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  qtyInput: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#111827",
+    textAlign: "center",
+    minWidth: 45,
+    padding: 0,
+  },
+  moneyWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    minHeight: 42,
+    gap: 4,
+    backgroundColor: "#FFFFFF",
+  },
+  moneyPrefix: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  moneyInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#111827",
+    textAlign: "right",
+    padding: 0,
+  },
+  canjeBox: {
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    backgroundColor: "#FFFBEB",
+    padding: 10,
+    gap: 7,
+  },
+  canjeBoxPartial: { borderColor: "#F59E0B" },
+  canjeBoxFull: { borderColor: "#86EFAC", backgroundColor: "#F0FDF4" },
+  canjeHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  canjeTitle: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  canjeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  canjeLabel: { fontSize: 13, color: "#374151", fontWeight: "600" },
+  canjeQtyWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#86EFAC",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    minHeight: 34,
+    backgroundColor: "#FFFFFF",
+  },
+  canjeQtyInput: {
+    width: 50,
+    textAlign: "right",
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#166534",
+    padding: 0,
+  },
+  canjeQtySuffix: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#166534",
+    marginLeft: 4,
+  },
+  canjeHint: { fontSize: 11, color: "#166534", fontWeight: "600" },
+  canjeBreakdown: { fontSize: 11, color: "#6B7280", fontWeight: "500" },
+  canjeSummaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  canjeSummaryLabel: { fontSize: 12, color: "#374151", fontWeight: "600" },
+  canjeSummaryVal: { fontSize: 12, color: "#166534", fontWeight: "700" },
+  canjeSummaryValAmber: { fontSize: 12, color: "#D97706", fontWeight: "700" },
+  itemTotalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+    paddingTop: 8,
+  },
+  itemTotalLabel: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
+  itemTotalVal: { fontSize: 15, color: "#315762", fontWeight: "800" },
+  totalCard: {
+    marginTop: 8,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 2,
+    borderColor: "#315762",
+  },
+  totalLabel: { fontSize: 14, fontWeight: "700", color: "#374151" },
+  totalValor: { fontSize: 24, fontWeight: "bold", color: "#315762" },
+  errorText: { color: "#EF4444", fontSize: 12, fontWeight: "600" },
+  footer: {
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+  },
+  footerInner: { flexDirection: "row", gap: 12, flex: 1, minHeight: 52 },
+  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+  btnCancelar: {
+    flex: 1,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F3F4F6",
+  },
+  btnCancelarText: { fontSize: 14, fontWeight: "700", color: "#374151" },
+  btnGuardar: {
+    flex: 1.8,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#315762",
+    paddingHorizontal: 8,
+  },
+  btnGuardarDisabled: { opacity: 0.6 },
+  btnGuardarText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
+  toast: {
+    position: "absolute",
+    top: 0,
+    alignSelf: "center",
+    backgroundColor: "#10B981",
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    elevation: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    zIndex: 9999,
+  },
+  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+});

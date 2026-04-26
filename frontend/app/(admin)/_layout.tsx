@@ -126,6 +126,14 @@ export default function AdminLayout() {
         }}
       />
       <Tabs.Screen
+        name="compra-multimarca"
+        options={{
+          href: null,
+          headerShown: false,
+          tabBarStyle: { display: "none" },
+        }}
+      />
+      <Tabs.Screen
         name="nuevo-cliente"
         options={{
           href: null,

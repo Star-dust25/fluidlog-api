@@ -144,6 +144,9 @@ public class ProductoService {
         carga.setNombre(request.getNombre());
         carga.setDescripcion(request.getDescripcion());
         carga.setPrecio(request.getPrecio());
+        if (request.getCantidadCarga() != null) {
+            carga.setStockActual(request.getCantidadCarga());
+        }
         carga = productoRepository.save(carga);
 
         if (vacioOpt.isPresent()) {
@@ -151,6 +154,9 @@ public class ProductoService {
             vacio.setNombre(request.getNombre());
             vacio.setDescripcion(request.getDescripcion());
             vacio.setPrecio(request.getPrecio());
+            if (request.getCantidadVacio() != null) {
+                vacio.setStockActual(request.getCantidadVacio());
+            }
             Producto vacioGuardado = productoRepository.save(vacio);
             return List.of(mapToResponse(carga), mapToResponse(vacioGuardado));
         }
@@ -181,11 +187,7 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public Integer obtenerStockVacioDisponible(Long productoCargaId) {
         Producto productoCarga = findProductoById(productoCargaId);
-        return productoRepository
-                .findEquivalentePorTipoNombreYEstado(
-                        productoCarga.getTipo(), productoCarga.getNombre(), EstadoProducto.VACIO)
-                .map(Producto::getStockActual)
-                .orElse(0);
+        return productoRepository.getStockTotalByTipoAndEstado(productoCarga.getTipo(), EstadoProducto.VACIO);
     }
 
     private Producto findProductoById(Long id) {

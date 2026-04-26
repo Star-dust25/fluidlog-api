@@ -27,21 +27,34 @@ export default function EditarProductoScreen() {
     nombre: string;
     descripcion: string;
     precio: string;
+    cantidadCarga: string;
+    cantidadVacio: string;
   }>();
 
   const [nombre, setNombre] = useState(params.nombre ?? "");
   const [descripcion, setDescripcion] = useState(params.descripcion ?? "");
   const [precio, setPrecio] = useState(params.precio ?? "");
+  const [cantidadCarga, setCantidadCarga] = useState(
+    params.cantidadCarga ?? "0",
+  );
+  const [cantidadVacio, setCantidadVacio] = useState(
+    params.cantidadVacio ?? "0",
+  );
   const [guardando, setGuardando] = useState(false);
   const [exitoso, setExitoso] = useState(false);
-  const [errors, setErrors] = useState<{ nombre?: string; precio?: string }>(
-    {},
-  );
+  const [errors, setErrors] = useState<{
+    nombre?: string;
+    precio?: string;
+    cantidadCarga?: string;
+    cantidadVacio?: string;
+  }>({});
 
   const [editOriginal, setEditOriginal] = useState({
     nombre: params.nombre ?? "",
     descripcion: params.descripcion ?? "",
     precio: params.precio ?? "",
+    cantidadCarga: params.cantidadCarga ?? "0",
+    cantidadVacio: params.cantidadVacio ?? "0",
   });
 
   const [showToast, setShowToast] = useState(false);
@@ -53,33 +66,59 @@ export default function EditarProductoScreen() {
         nombre: params.nombre ?? "",
         descripcion: params.descripcion ?? "",
         precio: params.precio ?? "",
+        cantidadCarga: params.cantidadCarga ?? "0",
+        cantidadVacio: params.cantidadVacio ?? "0",
       };
       setEditOriginal(orig);
       setNombre(orig.nombre);
       setDescripcion(orig.descripcion);
       setPrecio(orig.precio);
+      setCantidadCarga(orig.cantidadCarga);
+      setCantidadVacio(orig.cantidadVacio);
       setGuardando(false);
       setExitoso(false);
       setErrors({});
       setShowToast(false);
       slideAnim.setValue(-100);
-    }, [params.idCarga, params.nombre, params.descripcion, params.precio]),
+    }, [
+      params.idCarga,
+      params.nombre,
+      params.descripcion,
+      params.precio,
+      params.cantidadCarga,
+      params.cantidadVacio,
+    ]),
   );
 
   const hayEdicionesPendientes = useMemo(
     () =>
       nombre.trim() !== editOriginal.nombre ||
       descripcion.trim() !== editOriginal.descripcion ||
-      parseFloat(precio) !== parseFloat(editOriginal.precio),
-    [nombre, descripcion, precio, editOriginal],
+      parseFloat(precio) !== parseFloat(editOriginal.precio) ||
+      parseInt(cantidadCarga || "0", 10) !==
+        parseInt(editOriginal.cantidadCarga || "0", 10) ||
+      parseInt(cantidadVacio || "0", 10) !==
+        parseInt(editOriginal.cantidadVacio || "0", 10),
+    [nombre, descripcion, precio, cantidadCarga, cantidadVacio, editOriginal],
   );
 
   const handleGuardarEdicion = async () => {
-    const errs: { nombre?: string; precio?: string } = {};
+    const errs: {
+      nombre?: string;
+      precio?: string;
+      cantidadCarga?: string;
+      cantidadVacio?: string;
+    } = {};
     if (!nombre.trim()) errs.nombre = "El nombre es requerido";
     const precioNum = parseFloat(precio);
     if (!precio.trim() || isNaN(precioNum) || precioNum <= 0)
       errs.precio = "Ingresa un precio válido";
+    const cantidadCargaNum = parseInt(cantidadCarga || "0", 10);
+    const cantidadVacioNum = parseInt(cantidadVacio || "0", 10);
+    if (isNaN(cantidadCargaNum) || cantidadCargaNum < 0)
+      errs.cantidadCarga = "Ingresa una cantidad válida (mínimo 0)";
+    if (isNaN(cantidadVacioNum) || cantidadVacioNum < 0)
+      errs.cantidadVacio = "Ingresa una cantidad válida (mínimo 0)";
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
@@ -96,6 +135,8 @@ export default function EditarProductoScreen() {
           nombre: nombre.trim(),
           descripcion: descripcion.trim() || null,
           precio: precioNum,
+          cantidadCarga: cantidadCargaNum,
+          cantidadVacio: cantidadVacioNum,
         },
       });
       setExitoso(true);
@@ -213,6 +254,56 @@ export default function EditarProductoScreen() {
             />
             {errors.precio && (
               <Text style={styles.errorText}>{errors.precio}</Text>
+            )}
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>Cantidad (CARGA)</Text>
+            <TextInput
+              style={[
+                styles.input,
+                errors.cantidadCarga ? styles.inputError : null,
+                Platform.OS === "web"
+                  ? ({ outlineStyle: "none" } as any)
+                  : null,
+              ]}
+              placeholder="0"
+              placeholderTextColor="#9CA3AF"
+              value={cantidadCarga}
+              keyboardType="number-pad"
+              onChangeText={(t) => {
+                setCantidadCarga(t.replace(/[^0-9]/g, ""));
+                setErrors((e) => ({ ...e, cantidadCarga: undefined }));
+              }}
+              editable={!isBlocked}
+            />
+            {errors.cantidadCarga && (
+              <Text style={styles.errorText}>{errors.cantidadCarga}</Text>
+            )}
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>Cantidad (VACÍO)</Text>
+            <TextInput
+              style={[
+                styles.input,
+                errors.cantidadVacio ? styles.inputError : null,
+                Platform.OS === "web"
+                  ? ({ outlineStyle: "none" } as any)
+                  : null,
+              ]}
+              placeholder="0"
+              placeholderTextColor="#9CA3AF"
+              value={cantidadVacio}
+              keyboardType="number-pad"
+              onChangeText={(t) => {
+                setCantidadVacio(t.replace(/[^0-9]/g, ""));
+                setErrors((e) => ({ ...e, cantidadVacio: undefined }));
+              }}
+              editable={!isBlocked}
+            />
+            {errors.cantidadVacio && (
+              <Text style={styles.errorText}>{errors.cantidadVacio}</Text>
             )}
           </View>
         </View>

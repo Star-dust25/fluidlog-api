@@ -1,10 +1,10 @@
-import { Platform } from "react-native";
+const API_BASE_URL_FROM_ENV = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
+const DEFAULT_SERVER_API_BASE_URL = "http://92.112.176.81:8080/api";
 
-export const API_BASE_URL = __DEV__
-  ? Platform.OS === "web"
-    ? "http://92.112.176.81:8080/api"
-    : "http://192.168.1.14:8080/api"
-  : "http://92.112.176.81:8080/api";
+export const API_BASE_URL =
+  API_BASE_URL_FROM_ENV && API_BASE_URL_FROM_ENV.length > 0
+    ? API_BASE_URL_FROM_ENV
+    : DEFAULT_SERVER_API_BASE_URL;
 
 export const API_ENDPOINTS = {
   LOGIN: "/auth/login",

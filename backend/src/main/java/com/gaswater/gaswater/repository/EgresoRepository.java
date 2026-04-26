@@ -13,20 +13,24 @@ import java.util.Optional;
 
 public interface EgresoRepository extends JpaRepository<Egreso, Long> {
 
-        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "proveedor", "empleado", "usuarioRegistro" })
+        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
+                        "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e ORDER BY e.fechaEgreso DESC")
         List<Egreso> findAllWithDetails();
 
-        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "proveedor", "empleado", "usuarioRegistro" })
+        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
+                        "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e WHERE e.id = :id")
         Optional<Egreso> findByIdWithDetails(@Param("id") Long id);
 
-        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "proveedor", "empleado", "usuarioRegistro" })
+        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
+                        "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e WHERE e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
         List<Egreso> findByFechaEgresoBetween(@Param("inicio") LocalDateTime inicio,
                         @Param("fin") LocalDateTime fin);
 
-        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "proveedor", "empleado", "usuarioRegistro" })
+        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
+                        "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e WHERE e.tipo = :tipo ORDER BY e.fechaEgreso DESC")
         List<Egreso> findByTipo(@Param("tipo") TipoEgreso tipo);
 
@@ -34,7 +38,8 @@ public interface EgresoRepository extends JpaRepository<Egreso, Long> {
         BigDecimal getTotalEgresosPorPeriodo(@Param("inicio") LocalDateTime inicio,
                         @Param("fin") LocalDateTime fin);
 
-        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "proveedor", "empleado", "usuarioRegistro" })
+        @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
+                        "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e WHERE e.tipo = :tipo " +
                         "AND e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
         List<Egreso> findEgresosByTipoAndPeriodo(@Param("tipo") TipoEgreso tipo,

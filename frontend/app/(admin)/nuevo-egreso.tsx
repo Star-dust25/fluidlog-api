@@ -64,6 +64,7 @@ interface Empleado {
 interface ProductoCatalogo {
   id: number;
   nombre: string;
+  tipo: string;
   precio: number;
   precioEnvase: number;
   stockActual: number;
@@ -72,6 +73,7 @@ interface ProductoCatalogo {
 interface ItemCompra {
   productoId: number;
   productoNombre: string;
+  productoTipo: string;
   cantidad: number;
   precioUnitario: number;
   precioEnvase: number;
@@ -189,18 +191,46 @@ export default function NuevoEgresoScreen() {
     [carrito],
   );
 
+  const canjePorTipo = useMemo(() => {
+    const acumulado: Record<
+      string,
+      { solicitado: number; disponible: number }
+    > = {};
+
+    for (const item of carrito) {
+      if (!acumulado[item.productoTipo]) {
+        acumulado[item.productoTipo] = {
+          solicitado: 0,
+          disponible: item.stockVaciosDisponibles,
+        };
+      }
+
+      acumulado[item.productoTipo].solicitado += item.cantidadCanje;
+      acumulado[item.productoTipo].disponible = Math.max(
+        acumulado[item.productoTipo].disponible,
+        item.stockVaciosDisponibles,
+      );
+    }
+
+    return acumulado;
+  }, [carrito]);
+
   const puedeGuardarEgreso = useMemo(() => {
     if (tipo === "COMPRA_PRODUCTOS") {
       const hayEnvaseSinPrecio = carrito.some((i) => {
         const cantidadSinCanje = i.cantidad - i.cantidadCanje;
         return cantidadSinCanje > 0 && (!i.precioEnvase || i.precioEnvase <= 0);
       });
+      const hayCanjeExcedido = Object.values(canjePorTipo).some(
+        ({ solicitado, disponible }) => solicitado > disponible,
+      );
       const hayCantidadVacia = carrito.some(
         (i) => cantidadesTexto[i.productoId] === "",
       );
       return (
         carrito.length > 0 &&
         !hayEnvaseSinPrecio &&
+        !hayCanjeExcedido &&
         !hayCantidadVacia &&
         !carrito.some((i) => i.precioUnitario <= 0) &&
         (esProveedorNuevo
@@ -214,6 +244,7 @@ export default function NuevoEgresoScreen() {
   }, [
     tipo,
     carrito,
+    canjePorTipo,
     cantidadesTexto,
     esProveedorNuevo,
     provNuevoNombre,
@@ -345,6 +376,7 @@ export default function NuevoEgresoScreen() {
       {
         productoId: prod.id,
         productoNombre: prod.nombre,
+        productoTipo: prod.tipo,
         cantidad: 1,
         precioUnitario: prod.precio,
         precioEnvase: getPrecioEnvaseDefault(prod),
@@ -488,6 +520,16 @@ export default function NuevoEgresoScreen() {
         if (!proveedorSel) e.proveedor = "Selecciona un proveedor.";
       }
       if (carrito.length === 0) e.carrito = "Agrega al menos un producto.";
+      const tipoExcedido = Object.entries(canjePorTipo).find(
+        ([, data]) => data.solicitado > data.disponible,
+      );
+      if (tipoExcedido) {
+        const [tipoProducto, data] = tipoExcedido;
+        e.carrito =
+          tipoProducto === "BIDON_AGUA"
+            ? `Canje excedido en bidones: solicitaste ${data.solicitado} y solo hay ${data.disponible} vacíos disponibles.`
+            : `Canje excedido en balones: solicitaste ${data.solicitado} y solo hay ${data.disponible} vacíos disponibles.`;
+      }
       if (carrito.some((i) => i.precioUnitario <= 0))
         e.precios = "Todos los precios deben ser mayores a 0.";
     } else if (tipo === "SUELDO_EMPLEADO") {
@@ -1029,7 +1071,7 @@ export default function NuevoEgresoScreen() {
                               {item.productoNombre}
                             </Text>
                             <Text style={styles.carritoStock}>
-                              Carga: {item.stockCarga} · Vacíos:{" "}
+                              Carga: {item.stockCarga} · Vacíos por tipo:{" "}
                               {item.stockVaciosDisponibles}
                             </Text>
                           </View>
@@ -1261,7 +1303,7 @@ export default function NuevoEgresoScreen() {
                               </View>
                               <Text style={styles.parcialAviso}>
                                 Solo tienes {item.stockVaciosDisponibles}{" "}
-                                envases vacíos disponibles
+                                envases vacíos disponibles para este tipo
                               </Text>
                             </>
                           )}

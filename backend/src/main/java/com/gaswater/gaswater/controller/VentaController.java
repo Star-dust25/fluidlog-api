@@ -76,4 +76,10 @@ public class VentaController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin) {
         return ResponseEntity.ok(ventaService.obtenerTotalPorPeriodo(inicio, fin));
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        ventaService.eliminar(id);
+        return ResponseEntity.noContent().build();
+    }
 }

@@ -58,6 +58,7 @@ interface ItemCarrito {
   productoNombre: string;
   cantidad: number;
   precioUnitario: number;
+  precioInventario: number;
   precioEnvase: number;
   entregaEnvaseVacio: boolean;
   stockActual: number;
@@ -134,6 +135,9 @@ export default function NuevaVentaScreen() {
   const [busquedaProducto, setBusquedaProducto] = useState("");
   const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+  const [preciosUnitarioTexto, setPreciosUnitarioTexto] = useState<
+    Record<number, string>
+  >({});
   const [preciosEnvaseTexto, setPreciosEnvaseTexto] = useState<
     Record<number, string>
   >({});
@@ -316,6 +320,7 @@ export default function NuevaVentaScreen() {
         productoNombre: producto.nombre,
         cantidad: 1,
         precioUnitario: producto.precio,
+        precioInventario: producto.precio,
         precioEnvase: getPrecioEnvase(producto),
         entregaEnvaseVacio: true,
         stockActual: producto.stockActual,
@@ -378,6 +383,11 @@ export default function NuevaVentaScreen() {
       delete next[productoId];
       return next;
     });
+    setPreciosUnitarioTexto((prev) => {
+      const next = { ...prev };
+      delete next[productoId];
+      return next;
+    });
   };
 
   const toggleCanje = (productoId: number) => {
@@ -397,6 +407,18 @@ export default function NuevaVentaScreen() {
       prev.map((i) =>
         i.productoId === productoId
           ? { ...i, precioEnvase: parseFloat(cleaned) || 0 }
+          : i,
+      ),
+    );
+  };
+
+  const actualizarPrecioUnitario = (productoId: number, texto: string) => {
+    const cleaned = texto.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    setPreciosUnitarioTexto((prev) => ({ ...prev, [productoId]: cleaned }));
+    setCarrito((prev) =>
+      prev.map((i) =>
+        i.productoId === productoId
+          ? { ...i, precioUnitario: parseFloat(cleaned) || 0 }
           : i,
       ),
     );
@@ -478,6 +500,7 @@ export default function NuevaVentaScreen() {
   const hayEnvaseInvalido = carrito.some(
     (i) => !i.entregaEnvaseVacio && i.precioEnvase === 0,
   );
+  const hayPrecioUnitarioInvalido = carrito.some((i) => i.precioUnitario <= 0);
   const puedeGuardar =
     clienteValido &&
     carrito.length > 0 &&
@@ -486,12 +509,16 @@ export default function NuevaVentaScreen() {
     !clienteYaExiste &&
     telefonoValido &&
     !hayEnvaseInvalido &&
+    !hayPrecioUnitarioInvalido &&
     (tipoVenta !== "CREDITO" || fechaVencimiento.length > 0);
   const isBlocked = isSaving || ventaExitosa;
 
   const limpiarFormulario = () => {
     resetCliente();
     setCarrito([]);
+    setCantidadesTexto({});
+    setPreciosUnitarioTexto({});
+    setPreciosEnvaseTexto({});
     setBusquedaProducto("");
     setMostrarCatalogo(false);
     setTipoVenta("CONTADO");
@@ -586,6 +613,11 @@ export default function NuevaVentaScreen() {
           },
         });
 
+        setCarrito([]);
+        setCantidadesTexto({});
+        setPreciosUnitarioTexto({});
+        setPreciosEnvaseTexto({});
+
         setVentaExitosa(true);
         setShowSuccessToast(true);
         setTimeout(() => router.replace(ventasRoute), 2800);
@@ -633,11 +665,17 @@ export default function NuevaVentaScreen() {
           detalles: carrito.map((i) => ({
             productoId: i.productoId,
             cantidad: i.cantidad,
+            precioUnitario: i.precioUnitario,
             canje: i.entregaEnvaseVacio,
             precioEnvaseAplicado: i.entregaEnvaseVacio ? 0 : i.precioEnvase,
           })),
         },
       });
+
+      setCarrito([]);
+      setCantidadesTexto({});
+      setPreciosUnitarioTexto({});
+      setPreciosEnvaseTexto({});
 
       setVentaExitosa(true);
       setShowSuccessToast(true);
@@ -1132,12 +1170,14 @@ export default function NuevaVentaScreen() {
                         numberOfLines={2}
                       >
                         {item.productoNombre}
+                        <Text style={styles.carritoNombreBase}>
+                          {` (Base S/ ${item.precioInventario.toFixed(2)})`}
+                        </Text>
                       </Text>
                       <Text
                         style={[styles.precioUnit, esPC && { fontSize: 15 }]}
                       >
-                        Precio Unitario: S/ {item.precioUnitario.toFixed(2)} |
-                        Carga: {item.stockActual}
+                        Carga disponible: {item.stockActual}
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -1157,6 +1197,52 @@ export default function NuevaVentaScreen() {
                   </View>
 
                   <View style={styles.qtyPriceRow}>
+                    <View style={styles.precioEditableCol}>
+                      <View style={styles.precioEditableHeader}>
+                        <Text style={styles.precioEditableLabel}>
+                          Precio Unitario
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.precioInputWrapper,
+                          esPC && styles.precioInputWrapperPC,
+                          item.precioUnitario <= 0 &&
+                            styles.precioInputWrapperError,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.precioInputPrefixWrap,
+                            esPC && styles.precioInputPrefixWrapPC,
+                          ]}
+                        >
+                          <Text style={styles.precioInputPrefix}>S/</Text>
+                        </View>
+                        <TextInput
+                          style={[
+                            styles.precioInput,
+                            noOutline,
+                            esPC && styles.precioInputPC,
+                          ]}
+                          value={
+                            preciosUnitarioTexto[item.productoId] !== undefined
+                              ? preciosUnitarioTexto[item.productoId]
+                              : item.precioUnitario > 0
+                                ? String(item.precioUnitario)
+                                : ""
+                          }
+                          onChangeText={(t) =>
+                            actualizarPrecioUnitario(item.productoId, t)
+                          }
+                          keyboardType="decimal-pad"
+                          placeholder="0.00"
+                          placeholderTextColor="#9CA3AF"
+                          editable={!isBlocked}
+                        />
+                      </View>
+                    </View>
+
                     <View style={styles.vntaQtyCol}>
                       <Text style={styles.vntaQtyLabel}>Cant.</Text>
                       <View style={styles.cantidadRow}>
@@ -1612,6 +1698,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   carritoNombre: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
+  carritoNombreBase: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
   eliminarBtn: { padding: 6 },
   precioUnit: { fontSize: 13, color: "#6B7280", fontWeight: "500" },
   qtyPriceRow: {
@@ -1620,6 +1711,70 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 10,
   },
+  precioEditableCol: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 3,
+    width: 168,
+  },
+  precioEditableHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  precioEditableLabel: {
+    fontSize: 12,
+    color: "#374151",
+    fontWeight: "600",
+  },
+  precioEditableHint: {
+    fontSize: 10,
+    color: "#315762",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    backgroundColor: "#EEF4F5",
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  precioInputWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    height: 44,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+  },
+  precioInputWrapperPC: { height: 50 },
+  precioInputPrefixWrap: {
+    height: 44,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F3F4F6",
+    borderRightWidth: 1,
+    borderRightColor: "#D1D5DB",
+  },
+  precioInputPrefixWrapPC: { height: 50 },
+  precioInputPrefix: { fontSize: 13, fontWeight: "700", color: "#315762" },
+  precioInput: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#111827",
+    flex: 0,
+    height: 44,
+    paddingVertical: 0,
+    paddingHorizontal: 10,
+    width: 78,
+    textAlign: "left",
+  },
+  precioInputPC: { height: 50, fontSize: 16 },
+  precioInputWrapperError: { borderColor: "#EF4444", borderWidth: 1.5 },
+  precioErrorText: { fontSize: 12, color: "#EF4444", marginTop: 2 },
   vntaQtyCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   vntaQtyLabel: {
     fontSize: 11,

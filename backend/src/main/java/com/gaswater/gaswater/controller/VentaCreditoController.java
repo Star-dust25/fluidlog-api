@@ -70,4 +70,10 @@ public class VentaCreditoController {
         ventaCreditoService.actualizarVencidos();
         return ResponseEntity.ok().build();
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        ventaCreditoService.eliminar(id);
+        return ResponseEntity.noContent().build();
+    }
 }

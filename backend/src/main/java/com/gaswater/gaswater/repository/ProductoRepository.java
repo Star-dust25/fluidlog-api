@@ -18,6 +18,8 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
         List<Producto> findByEstadoAndActivoTrue(EstadoProducto estado);
 
+        List<Producto> findByTipoAndEstadoAndActivoTrue(TipoProducto tipo, EstadoProducto estado);
+
         List<Producto> findByStockActualLessThanAndActivoTrue(Integer stockMinimo);
 
         @Query("SELECT p FROM Producto p WHERE p.activo = true " +
@@ -34,5 +36,11 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
         Optional<Producto> findEquivalentePorTipoNombreYEstado(
                         @Param("tipo") TipoProducto tipo,
                         @Param("nombre") String nombre,
+                        @Param("estado") EstadoProducto estado);
+
+        @Query("SELECT COALESCE(SUM(p.stockActual), 0) FROM Producto p " +
+                        "WHERE p.tipo = :tipo AND p.estado = :estado AND p.activo = true")
+        Integer getStockTotalByTipoAndEstado(
+                        @Param("tipo") TipoProducto tipo,
                         @Param("estado") EstadoProducto estado);
 }

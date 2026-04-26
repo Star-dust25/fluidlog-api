@@ -32,6 +32,11 @@ public class DetalleEgreso {
     @NotNull(message = "El producto es obligatorio")
     private Producto producto;
 
+    // Marca VACIO origen usada en compra multimarca (opcional).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "producto_origen_id")
+    private Producto productoOrigen;
+
     @NotNull(message = "La cantidad es obligatoria")
     @Min(value = 1, message = "La cantidad debe ser al menos 1")
     @Column(nullable = false)
