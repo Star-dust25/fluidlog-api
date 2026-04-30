@@ -1,3 +1,4 @@
+import DateTimePicker from "@react-native-community/datetimepicker";
 import React, {
   useCallback,
   useEffect,
@@ -22,10 +23,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import ConfirmarCambioTipoModal from "@/components/modals/ConfirmarCambioTipoModal";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
-import ConfirmarCambioTipoModal from "@/components/modals/ConfirmarCambioTipoModal";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const noOutline =
   Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
@@ -110,6 +111,8 @@ const tipoLabel = (tipo: TipoCompra): string =>
   tipo === "BIDON_AGUA" ? "Bidones de Agua" : "Balones de Gas";
 
 export default function CompraMultimarcaScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
   const esPC = width > 768;
 
@@ -839,7 +842,7 @@ export default function CompraMultimarcaScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.tabInactive : colors.primary}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Compra Multimarca</Text>
@@ -860,7 +863,7 @@ export default function CompraMultimarcaScreen() {
             <Text style={styles.sectionTitle}>Proveedor</Text>
 
             <View style={styles.inputRow}>
-              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <Ionicons name="search-outline" size={16} color={colors.textMuted} />
               <TextInput
                 style={[styles.inputInline, noOutline]}
                 value={queryProveedor}
@@ -932,7 +935,7 @@ export default function CompraMultimarcaScreen() {
               <Ionicons
                 name={esProveedorNuevo ? "checkbox" : "square-outline"}
                 size={20}
-                color={esProveedorNuevo ? "#315762" : "#9CA3AF"}
+                color={esProveedorNuevo ? colors.primary : "#9CA3AF"}
               />
               <Text style={styles.checkLabel}>Registrar proveedor nuevo</Text>
             </TouchableOpacity>
@@ -988,7 +991,7 @@ export default function CompraMultimarcaScreen() {
             <Text style={styles.sectionTitle}>Fecha</Text>
             {Platform.OS === "web" ? (
               <View style={styles.dateButton}>
-                <Ionicons name="calendar-outline" size={18} color="#315762" />
+                <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
                 <input
                   type="date"
                   value={formatToYMD(fecha)}
@@ -1012,7 +1015,7 @@ export default function CompraMultimarcaScreen() {
                       border: "none",
                       outline: "none",
                       fontSize: 15,
-                      color: "#111827",
+                      color: "#FFFFFF",
                       backgroundColor: "transparent",
                     } as any
                   }
@@ -1024,7 +1027,7 @@ export default function CompraMultimarcaScreen() {
                   style={styles.dateButton}
                   onPress={() => setShowDatePicker(true)}
                 >
-                  <Ionicons name="calendar-outline" size={18} color="#315762" />
+                  <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
                   <Text style={styles.dateButtonText}>
                     {formatoFechaAmigable(fecha)}
                   </Text>
@@ -1089,7 +1092,7 @@ export default function CompraMultimarcaScreen() {
             </View>
 
             <View style={styles.inputRow}>
-              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <Ionicons name="search-outline" size={16} color={colors.textMuted} />
               <TextInput
                 style={[styles.inputInline, noOutline]}
                 value={queryVacios}
@@ -1140,7 +1143,7 @@ export default function CompraMultimarcaScreen() {
                       <Ionicons
                         name="add-circle-outline"
                         size={20}
-                        color="#315762"
+                        color="#FFFFFF"
                       />
                     </TouchableOpacity>
                   ))}
@@ -1226,7 +1229,7 @@ export default function CompraMultimarcaScreen() {
                               <Ionicons
                                 name="remove"
                                 size={18}
-                                color="#315762"
+                                color="#FFFFFF"
                               />
                             </TouchableOpacity>
                             <TextInput
@@ -1284,7 +1287,7 @@ export default function CompraMultimarcaScreen() {
                               }
                               disabled={guardando}
                             >
-                              <Ionicons name="add" size={18} color="#315762" />
+                              <Ionicons name="add" size={18} color="#FFFFFF" />
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -1543,7 +1546,7 @@ export default function CompraMultimarcaScreen() {
                 : "Selecciona una única marca a recibir del tipo elegido."}
             </Text>
             {loadingCatalogo ? (
-              <ActivityIndicator color="#315762" />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
               <>
                 <View
@@ -1552,7 +1555,7 @@ export default function CompraMultimarcaScreen() {
                     errores.carrito ? styles.inputRowError : null,
                   ]}
                 >
-                  <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+                  <Ionicons name="search-outline" size={16} color={colors.textMuted} />
                   <TextInput
                     style={[styles.inputInline, noOutline]}
                     value={queryCatalogo}
@@ -1615,7 +1618,7 @@ export default function CompraMultimarcaScreen() {
                           <Ionicons
                             name="add-circle-outline"
                             size={20}
-                            color="#315762"
+                            color="#FFFFFF"
                           />
                         </TouchableOpacity>
                       ))}
@@ -1831,6 +1834,7 @@ export default function CompraMultimarcaScreen() {
               </View>
             </View>
           )}
+          <View style={{ height: 120 }} />
         </View>
       </ScrollView>
 
@@ -1885,35 +1889,36 @@ export default function CompraMultimarcaScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
+const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, paddingTop: 0 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
+  backButton: { padding: 4 },
+  headerTitle: { fontSize: 20, fontWeight: "bold", color: colors.text },
   scroll: { flex: 1 },
   scrollContent: {},
   formInner: { padding: 16, gap: 12 },
   formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.border,
     gap: 10,
   },
   sectionTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#315762",
+    color: "#FFFFFF",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -1924,120 +1929,120 @@ const styles = StyleSheet.create({
   tipoSwitchBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
     minHeight: 38,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     paddingHorizontal: 8,
   },
   tipoSwitchBtnActive: {
-    borderColor: "#315762",
-    backgroundColor: "#EAF2F4",
+    borderColor: colors.primary,
+    backgroundColor: isDark ? colors.surfaceAlt : "#EAF2F4",
   },
   tipoSwitchText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#6B7280",
+    color: colors.textMuted,
   },
   tipoSwitchTextActive: {
-    color: "#315762",
+    color: "#FFFFFF",
   },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 10,
     height: 44,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  inputRowError: { borderColor: "#EF4444" },
+  inputRowError: { borderColor: colors.error },
   inputInline: {
     flex: 1,
     fontSize: 14,
-    color: "#111827",
+    color: colors.text,
     paddingVertical: 0,
   },
   dropdown: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.borderStrong,
     borderRadius: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   dropdownItem: {
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.divider,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  dropdownText: { fontSize: 14, fontWeight: "600", color: "#111827" },
-  dropdownSub: { fontSize: 12, color: "#6B7280" },
+  dropdownText: { fontSize: 14, fontWeight: "600", color: colors.text },
+  dropdownSub: { fontSize: 12, color: colors.textSecondary },
   entregasList: { gap: 8 },
   entregaItem: {
     gap: 10,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   entregaTopRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  entregaNombre: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  entregaMeta: { fontSize: 12, color: "#6B7280" },
+  entregaNombre: { fontSize: 14, fontWeight: "700", color: colors.text },
+  entregaMeta: { fontSize: 12, color: colors.textSecondary },
   entregaQtyWrap: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#86EFAC",
+    borderColor: colors.success,
     borderRadius: 6,
     paddingHorizontal: 8,
     minHeight: 34,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   entregaQtyInput: {
     width: 44,
     textAlign: "right",
     fontSize: 14,
     fontWeight: "700",
-    color: "#166534",
+    color: colors.success,
     padding: 0,
   },
   entregaQtySuffix: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#166534",
+    color: colors.success,
     marginLeft: 4,
   },
-  emptyHintText: { fontSize: 12, color: "#6B7280", fontWeight: "500" },
+  emptyHintText: { fontSize: 12, color: colors.textMuted, fontWeight: "500" },
   checkRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     marginTop: 2,
   },
-  checkLabel: { fontSize: 13, color: "#374151", fontWeight: "600" },
+  checkLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
   nuevoProveedorBox: { gap: 8, marginTop: 2 },
   input: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 10,
     height: 44,
     fontSize: 14,
-    color: "#111827",
-    backgroundColor: "#FFFFFF",
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   inputMultiline: {
     minHeight: 72,
@@ -2049,16 +2054,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 10,
     height: 44,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  dateButtonText: { fontSize: 14, color: "#111827", flex: 1 },
+  dateButtonText: { fontSize: 14, color: colors.text, flex: 1 },
   carritoItem: {
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.divider,
     paddingTop: 14,
     gap: 10,
   },
@@ -2070,13 +2075,13 @@ const styles = StyleSheet.create({
   },
   carritoStock: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     marginTop: 2,
     fontWeight: "500",
   },
   itemHeaderRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  carritoNombre: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  carritoSubText: { fontSize: 12, color: "#6B7280", marginTop: 2 },
+  carritoNombre: { fontSize: 15, fontWeight: "700", color: colors.text },
+  carritoSubText: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   eliminarBtn: { padding: 6 },
   qtyPriceRow: {
     flexDirection: "row",
@@ -2087,7 +2092,7 @@ const styles = StyleSheet.create({
   precioCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   precioLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     fontWeight: "600",
     letterSpacing: 0.3,
   },
@@ -2095,13 +2100,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     overflow: "hidden",
   },
   cantidadBtn: {
     padding: 10,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
     width: 40,
@@ -2110,7 +2115,7 @@ const styles = StyleSheet.create({
   cantidadValor: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.text,
     width: 80,
     textAlign: "center",
     paddingHorizontal: 2,
@@ -2119,55 +2124,55 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 8,
     height: 40,
     width: 110,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     gap: 4,
     overflow: "hidden",
   },
-  precioPrefix: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  precioPrefix: { fontSize: 13, fontWeight: "700", color: colors.textSecondary },
   precioInput: {
     flex: 1,
     minWidth: 0,
     fontSize: 14,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.text,
     padding: 0,
     textAlign: "right",
   },
   subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
   subtotalLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     fontWeight: "600",
     letterSpacing: 0.3,
   },
-  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#315762" },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
 
   envaseCard: {
     borderWidth: 1.5,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 10,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? colors.surfaceAlt : "#FFFBEB",
     padding: 10,
     gap: 8,
   },
   envaseCardCanjeTotal: {
     borderWidth: 1.5,
-    borderColor: "#86EFAC",
+    borderColor: colors.success,
     borderRadius: 10,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: isDark ? colors.surfaceAlt : "#F0FDF4",
     padding: 10,
     gap: 8,
   },
   envaseCardCanjeParcial: {
     borderWidth: 1.5,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 10,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? colors.surfaceAlt : "#FFFBEB",
     padding: 10,
     gap: 8,
   },
@@ -2180,41 +2185,41 @@ const styles = StyleSheet.create({
   envaseCardTitle: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warning,
     letterSpacing: 0.3,
   },
-  envaseCardTitleCanje: { color: "#166534" },
-  envaseCardTitleParcial: { color: "#92400E" },
+  envaseCardTitleCanje: { color: colors.success },
+  envaseCardTitleParcial: { color: colors.warning },
   canjeBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#DCFCE7",
+    backgroundColor: isDark ? colors.surface : "#DCFCE7",
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: "#166534" },
+  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: colors.success },
   canjeBadgeParcial: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: isDark ? colors.surface : "#FEF3C7",
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  canjeBadgeParcialText: { fontSize: 11, fontWeight: "700", color: "#92400E" },
+  canjeBadgeParcialText: { fontSize: 11, fontWeight: "700", color: colors.warning },
   envaseCardPrecioRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  envaseCardLabel: { fontSize: 13, color: "#92400E", fontWeight: "500" },
-  envaseCardLabelCanje: { color: "#166534" },
+  envaseCardLabel: { fontSize: 13, color: colors.warning, fontWeight: "500" },
+  envaseCardLabelCanje: { color: colors.success },
   envasePrecioTachado: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.textMuted,
     textDecorationLine: "line-through",
     fontWeight: "600",
   },
@@ -2222,19 +2227,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     gap: 4,
     overflow: "hidden",
   },
-  envasePrefix: { fontSize: 13, fontWeight: "700", color: "#92400E" },
+  envasePrefix: { fontSize: 13, fontWeight: "700", color: colors.warning },
   envaseInput: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warning,
     minWidth: 0,
     width: 70,
     padding: 0,
@@ -2242,18 +2247,18 @@ const styles = StyleSheet.create({
   },
   envasePrecioAviso: {
     fontSize: 11,
-    color: "#EF4444",
+    color: colors.error,
     fontWeight: "600",
     marginTop: 3,
     marginLeft: 2,
   },
-  envaseInputError: { borderColor: "#EF4444", color: "#EF4444" },
-  parcialLineLabel: { fontSize: 13, color: "#374151", fontWeight: "500" },
-  parcialLineValCanje: { fontSize: 13, fontWeight: "700", color: "#166534" },
-  parcialLineValAmber: { fontSize: 13, fontWeight: "700", color: "#D97706" },
+  envaseInputError: { borderColor: colors.error, color: colors.error },
+  parcialLineLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "500" },
+  parcialLineValCanje: { fontSize: 13, fontWeight: "700", color: colors.success },
+  parcialLineValAmber: { fontSize: 13, fontWeight: "700", color: colors.warning },
   parcialAviso: {
     fontSize: 11,
-    color: "#92400E",
+    color: colors.warning,
     fontWeight: "600",
     marginTop: 2,
   },
@@ -2271,12 +2276,12 @@ const styles = StyleSheet.create({
   },
   envaseCardToggleText: {
     fontSize: 13,
-    color: "#374151",
+    color: colors.textSecondary,
     fontWeight: "500",
     flexShrink: 1,
   },
   priceSummary: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     borderRadius: 8,
     padding: 10,
     gap: 5,
@@ -2288,33 +2293,33 @@ const styles = StyleSheet.create({
   },
   priceSummarySectionTitle: {
     fontSize: 11,
-    color: "#9CA3AF",
+    color: colors.textMuted,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.4,
     marginTop: 4,
     marginBottom: 2,
   },
-  priceSummaryLabel: { fontSize: 12, color: "#6B7280" },
-  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: "#374151" },
-  priceSummaryLabelAmber: { fontSize: 12, color: "#D97706", fontWeight: "500" },
-  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: "#D97706" },
-  priceSummaryLabelCanje: { fontSize: 12, color: "#166534", fontWeight: "500" },
-  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  priceSummaryLabel: { fontSize: 12, color: colors.textMuted },
+  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
+  priceSummaryLabelAmber: { fontSize: 12, color: colors.warning, fontWeight: "500" },
+  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: colors.warning },
+  priceSummaryLabelCanje: { fontSize: 12, color: colors.success, fontWeight: "500" },
+  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: colors.success },
   priceSummaryDivider: {
     height: 1,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.border,
     marginVertical: 3,
   },
-  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: "#111827" },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#315762" },
+  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: colors.text },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#FFFFFF" },
 
   inputsRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   inputColSmall: { minWidth: 170, flex: 1 },
   inputColMoney: { minWidth: 140, flex: 1 },
   inputLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     fontWeight: "700",
     textTransform: "uppercase",
     marginBottom: 5,
@@ -2324,9 +2329,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     paddingHorizontal: 4,
     minHeight: 42,
   },
@@ -2339,7 +2344,7 @@ const styles = StyleSheet.create({
   qtyInput: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.text,
     textAlign: "center",
     minWidth: 45,
     padding: 0,
@@ -2348,108 +2353,109 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 8,
     minHeight: 42,
     gap: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  moneyPrefix: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  moneyPrefix: { fontSize: 13, fontWeight: "700", color: colors.textSecondary },
   moneyInput: {
     flex: 1,
     fontSize: 14,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.text,
     textAlign: "right",
     padding: 0,
   },
   canjeBox: {
     borderWidth: 1,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 10,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? colors.surfaceAlt : "#FFFBEB",
     padding: 10,
     gap: 7,
   },
-  canjeBoxPartial: { borderColor: "#F59E0B" },
-  canjeBoxFull: { borderColor: "#86EFAC", backgroundColor: "#F0FDF4" },
+  canjeBoxPartial: { borderColor: colors.warning },
+  canjeBoxFull: { borderColor: colors.success, backgroundColor: isDark ? colors.surfaceAlt : "#F0FDF4" },
   canjeHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  canjeTitle: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  canjeTitle: { fontSize: 13, fontWeight: "700", color: colors.textSecondary },
   canjeRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  canjeLabel: { fontSize: 13, color: "#374151", fontWeight: "600" },
+  canjeLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
   canjeQtyWrap: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#86EFAC",
+    borderColor: colors.success,
     borderRadius: 6,
     paddingHorizontal: 8,
     minHeight: 34,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   canjeQtyInput: {
     width: 50,
     textAlign: "right",
     fontSize: 14,
     fontWeight: "700",
-    color: "#166534",
+    color: colors.success,
     padding: 0,
   },
   canjeQtySuffix: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#166534",
+    color: colors.success,
     marginLeft: 4,
   },
-  canjeHint: { fontSize: 11, color: "#166534", fontWeight: "600" },
-  canjeBreakdown: { fontSize: 11, color: "#6B7280", fontWeight: "500" },
+  canjeHint: { fontSize: 11, color: colors.success, fontWeight: "600" },
+  canjeBreakdown: { fontSize: 11, color: colors.textMuted, fontWeight: "500" },
   canjeSummaryRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  canjeSummaryLabel: { fontSize: 12, color: "#374151", fontWeight: "600" },
-  canjeSummaryVal: { fontSize: 12, color: "#166534", fontWeight: "700" },
-  canjeSummaryValAmber: { fontSize: 12, color: "#D97706", fontWeight: "700" },
+  canjeSummaryLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
+  canjeSummaryVal: { fontSize: 12, color: colors.success, fontWeight: "700" },
+  canjeSummaryValAmber: { fontSize: 12, color: colors.warning, fontWeight: "700" },
   itemTotalRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.border,
     paddingTop: 8,
   },
-  itemTotalLabel: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
-  itemTotalVal: { fontSize: 15, color: "#315762", fontWeight: "800" },
+  itemTotalLabel: { fontSize: 13, color: colors.textMuted, fontWeight: "700" },
+  itemTotalVal: { fontSize: 15, color: "#FFFFFF", fontWeight: "800" },
   totalCard: {
     marginTop: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 2,
-    borderColor: "#315762",
+    borderColor: colors.primary,
   },
-  totalLabel: { fontSize: 14, fontWeight: "700", color: "#374151" },
-  totalValor: { fontSize: 24, fontWeight: "bold", color: "#315762" },
-  errorText: { color: "#EF4444", fontSize: 12, fontWeight: "600" },
+  totalLabel: { fontSize: 14, fontWeight: "700", color: colors.textSecondary },
+  totalValor: { fontSize: 24, fontWeight: "bold", color: "#FFFFFF" },
+  errorText: { color: colors.error, fontSize: 12, fontWeight: "600" },
   footer: {
     paddingTop: 16,
     paddingHorizontal: 16,
+    paddingBottom: 70,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
   },
   footerInner: { flexDirection: "row", gap: 12, flex: 1, minHeight: 52 },
   footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
@@ -2458,24 +2464,24 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.surfaceAlt,
   },
-  btnCancelarText: { fontSize: 14, fontWeight: "700", color: "#374151" },
+  btnCancelarText: { fontSize: 14, fontWeight: "700", color: colors.textSecondary },
   btnGuardar: {
     flex: 1.8,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#315762",
+    backgroundColor: colors.primary,
     paddingHorizontal: 8,
   },
-  btnGuardarDisabled: { opacity: 0.6 },
-  btnGuardarText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
+  btnGuardarDisabled: { opacity: 0.6, backgroundColor: colors.tabInactive },
+  btnGuardarText: { fontSize: 14, fontWeight: "700", color: colors.textOnPrimary },
   toast: {
     position: "absolute",
     top: 0,
     alignSelf: "center",
-    backgroundColor: "#10B981",
+    backgroundColor: colors.success,
     borderRadius: 12,
     paddingVertical: 16,
     paddingHorizontal: 20,
@@ -2489,5 +2495,5 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     zIndex: 9999,
   },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  toastText: { color: colors.textOnPrimary, fontSize: 15, fontWeight: "600" },
 });

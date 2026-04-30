@@ -24,6 +24,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { useFocusEffect, router } from "expo-router";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 type TipoEntidad = "CLIENTE" | "NEGOCIO_VECINO";
 type TipoMovimiento = "DAMOS_PRESTADO" | "RECIBIMOS_PRESTADO";
@@ -56,6 +58,11 @@ interface PrestamoEnvase {
 export default function NuevoPrestamoScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const inactivePrimary = isDark ? colors.textOnPrimary : colors.primary;
+  const inactiveDamos = isDark ? colors.textOnPrimary : colors.error;
+  const inactiveRecibimos = isDark ? colors.textOnPrimary : colors.success;
 
   const [guardando, setGuardando] = useState(false);
   const [exitoso, setExitoso] = useState(false);
@@ -254,7 +261,7 @@ export default function NuevoPrestamoScreen() {
           style={styles.backButton}
           disabled={isBlocked}
         >
-          <Ionicons name="arrow-back" size={24} color="#111827" />
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nuevo Préstamo</Text>
         <View style={{ width: 40 }} />
@@ -293,7 +300,11 @@ export default function NuevoPrestamoScreen() {
                             : "storefront-outline"
                         }
                         size={18}
-                        color={tipoEntidad === tipo ? "#FFFFFF" : "#315762"}
+                        color={
+                          tipoEntidad === tipo
+                            ? colors.textOnPrimary
+                            : inactivePrimary
+                        }
                       />
                       <Text
                         style={[
@@ -316,13 +327,13 @@ export default function NuevoPrestamoScreen() {
                 style={[
                   styles.input,
                   !!errorNombre && {
-                    borderColor: "#DC2626",
+                    borderColor: colors.error,
                     borderWidth: 1.5,
                   },
                   Platform.OS === "web" && ({ outlineStyle: "none" } as any),
                 ]}
                 placeholder="Nombre del cliente o negocio"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.tabInactive}
                 value={nombreEntidad}
                 onChangeText={(t) => {
                   setNombreEntidad(t);
@@ -360,7 +371,7 @@ export default function NuevoPrestamoScreen() {
                             <Ionicons
                               name="time-outline"
                               size={14}
-                              color="#9CA3AF"
+                              color={colors.tabInactive}
                               style={{ marginRight: 6 }}
                             />
                             <Text style={styles.productDropdownName}>
@@ -391,16 +402,16 @@ export default function NuevoPrestamoScreen() {
                     size={18}
                     color={
                       tipoMovimiento === "DAMOS_PRESTADO"
-                        ? "#FFFFFF"
-                        : "#DC2626"
+                        ? colors.textOnPrimary
+                        : inactiveDamos
                     }
                   />
                   <Text
                     style={[
                       styles.toggleBtnText,
                       tipoMovimiento === "DAMOS_PRESTADO"
-                        ? { color: "#FFFFFF" }
-                        : { color: "#DC2626" },
+                        ? { color: colors.textOnPrimary }
+                        : { color: inactiveDamos },
                     ]}
                   >
                     Nosotros damos
@@ -420,16 +431,16 @@ export default function NuevoPrestamoScreen() {
                     size={18}
                     color={
                       tipoMovimiento === "RECIBIMOS_PRESTADO"
-                        ? "#FFFFFF"
-                        : "#059669"
+                        ? colors.textOnPrimary
+                        : inactiveRecibimos
                     }
                   />
                   <Text
                     style={[
                       styles.toggleBtnText,
                       tipoMovimiento === "RECIBIMOS_PRESTADO"
-                        ? { color: "#FFFFFF" }
-                        : { color: "#059669" },
+                        ? { color: colors.textOnPrimary }
+                        : { color: inactiveRecibimos },
                     ]}
                   >
                     Nosotros recibimos
@@ -459,13 +470,13 @@ export default function NuevoPrestamoScreen() {
                     <Ionicons
                       name="close-circle-outline"
                       size={22}
-                      color="#9CA3AF"
+                      color={colors.tabInactive}
                     />
                   </TouchableOpacity>
                 </View>
               ) : cargandoProductos ? (
                 <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color="#315762" />
+                  <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.loadingText}>Cargando...</Text>
                 </View>
               ) : (
@@ -477,7 +488,7 @@ export default function NuevoPrestamoScreen() {
                         ({ outlineStyle: "none" } as any),
                     ]}
                     placeholder="Buscar producto..."
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.tabInactive}
                     value={searchProducto}
                     onChangeText={setSearchProducto}
                     editable={!isBlocked}
@@ -537,7 +548,7 @@ export default function NuevoPrestamoScreen() {
                   Platform.OS === "web" && ({ outlineStyle: "none" } as any),
                 ]}
                 placeholder="1"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.tabInactive}
                 value={cantidad}
                 onChangeText={(t) => setCantidad(t.replace(/[^0-9]/g, ""))}
                 keyboardType="number-pad"
@@ -548,7 +559,7 @@ export default function NuevoPrestamoScreen() {
                   style={{
                     fontSize: 12,
                     marginTop: 4,
-                    color: stockExcedido ? "#DC2626" : "#6B7280",
+                    color: stockExcedido ? colors.error : colors.textMuted,
                   }}
                 >
                   {stockExcedido
@@ -568,7 +579,7 @@ export default function NuevoPrestamoScreen() {
                   Platform.OS === "web" && ({ outlineStyle: "none" } as any),
                 ]}
                 placeholder="Notas adicionales (opcional)"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.tabInactive}
                 value={observaciones}
                 onChangeText={setObservaciones}
                 multiline
@@ -597,10 +608,14 @@ export default function NuevoPrestamoScreen() {
             disabled={btnDisabled}
           >
             {guardando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <>
-                <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                <Ionicons
+                  name="checkmark-circle"
+                  size={18}
+                  color={colors.textOnPrimary}
+                />
                 <Text style={styles.btnGuardarText}>Registrar</Text>
               </>
             )}
@@ -618,7 +633,11 @@ export default function NuevoPrestamoScreen() {
           ]}
         >
           <View style={styles.toastContent}>
-            <Ionicons name="checkmark-circle" size={22} color="#FFFFFF" />
+            <Ionicons
+              name="checkmark-circle"
+              size={22}
+              color={colors.textOnPrimary}
+            />
             <Text style={styles.toastText}>
               Préstamo registrado correctamente
             </Text>
@@ -629,163 +648,184 @@ export default function NuevoPrestamoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  scrollContent: { paddingBottom: 120 },
-  formInner: { padding: 16, gap: 18 },
-  formInnerPC: { maxWidth: 700, alignSelf: "center", width: "100%" },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 8 },
-  input: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: "#111827",
-  },
-  inputMultiline: { height: 80, textAlignVertical: "top" },
-  inputError: {
-    fontSize: 12,
-    color: "#DC2626",
-    marginTop: 4,
-    fontWeight: "500",
-  },
-  toggleRow: { flexDirection: "row", gap: 10 },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 2,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingVertical: 12,
-  },
-  toggleBtnActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  toggleBtnRed: { backgroundColor: "#DC2626", borderColor: "#DC2626" },
-  toggleBtnGreen: { backgroundColor: "#059669", borderColor: "#059669" },
-  toggleBtnText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  toggleBtnTextActive: { color: "#FFFFFF" },
-  selectedProductChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F9FAFB",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    padding: 12,
-    gap: 8,
-  },
-  selectedProductChipName: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  selectedProductChipMeta: { fontSize: 12, color: "#6B7280", marginTop: 3 },
-  loadingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 12,
-  },
-  loadingText: { fontSize: 13, color: "#6B7280" },
-  productDropdown: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    maxHeight: 260,
-    marginTop: 4,
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-  },
-  productDropdownItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  productDropdownName: { fontSize: 14, fontWeight: "600", color: "#111827" },
-  productDropdownMeta: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  noResults: {
-    padding: 14,
-    textAlign: "center",
-    color: "#9CA3AF",
-    fontSize: 13,
-  },
-  footer: {
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  footerInner: {
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  footerInnerPC: { maxWidth: 700, alignSelf: "center", width: "100%" },
-  btnCancelar: {
-    flex: 1,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#6B7280" },
-  btnGuardar: {
-    flex: 2,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#10B981",
-    borderRadius: 8,
-    paddingVertical: 14,
-  },
-  btnDisabled: { opacity: 0.6 },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toastContainer: {
-    position: "absolute",
-    top: 0,
-    left: 16,
-    right: 16,
-    zIndex: 1000,
-    alignItems: "center",
-  },
-  toastContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 12,
-    backgroundColor: "#059669",
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    maxWidth: 380,
-    width: "100%",
-  },
-  toastText: { fontSize: 14, fontWeight: "600", color: "#FFFFFF", flex: 1 },
-});
+const createStyles = (c: ThemePalette, isDark: boolean) => {
+  const textPrimary = isDark ? c.textOnPrimary : c.text;
+  const textSecondary = isDark ? c.textOnPrimary : c.textSecondary;
+  const textMuted = isDark ? c.textOnPrimary : c.textMuted;
+  const actionText = isDark ? c.textOnPrimary : c.primary;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    backButton: { padding: 4 },
+    headerTitle: { fontSize: 20, fontWeight: "bold", color: textPrimary },
+    scrollContent: { paddingBottom: 160 },
+    formInner: { padding: 16, gap: 18 },
+    formInnerPC: { maxWidth: 700, alignSelf: "center", width: "100%" },
+    label: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textSecondary,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: textPrimary,
+    },
+    inputMultiline: { height: 80, textAlignVertical: "top" },
+    inputError: {
+      fontSize: 12,
+      color: c.error,
+      marginTop: 4,
+      fontWeight: "500",
+    },
+    toggleRow: { flexDirection: "row", gap: 10 },
+    toggleBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: c.surface,
+      borderWidth: 2,
+      borderColor: c.border,
+      borderRadius: 8,
+      paddingVertical: 12,
+    },
+    toggleBtnActive: { backgroundColor: c.primary, borderColor: c.primary },
+    toggleBtnRed: { backgroundColor: c.error, borderColor: c.error },
+    toggleBtnGreen: { backgroundColor: c.success, borderColor: c.success },
+    toggleBtnText: { fontSize: 13, fontWeight: "600", color: actionText },
+    toggleBtnTextActive: { color: c.textOnPrimary },
+    selectedProductChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      padding: 12,
+      gap: 8,
+    },
+    selectedProductChipName: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: textPrimary,
+    },
+    selectedProductChipMeta: { fontSize: 12, color: textMuted, marginTop: 3 },
+    loadingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      padding: 12,
+    },
+    loadingText: { fontSize: 13, color: textMuted },
+    productDropdown: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+      maxHeight: 260,
+      marginTop: 4,
+      elevation: 4,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+    },
+    productDropdownItem: {
+      padding: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+    },
+    productDropdownName: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textPrimary,
+    },
+    productDropdownMeta: { fontSize: 12, color: textMuted, marginTop: 2 },
+    noResults: {
+      padding: 14,
+      textAlign: "center",
+      color: c.tabInactive,
+      fontSize: 13,
+    },
+    footer: {
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    footerInner: {
+      flexDirection: "row",
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 16,
+    },
+    footerInnerPC: { maxWidth: 700, alignSelf: "center", width: "100%" },
+    btnCancelar: {
+      flex: 1,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 8,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    btnCancelarText: { fontSize: 15, fontWeight: "600", color: textMuted },
+    btnGuardar: {
+      flex: 2,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: c.success,
+      borderRadius: 8,
+      paddingVertical: 14,
+    },
+    btnDisabled: { opacity: 0.6 },
+    btnGuardarText: { fontSize: 15, fontWeight: "600", color: c.textOnPrimary },
+    toastContainer: {
+      position: "absolute",
+      top: 0,
+      left: 16,
+      right: 16,
+      zIndex: 1000,
+      alignItems: "center",
+    },
+    toastContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderRadius: 12,
+      backgroundColor: c.success,
+      elevation: 8,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.25,
+      shadowRadius: 6,
+      maxWidth: 380,
+      width: "100%",
+    },
+    toastText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: c.textOnPrimary,
+      flex: 1,
+    },
+  });
+};

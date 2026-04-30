@@ -29,6 +29,8 @@ import {
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { useFocusEffect, router } from "expo-router";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 interface Cliente {
   id: number;
@@ -79,6 +81,8 @@ const limpiarNombreDisplay = (nombre: string): string =>
 
 export default function PersonalScreen() {
   const { width } = useWindowDimensions();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const esPC = width > 768;
   const [activeTab, setActiveTab] = useState<TabType>("clientes");
   const [clientes, setClientes] = useState<ClienteDisplay[]>([]);
@@ -86,10 +90,6 @@ export default function PersonalScreen() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [dataLoaded, setDataLoaded] = useState({
-    clientes: false,
-    empleados: false,
-  });
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastAnim = useRef(new Animated.Value(-100)).current;
@@ -97,7 +97,6 @@ export default function PersonalScreen() {
     useState(false);
   const [clienteParaConfirmar, setClienteParaConfirmar] =
     useState<ClienteDisplay | null>(null);
-  const [menuAbiertoId, setMenuAbiertoId] = useState<number | null>(null);
   const [modalFiltrosVisible, setModalFiltrosVisible] = useState(false);
   const [filtroTipoCliente, setFiltroTipoCliente] = useState<
     "TODOS" | "CONTADO" | "CREDITO"
@@ -201,8 +200,8 @@ export default function PersonalScreen() {
       .sort((a, b) =>
         hayNumeros
           ? limpiarNombreDisplay(a.nombreCompleto).localeCompare(
-              limpiarNombreDisplay(b.nombreCompleto),
-            )
+            limpiarNombreDisplay(b.nombreCompleto),
+          )
           : 0,
       );
   }, [empleados, filtroEstadoEmpleado, searchQuery]);
@@ -228,14 +227,13 @@ export default function PersonalScreen() {
         activo: c.activo,
         tipo: "CREDITO" as const,
       }));
-      const sorted = [...clientesNormales, ...clientesCredito].sort((a, b) => {
+      const mapped = [...clientesNormales, ...clientesCredito].sort((a, b) => {
         const fa = a.fechaRegistro ? new Date(a.fechaRegistro).getTime() : 0;
         const fb = b.fechaRegistro ? new Date(b.fechaRegistro).getTime() : 0;
         return fb - fa;
       });
       if (!isActiveRef.current) return;
-      setClientes(sorted);
-      setDataLoaded((prev) => ({ ...prev, clientes: true }));
+      setClientes(mapped);
       hasClientesRef.current = true;
     } catch {
       if (isActiveRef.current)
@@ -251,7 +249,6 @@ export default function PersonalScreen() {
       const data = await apiClient<Empleado[]>(API_ENDPOINTS.EMPLEADOS);
       if (!isActiveRef.current) return;
       setEmpleados(data);
-      setDataLoaded((prev) => ({ ...prev, empleados: true }));
       hasEmpleadosRef.current = true;
     } catch {
       if (isActiveRef.current)
@@ -264,7 +261,6 @@ export default function PersonalScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     setSearchQuery("");
-    setMenuAbiertoId(null);
     if (activeTab === "clientes") await cargarClientes();
     else await cargarEmpleados();
     setRefreshing(false);
@@ -599,7 +595,7 @@ export default function PersonalScreen() {
               >
                 <Text
                   style={[
-                    { fontSize: 13, fontWeight: "700", color: "#315762" },
+                    { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
                     esPC && { fontSize: 14 },
                   ]}
                 >
@@ -808,7 +804,7 @@ export default function PersonalScreen() {
                 }}
               >
                 <Text
-                  style={{ fontSize: 16, fontWeight: "700", color: "#315762" }}
+                  style={{ fontSize: 16, fontWeight: "700", color: "#FFFFFF" }}
                 >
                   S/ {item.sueldo.toFixed(2)}
                 </Text>
@@ -839,13 +835,20 @@ export default function PersonalScreen() {
               if (activeTab !== "clientes") {
                 setActiveTab("clientes");
                 setSearchQuery("");
-                setMenuAbiertoId(null);
               }
             }}
           >
             <FaSolidUsersCogIcon
               size={20}
-              color={activeTab === "clientes" ? "#315762" : "#9CA3AF"}
+              color={
+                activeTab === "clientes"
+                  ? isDark
+                    ? colors.textOnPrimary
+                    : colors.primary
+                  : isDark
+                    ? colors.textMuted
+                    : "#9CA3AF"
+              }
             />
             <Text
               style={[
@@ -862,14 +865,21 @@ export default function PersonalScreen() {
               if (activeTab !== "empleados") {
                 setActiveTab("empleados");
                 setSearchQuery("");
-                setMenuAbiertoId(null);
                 cargarEmpleados(hasEmpleadosRef.current);
               }
             }}
           >
             <HealthiconsHealthWorkerFormIcon
               size={20}
-              color={activeTab === "empleados" ? "#315762" : "#9CA3AF"}
+              color={
+                activeTab === "empleados"
+                  ? isDark
+                    ? colors.textOnPrimary
+                    : colors.primary
+                  : isDark
+                    ? colors.textMuted
+                    : "#9CA3AF"
+              }
             />
             <Text
               style={[
@@ -909,7 +919,6 @@ export default function PersonalScreen() {
               value={searchQuery}
               onChangeText={(text) => {
                 setSearchQuery(text);
-                setMenuAbiertoId(null);
               }}
             />
             {searchQuery.length > 0 && (
@@ -922,13 +931,17 @@ export default function PersonalScreen() {
             style={styles.filtrosBtnCompacto}
             onPress={() => setModalFiltrosVisible(true)}
           >
-            <Ionicons name="options-outline" size={17} color="#315762" />
+            <Ionicons
+              name="options-outline"
+              size={17}
+              color={isDark ? colors.textOnPrimary : colors.primary}
+            />
             <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
             {(filtroTipoCliente !== "TODOS" ||
               filtroEstadoCliente !== "TODOS" ||
               filtroEstadoEmpleado !== "TODOS") && (
-              <View style={styles.filtrosBadge} />
-            )}
+                <View style={styles.filtrosBadge} />
+              )}
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.addButton}
@@ -938,14 +951,14 @@ export default function PersonalScreen() {
               else router.push("/(admin)/nuevo-empleado");
             }}
           >
-            <Ionicons name="add" size={24} color="#FFFFFF" />
+            <Ionicons name="add" size={24} color={isDark ? colors.background : "#FFFFFF"} />
           </TouchableOpacity>
         </View>
       </View>
 
       {loading && clientes.length === 0 && !refreshing ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#315762" />
+          <ActivityIndicator size="large" color={colors.textOnPrimary} />
         </View>
       ) : esPC ? (
         <ScrollView
@@ -955,7 +968,7 @@ export default function PersonalScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={["#315762"]}
+              colors={[colors.primary]}
             />
           }
         >
@@ -1017,7 +1030,7 @@ export default function PersonalScreen() {
                   <Ionicons
                     name="chevron-back"
                     size={16}
-                    color={currentPageClientes === 1 ? "#D1D5DB" : "#315762"}
+                    color={currentPageClientes === 1 ? "#D1D5DB" : colors.primary}
                   />
                   <Text
                     style={[
@@ -1059,7 +1072,7 @@ export default function PersonalScreen() {
                     color={
                       currentPageClientes === totalPagesClientes
                         ? "#D1D5DB"
-                        : "#315762"
+                        : colors.primary
                     }
                   />
                 </TouchableOpacity>
@@ -1075,17 +1088,28 @@ export default function PersonalScreen() {
               keyExtractor={(item) => `${item.tipo}-${item.id}`}
               renderItem={renderClienteItem}
               contentContainerStyle={styles.listContent}
-              onScrollBeginDrag={() => setMenuAbiertoId(null)}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
                   onRefresh={onRefresh}
-                  colors={["#315762"]}
+                  colors={[colors.primary]}
                 />
               }
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
-                  <Ionicons name="person-outline" size={64} color="#D1D5DB" />
+                  <Ionicons
+                    name="people-outline"
+                    size={20}
+                    color={
+                      activeTab === "clientes"
+                        ? isDark
+                          ? colors.textOnPrimary
+                          : colors.primary
+                        : isDark
+                          ? colors.textMuted
+                          : "#9CA3AF"
+                    }
+                  />
                   <Text style={styles.emptyText}>
                     {searchQuery
                       ? "No se encontraron clientes"
@@ -1108,14 +1132,14 @@ export default function PersonalScreen() {
                         name="chevron-back"
                         size={16}
                         color={
-                          currentPageClientes === 1 ? "#D1D5DB" : "#315762"
+                          currentPageClientes === 1 ? "#D1D5DB" : colors.primary
                         }
                       />
                       <Text
                         style={[
                           styles.pageBtnText,
                           currentPageClientes === 1 &&
-                            styles.pageBtnTextDisabled,
+                          styles.pageBtnTextDisabled,
                         ]}
                       >
                         Anterior
@@ -1130,14 +1154,14 @@ export default function PersonalScreen() {
                       style={[
                         styles.pageBtn,
                         currentPageClientes === totalPagesClientes &&
-                          styles.pageBtnDisabled,
+                        styles.pageBtnDisabled,
                       ]}
                     >
                       <Text
                         style={[
                           styles.pageBtnText,
                           currentPageClientes === totalPagesClientes &&
-                            styles.pageBtnTextDisabled,
+                          styles.pageBtnTextDisabled,
                         ]}
                       >
                         Siguiente
@@ -1148,7 +1172,7 @@ export default function PersonalScreen() {
                         color={
                           currentPageClientes === totalPagesClientes
                             ? "#D1D5DB"
-                            : "#315762"
+                            : colors.primary
                         }
                       />
                     </TouchableOpacity>
@@ -1163,20 +1187,27 @@ export default function PersonalScreen() {
                 keyExtractor={(item) => item.id.toString()}
                 renderItem={renderEmpleadoItem}
                 contentContainerStyle={styles.listContent}
-                onScrollBeginDrag={() => setMenuAbiertoId(null)}
                 refreshControl={
                   <RefreshControl
                     refreshing={refreshing}
                     onRefresh={onRefresh}
-                    colors={["#315762"]}
+                    colors={[colors.primary]}
                   />
                 }
                 ListEmptyComponent={
                   <View style={styles.emptyContainer}>
                     <Ionicons
                       name="briefcase-outline"
-                      size={64}
-                      color="#D1D5DB"
+                      size={20}
+                      color={
+                        activeTab === "empleados"
+                          ? isDark
+                            ? colors.textOnPrimary
+                            : colors.primary
+                          : isDark
+                            ? colors.textMuted
+                            : "#9CA3AF"
+                      }
                     />
                     <Text style={styles.emptyText}>
                       {searchQuery
@@ -1204,23 +1235,13 @@ export default function PersonalScreen() {
               { paddingVertical: 28, paddingHorizontal: 24 },
             ]}
           >
-            <Ionicons
-              name={
-                clienteParaConfirmar?.activo
-                  ? "close-circle-outline"
-                  : "checkmark-circle-outline"
-              }
-              size={48}
-              color={clienteParaConfirmar?.activo ? "#EF4444" : "#10B981"}
-              style={{ alignSelf: "center", marginBottom: 12 }}
-            />
-            <Text style={[styles.modalTitle, { marginTop: 4 }]}>
+            <Text style={[styles.modalTitle, { marginTop: 4, fontSize: 24 }]}>
               ¿Cambiar estado?
             </Text>
             <Text
               style={[
                 styles.modalMessage,
-                { textAlign: "center", marginTop: 8 },
+                { textAlign: "center", marginTop: 12, fontSize: 18 },
               ]}
             >
               ¿Estás seguro de que deseas{" "}
@@ -1282,13 +1303,7 @@ export default function PersonalScreen() {
                 { paddingVertical: 28, paddingHorizontal: 24 },
               ]}
             >
-              <Ionicons
-                name="wallet-outline"
-                size={40}
-                color="#315762"
-                style={{ alignSelf: "center", marginBottom: 12 }}
-              />
-              <Text style={[styles.modalTitle, { marginBottom: 4 }]}>
+              <Text style={[styles.modalTitle, { marginBottom: 4, fontSize: 24 }]}>
                 Actualizar Sueldo
               </Text>
               <Text style={[styles.modalMessage, { marginBottom: 20 }]}>
@@ -1305,7 +1320,7 @@ export default function PersonalScreen() {
                     borderRadius: 8,
                     paddingHorizontal: 12,
                     paddingVertical: 10,
-                    backgroundColor: "#FFFFFF",
+                    backgroundColor: isDark ? colors.surfaceAlt : "#F3F4F6",
                   }}
                 >
                   <TextInput
@@ -1314,13 +1329,13 @@ export default function PersonalScreen() {
                         textAlign: "center",
                         fontSize: 20,
                         fontWeight: "700",
-                        color: "#111827",
+                        color: "#FFFFFF",
                         padding: 0,
                         margin: 0,
                         minWidth: 80,
                       },
                       Platform.OS === "web" &&
-                        ({ outlineStyle: "none" } as any),
+                      ({ outlineStyle: "none" } as any),
                     ]}
                     value={nuevoSueldo}
                     onChangeText={(text) =>
@@ -1368,23 +1383,13 @@ export default function PersonalScreen() {
               { paddingVertical: 28, paddingHorizontal: 24 },
             ]}
           >
-            <Ionicons
-              name={
-                empleadoParaConfirmar?.activo
-                  ? "close-circle-outline"
-                  : "checkmark-circle-outline"
-              }
-              size={48}
-              color={empleadoParaConfirmar?.activo ? "#EF4444" : "#10B981"}
-              style={{ alignSelf: "center", marginBottom: 12 }}
-            />
-            <Text style={[styles.modalTitle, { marginTop: 4 }]}>
+            <Text style={[styles.modalTitle, { marginTop: 4, fontSize: 24 }]}>
               ¿Cambiar estado?
             </Text>
             <Text
               style={[
                 styles.modalMessage,
-                { textAlign: "center", marginTop: 8 },
+                { textAlign: "center", marginTop: 12, fontSize: 18 },
               ]}
             >
               ¿Estás seguro de que deseas{" "}
@@ -1441,7 +1446,7 @@ export default function PersonalScreen() {
           }}
           onPress={() => setModalFiltrosVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+          <Pressable onPress={() => { }} style={styles.filtrosModalCard}>
             <View style={styles.filtrosModalHeader}>
               <Text style={styles.filtrosModalTitle}>Filtros</Text>
               <TouchableOpacity onPress={() => setModalFiltrosVisible(false)}>
@@ -1458,7 +1463,7 @@ export default function PersonalScreen() {
                       style={[
                         styles.filtroTipoBtn,
                         filtroTipoCliente === tipo &&
-                          styles.filtroTipoBtnActive,
+                        styles.filtroTipoBtnActive,
                       ]}
                       onPress={() => setFiltroTipoCliente(tipo)}
                     >
@@ -1466,7 +1471,7 @@ export default function PersonalScreen() {
                         style={[
                           styles.filtroTipoBtnText,
                           filtroTipoCliente === tipo &&
-                            styles.filtroTipoBtnTextActive,
+                          styles.filtroTipoBtnTextActive,
                         ]}
                       >
                         {tipo === "TODOS"
@@ -1486,7 +1491,7 @@ export default function PersonalScreen() {
                       style={[
                         styles.filtroTipoBtn,
                         filtroEstadoCliente === est &&
-                          styles.filtroTipoBtnActive,
+                        styles.filtroTipoBtnActive,
                       ]}
                       onPress={() => setFiltroEstadoCliente(est)}
                     >
@@ -1494,7 +1499,7 @@ export default function PersonalScreen() {
                         style={[
                           styles.filtroTipoBtnText,
                           filtroEstadoCliente === est &&
-                            styles.filtroTipoBtnTextActive,
+                          styles.filtroTipoBtnTextActive,
                         ]}
                       >
                         {est === "TODOS"
@@ -1518,7 +1523,7 @@ export default function PersonalScreen() {
                       style={[
                         styles.filtroTipoBtn,
                         filtroEstadoEmpleado === est &&
-                          styles.filtroTipoBtnActive,
+                        styles.filtroTipoBtnActive,
                       ]}
                       onPress={() => setFiltroEstadoEmpleado(est)}
                     >
@@ -1526,7 +1531,7 @@ export default function PersonalScreen() {
                         style={[
                           styles.filtroTipoBtnText,
                           filtroEstadoEmpleado === est &&
-                            styles.filtroTipoBtnTextActive,
+                          styles.filtroTipoBtnTextActive,
                         ]}
                       >
                         {est === "TODOS"
@@ -1567,314 +1572,325 @@ export default function PersonalScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6" },
-  tabsContainer: {
-    flexDirection: "row",
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 16,
-    gap: 8,
-  },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: "#315762" },
-  tabText: { fontSize: 15, fontWeight: "500", color: "#9CA3AF" },
-  tabTextActive: { color: "#315762", fontWeight: "600" },
-  searchContainerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: 16,
-    marginTop: 12,
-    gap: 8,
-  },
-  searchContainer: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    gap: 8,
-  },
-  addButton: {
-    backgroundColor: "#315762",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  searchIcon: { marginRight: 2 },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    color: "#111827",
-    padding: 0,
-    includeFontPadding: false,
-    textAlignVertical: "center",
-  },
-  centerContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  listContent: { padding: 10, flexGrow: 1 },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 11,
-    marginBottom: 8,
-    overflow: "hidden" as const,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  cardPCBorder: {
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#9CA3AF",
-    marginBottom: 6,
-    overflow: "hidden" as const,
-  },
-  cardInactive: { backgroundColor: "#F9FAFB", opacity: 0.6 },
-  cardRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  cardTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111827",
-    marginBottom: 2,
-  },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  badgeText: { fontSize: 11, fontWeight: "600" },
-  infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  infoText: { fontSize: 13, color: "#374151" },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 60,
-  },
-  emptyText: { fontSize: 16, color: "#9CA3AF", marginTop: 12 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  modalContent: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 24,
-    width: "100%",
-    maxWidth: 400,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#111827",
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  modalMessage: {
-    fontSize: 16,
-    color: "#374151",
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  modalButtons: { flexDirection: "row", gap: 12, marginTop: 8 },
-  modalButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  modalButtonCancel: { backgroundColor: "#F3F4F6" },
-  modalButtonCancelText: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  modalButtonConfirm: { backgroundColor: "#315762" },
-  modalButtonConfirmText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toast: {
-    position: "absolute",
-    top: 0,
-    alignSelf: "center",
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-  paginationRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginTop: 4,
-  },
-  pageBtn: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 26,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#315762",
-  },
-  pageBtnDisabled: { borderColor: "#D1D5DB" },
-  pageBtnText: { fontSize: 13, fontWeight: "600" as const, color: "#315762" },
-  pageBtnTextDisabled: { color: "#D1D5DB" },
-  pageInfo: { fontSize: 13, fontWeight: "500" as const, color: "#6B7280" },
-  filtrosBtnCompacto: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#315762",
-    backgroundColor: "#F0F9FF",
-    position: "relative",
-  },
-  filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  filtrosBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#EF4444",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-  filtrosModalLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#6B7280",
-    textTransform: "uppercase" as const,
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  filtrosChipsGroup: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 20,
-  },
-  filtrosLimpiarBtn: {
-    marginTop: 4,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    alignItems: "center" as const,
-  },
-  filtrosLimpiarText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  filtroTipoBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-  },
-  filtroTipoBtnActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  filtroTipoBtnText: { fontSize: 12, fontWeight: "600", color: "#6B7280" },
-  filtroTipoBtnTextActive: { color: "#FFFFFF" },
-  tabsContainerPC: { flexDirection: "column" },
-  tabsInner: { flex: 1, flexDirection: "row" },
-  tabsInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  searchContainerRowPC: {
-    flexDirection: "column",
-    marginHorizontal: 0,
-    marginTop: 0,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  searchContainerRowInner: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  searchContainerRowInnerPC: {
-    maxWidth: 1000,
-    alignSelf: "center",
-    width: "100%",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  pcGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-  },
-  pcGridItem: { width: "48%", marginBottom: 0 },
-  listContentPC: {
-    padding: 16,
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  paginationContainer: {
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  paginationInner: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  paginationInnerPC: {
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  filtrosModalCard: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    width: "100%",
-    maxWidth: 700,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 36,
-  },
-  filtrosModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-    marginBottom: 16,
-  },
-  filtrosModalTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
-});
+const createStyles = (colors: ThemePalette, isDark: boolean) => {
+  const c = colors;
+  const textPrimary = isDark ? colors.textOnPrimary : c.text;
+  const textSecondary = isDark ? colors.textOnPrimary : c.textSecondary;
+  const textMuted = isDark ? colors.textOnPrimary : c.textMuted;
+  const actionText = isDark ? colors.textOnPrimary : colors.primary;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    tabsContainer: {
+      flexDirection: "row",
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+    },
+    tab: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 16,
+      gap: 8,
+    },
+    tabActive: { borderBottomWidth: 2, borderBottomColor: actionText },
+    tabText: { fontSize: 15, fontWeight: "500", color: textMuted },
+    tabTextActive: { color: textPrimary, fontWeight: "600" },
+    searchContainerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginHorizontal: 16,
+      marginTop: 12,
+      gap: 8,
+    },
+    searchContainer: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      gap: 8,
+    },
+    addButton: {
+      backgroundColor: isDark ? "#FFFFFF" : colors.primary,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    searchIcon: { marginRight: 2 },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      lineHeight: 18,
+      color: textPrimary,
+      padding: 0,
+      includeFontPadding: false,
+      textAlignVertical: "center",
+    },
+    centerContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+    listContent: { padding: 10, flexGrow: 1 },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      padding: 11,
+      marginBottom: 8,
+      overflow: "hidden" as const,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.15,
+      shadowRadius: 2,
+      elevation: 2,
+    },
+    cardPCBorder: {
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: 6,
+      overflow: "hidden" as const,
+    },
+    cardInactive: { backgroundColor: c.surfaceAlt, opacity: 0.6 },
+    cardRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    statusDot: { width: 8, height: 8, borderRadius: 4 },
+    cardTitle: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textPrimary,
+      marginBottom: 2,
+    },
+    badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+    badgeText: { fontSize: 11, fontWeight: "600" },
+    infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    infoText: { fontSize: 13, color: textMuted },
+    emptyContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingVertical: 60,
+    },
+    emptyText: { fontSize: 16, color: textMuted, marginTop: 12 },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: c.overlay,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 20,
+    },
+    modalContent: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      width: "85%",
+      maxWidth: 340,
+      paddingHorizontal: 24,
+      paddingTop: 48,
+      paddingBottom: 36,
+    },
+    modalTitle: {
+      fontSize: 24,
+      fontWeight: "bold",
+      color: textPrimary,
+      marginBottom: 16,
+      textAlign: "center",
+    },
+    modalMessage: {
+      fontSize: 18,
+      color: textSecondary,
+      marginBottom: 32,
+      lineHeight: 26,
+      textAlign: "center",
+    },
+    modalButtons: { flexDirection: "row", gap: 12, marginTop: 8 },
+    modalButton: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      alignItems: "center",
+    },
+    modalButtonCancel: { backgroundColor: c.surfaceAlt },
+    modalButtonCancelText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    modalButtonConfirm: { backgroundColor: colors.primary },
+    modalButtonConfirmText: { fontSize: 16, fontWeight: "600", color: c.textOnPrimary },
+    toast: {
+      position: "absolute",
+      top: 1,
+      alignSelf: "center",
+      backgroundColor: c.success,
+      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      elevation: 8,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    toastText: { color: c.textOnPrimary, fontSize: 15, fontWeight: "600" },
+    paginationRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      marginTop: 4,
+    },
+    pageBtn: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 26,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    pageBtnDisabled: { borderColor: c.divider },
+    pageBtnText: { fontSize: 13, fontWeight: "600" as const, color: textPrimary },
+    pageBtnTextDisabled: { color: c.textMuted },
+    pageInfo: { fontSize: 13, fontWeight: "500" as const, color: textSecondary },
+    filtrosBtnCompacto: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: isDark ? colors.textMuted : colors.border,
+      backgroundColor: c.surface,
+      position: "relative",
+    },
+    filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: textPrimary },
+    filtrosBadge: {
+      position: "absolute",
+      top: -4,
+      right: -4,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: c.error,
+      borderWidth: 1.5,
+      borderColor: c.surface,
+    },
+    filtrosModalLabel: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: textSecondary,
+      textTransform: "uppercase" as const,
+      letterSpacing: 0.5,
+      marginBottom: 12,
+    },
+    filtrosChipsGroup: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 20,
+    },
+    filtrosLimpiarBtn: {
+      marginTop: 8,
+      paddingVertical: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: "center" as const,
+    },
+    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    filtroTipoBtn: {
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surfaceAlt,
+    },
+    filtroTipoBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    filtroTipoBtnText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    filtroTipoBtnTextActive: { color: c.textOnPrimary },
+    tabsContainerPC: { flexDirection: "column" },
+    tabsInner: { flex: 1, flexDirection: "row" },
+    tabsInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    searchContainerRowPC: {
+      flexDirection: "column",
+      marginHorizontal: 0,
+      marginTop: 0,
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+    },
+    searchContainerRowInner: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    searchContainerRowInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center",
+      width: "100%",
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+    },
+    pcGrid: {
+      flexDirection: "row" as const,
+      flexWrap: "wrap" as const,
+      justifyContent: "space-between" as const,
+      gap: 10,
+    },
+    pcGridItem: { width: "48%", marginBottom: 0 },
+    listContentPC: {
+      padding: 16,
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    paginationContainer: {
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.divider,
+    },
+    paginationInner: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      justifyContent: "space-between" as const,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+    },
+    paginationInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    filtrosModalCard: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      width: "100%",
+      maxWidth: 700,
+      alignSelf: "center",
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 36,
+    },
+    filtrosModalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+      marginBottom: 16,
+    },
+    filtrosModalTitle: { fontSize: 22, fontWeight: "700", color: textPrimary },
+  });
+};

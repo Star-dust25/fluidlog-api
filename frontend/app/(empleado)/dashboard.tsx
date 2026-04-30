@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useFocusEffect } from "expo-router";
 import { apiClient } from "@/services/apiClient";
 import { API_ENDPOINTS } from "@/constants/api";
@@ -23,6 +24,7 @@ interface EmpleadoDashboardData {
 }
 
 export default function EmpleadoDashboard() {
+  const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const [loading, setLoading] = useState(true);
@@ -55,14 +57,14 @@ export default function EmpleadoDashboard() {
 
   return (
     <ScrollView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.surfaceAlt }]}
       contentContainerStyle={{ paddingBottom: 0, flexGrow: 1 }}
       showsVerticalScrollIndicator={false}
     >
       <ResponsiveWrapper style={styles.content}>
         {loading && data === null ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#315762" />
+            <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
           <View
@@ -127,7 +129,7 @@ export default function EmpleadoDashboard() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#EFEFEF" },
+  container: { flex: 1 },
   content: { padding: 19 },
   statsSection: { gap: 12 },
   statsSectionGrid: {

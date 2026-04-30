@@ -24,6 +24,8 @@ import { AlContadoIcon, ACreditoIcon } from "@/components/ui/custom-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { router, useFocusEffect } from "expo-router";
+import { useTheme } from "@/contexts/ThemeContext";
+import { ThemePalette } from "@/constants/colors";
 
 interface Cliente {
   id: number;
@@ -40,6 +42,8 @@ const noOutline =
   Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
 
 export default function NuevoClienteScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
   const esPC = width > 768;
 
@@ -68,7 +72,7 @@ export default function NuevoClienteScreen() {
       slideAnim.setValue(-100);
       Animated.sequence([
         Animated.timing(slideAnim, {
-          toValue: 60,
+          toValue: 0,
           duration: 400,
           useNativeDriver: true,
         }),
@@ -219,7 +223,7 @@ export default function NuevoClienteScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.textMuted : colors.text}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nuevo Cliente</Text>
@@ -246,7 +250,7 @@ export default function NuevoClienteScreen() {
               >
                 <AlContadoIcon
                   size={18}
-                  color={tipoClienteNuevo === "CONTADO" ? "#fff" : "#315762"}
+                  color={tipoClienteNuevo === "CONTADO" ? (isDark ? "#000" : "#fff") : colors.primary}
                 />
                 <Text
                   style={[
@@ -269,7 +273,7 @@ export default function NuevoClienteScreen() {
               >
                 <ACreditoIcon
                   size={18}
-                  color={tipoClienteNuevo === "CREDITO" ? "#fff" : "#315762"}
+                  color={tipoClienteNuevo === "CREDITO" ? (isDark ? "#000" : "#fff") : colors.primary}
                 />
                 <Text
                   style={[
@@ -297,7 +301,7 @@ export default function NuevoClienteScreen() {
                   value={clienteNombreCompleto}
                   onChangeText={setClienteNombreCompleto}
                   placeholder="Ej: Tony Stark / Stark Industries"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                   autoCapitalize="words"
                   editable={!isBlocked}
                 />
@@ -321,7 +325,7 @@ export default function NuevoClienteScreen() {
                     setClienteTelefono(text.replace(/[^0-9]/g, ""))
                   }
                   placeholder="Ej: 987654321"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="phone-pad"
                   maxLength={9}
                   editable={!isBlocked}
@@ -343,7 +347,7 @@ export default function NuevoClienteScreen() {
                   value={clienteCreditoNombre}
                   onChangeText={setClienteCreditoNombre}
                   placeholder="Ej: Bruce Wayne / Wayne Enterprises"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                   autoCapitalize="words"
                   editable={!isBlocked}
                 />
@@ -367,7 +371,7 @@ export default function NuevoClienteScreen() {
                     setClienteCreditoTelefono(text.replace(/[^0-9]/g, ""))
                   }
                   placeholder="Ej: 987654321"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="phone-pad"
                   maxLength={9}
                   editable={!isBlocked}
@@ -399,7 +403,7 @@ export default function NuevoClienteScreen() {
             disabled={!puedeGuardarCliente || isBlocked}
           >
             {guardando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.btnGuardarText}>Guardar</Text>
             )}
@@ -409,9 +413,9 @@ export default function NuevoClienteScreen() {
 
       {showToast && (
         <Animated.View
-          style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
+          style={[styles.toastContainer, { transform: [{ translateY: slideAnim }] }]}
         >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Ionicons name="checkmark-circle" size={24} color={colors.textOnPrimary} />
           <Text style={styles.toastText}>Cliente registrado correctamente</Text>
         </Animated.View>
       )}
@@ -419,115 +423,122 @@ export default function NuevoClienteScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  scroll: { flex: 1 },
-  scrollContent: {},
-  formInner: { padding: 16, gap: 12 },
-  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  tipoClienteContainer: {
-    marginBottom: 4,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  tipoClienteLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 12,
-  },
-  tipoClienteButtons: { flexDirection: "row", gap: 12 },
-  tipoClienteButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#315762",
-    backgroundColor: "#FFFFFF",
-  },
-  tipoClienteButtonActive: { backgroundColor: "#315762" },
-  tipoClienteButtonText: { fontSize: 14, fontWeight: "600", color: "#315762" },
-  tipoClienteButtonTextActive: { color: "#FFFFFF" },
-  formContainer: { marginBottom: 20 },
-  formField: { marginBottom: 16 },
-  formLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 6,
-  },
-  formInput: {
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: "#111827",
-    backgroundColor: "#FFFFFF",
-  },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-  },
-  footerInner: { flexDirection: "row", gap: 12 },
-  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  btnCancelar: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#F3F4F6",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  btnGuardar: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#315762",
-  },
-  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toast: {
-    position: "absolute",
-    top: 0,
-    alignSelf: "center",
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-});
+const createStyles = (c: ThemePalette, isDark: boolean) => {
+  const textPrimary = c.text;
+  const textSecondary = c.textSecondary;
+  const highlightColor = c.primary;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+    },
+    backButton: { padding: 4 },
+    headerTitle: { fontSize: 20, fontWeight: "bold", color: textPrimary },
+    scroll: { flex: 1 },
+    scrollContent: {},
+    formInner: { padding: 16, gap: 12 },
+    formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    tipoClienteContainer: {
+      marginBottom: 4,
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    tipoClienteLabel: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textSecondary,
+      marginBottom: 12,
+    },
+    tipoClienteButtons: { flexDirection: "row", gap: 12 },
+    tipoClienteButton: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: highlightColor,
+      backgroundColor: "transparent",
+    },
+    tipoClienteButtonActive: { backgroundColor: highlightColor },
+    tipoClienteButtonText: { fontSize: 14, fontWeight: "600", color: highlightColor },
+    tipoClienteButtonTextActive: { color: c.textOnPrimary },
+    formContainer: { marginBottom: 20 },
+    formField: { marginBottom: 16 },
+    formLabel: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textSecondary,
+      marginBottom: 8,
+    },
+    formInput: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 16,
+      color: textPrimary,
+      backgroundColor: c.surface,
+    },
+    footer: {
+      borderTopWidth: 1,
+      borderTopColor: c.divider,
+      backgroundColor: c.surface,
+      padding: 16,
+    },
+    footerInner: { flexDirection: "row", gap: 12 },
+    footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    btnCancelar: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 12,
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    btnCancelarText: { fontSize: 15, fontWeight: "600", color: textSecondary },
+    btnGuardar: {
+      flex: 2,
+      paddingVertical: 14,
+      borderRadius: 12,
+      alignItems: "center",
+      backgroundColor: highlightColor,
+    },
+    btnGuardarDisabled: { backgroundColor: c.borderStrong, opacity: 0.5 },
+    btnGuardarText: { fontSize: 15, fontWeight: "700", color: c.textOnPrimary },
+    toastContainer: {
+      position: "absolute",
+      top: 16,
+      alignSelf: "center",
+      backgroundColor: c.success,
+      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 24,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      elevation: 8,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    toastText: { color: c.textOnPrimary, fontSize: 15, fontWeight: "600" },
+  });
+};

@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@/contexts/ThemeContext';
 import Card from './Card';
 
 interface StatsCardProps {
@@ -26,20 +27,22 @@ export default function StatsCard({
   valueSize,
   titleSize,
 }: StatsCardProps) {
-  const getIconBackgroundColor = () => {
+  const { colors } = useTheme();
+
+  const getIconBg = () => {
     switch (color) {
       case 'primary':
-        return '#315762';
+        return colors.primary;
       case 'success':
-        return '#10B981';
+        return colors.success;
       case 'warning':
-        return '#F59E0B';
+        return colors.warning;
       case 'error':
-        return '#EF4444';
+        return colors.error;
       case 'secondary':
-        return '#2563EB';
+        return colors.info;
       default:
-        return '#315762';
+        return colors.primary;
     }
   };
 
@@ -47,16 +50,32 @@ export default function StatsCard({
     <Card style={styles.container}>
       <View style={styles.content}>
         <View style={styles.textContainer}>
-          <Text style={[styles.title, titleSize ? { fontSize: titleSize } : undefined]}>
+          <Text
+            style={[
+              styles.title,
+              { color: colors.textMuted },
+              titleSize ? { fontSize: titleSize } : undefined,
+            ]}
+          >
             {title}
           </Text>
-          <Text style={[styles.value, valueSize ? { fontSize: valueSize } : undefined]}>{value}</Text>
+          <Text
+            style={[
+              styles.value,
+              { color: colors.text },
+              valueSize ? { fontSize: valueSize } : undefined,
+            ]}
+          >
+            {value}
+          </Text>
           {subtitle && (
-            <Text style={styles.subtitle}>{subtitle}</Text>
+            <Text style={[styles.subtitle, { color: colors.tabInactive }]}>
+              {subtitle}
+            </Text>
           )}
         </View>
         {(customIcon || icon) && (
-          <View style={[styles.iconContainer, { backgroundColor: getIconBackgroundColor() }]}>
+          <View style={[styles.iconContainer, { backgroundColor: getIconBg() }]}>
             {customIcon
               ? customIcon
               : icon
@@ -83,20 +102,17 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   title: {
-    color: '#6B7280',
     fontSize: 12,
     fontWeight: '500',
     textTransform: 'uppercase',
     marginBottom: 4,
   },
   value: {
-    color: '#111827',
     fontSize: 24,
     fontWeight: 'bold',
     marginBottom: 4,
   },
   subtitle: {
-    color: '#9CA3AF',
     fontSize: 12,
   },
   iconContainer: {

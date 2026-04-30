@@ -1,4 +1,4 @@
-﻿import React, {
+import React, {
   useState,
   useEffect,
   useRef,
@@ -28,6 +28,8 @@ import { apiClient } from "@/services/apiClient";
 import { useVentasRoute } from "@/hooks/use-nueva-venta-route";
 import { router, useFocusEffect } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 const noOutline =
   Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
@@ -112,6 +114,8 @@ const formatearFechaAmigable = (yyyymmdd: string): string => {
 };
 
 export default function NuevaVentaScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const ventasRoute = useVentasRoute();
   const [tipoVenta, setTipoVenta] = useState<"CONTADO" | "CREDITO">("CONTADO");
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -360,11 +364,13 @@ export default function NuevaVentaScreen() {
     const parsed = parseInt(soloDigitos, 10);
     const nuevaCantidad = isNaN(parsed) || parsed < 1 ? 1 : parsed;
     const producto = productos.find((p) => p.id === productoId);
+    
     if (producto && nuevaCantidad > producto.stockActual) {
       setStockToastMsg(`Stock insuficiente. Máximo: ${producto.stockActual}`);
       setShowStockToast(true);
-      return;
+      // Actualizamos el carrito de todas formas para que puedeGuardar detecte el error
     }
+    
     setCarrito((prev) =>
       prev.map((i) =>
         i.productoId === productoId ? { ...i, cantidad: nuevaCantidad } : i,
@@ -501,12 +507,18 @@ export default function NuevaVentaScreen() {
     (i) => !i.entregaEnvaseVacio && i.precioEnvase === 0,
   );
   const hayPrecioUnitarioInvalido = carrito.some((i) => i.precioUnitario <= 0);
+  const hayStockInsuficiente = carrito.some((i) => {
+    const prod = productos.find((p) => p.id === i.productoId);
+    return prod ? i.cantidad > prod.stockActual : false;
+  });
+
   const puedeGuardar =
     clienteValido &&
     carrito.length > 0 &&
     !isSaving &&
     !ventaExitosa &&
     !clienteYaExiste &&
+    !hayStockInsuficiente &&
     telefonoValido &&
     !hayEnvaseInvalido &&
     !hayPrecioUnitarioInvalido &&
@@ -704,7 +716,7 @@ export default function NuevaVentaScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.tabInactive : colors.primary}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nueva Venta</Text>
@@ -736,12 +748,20 @@ export default function NuevaVentaScreen() {
                   {tipo === "CONTADO" ? (
                     <AlContadoIcon
                       size={18}
-                      color={tipoVenta === tipo ? "#FFFFFF" : "#315762"}
+                      color={
+                        tipoVenta === tipo
+                          ? colors.textOnPrimary
+                          : colors.primary
+                      }
                     />
                   ) : (
                     <ACreditoIcon
                       size={18}
-                      color={tipoVenta === tipo ? "#FFFFFF" : "#315762"}
+                      color={
+                        tipoVenta === tipo
+                          ? colors.textOnPrimary
+                          : colors.primary
+                      }
                     />
                   )}
                   <Text
@@ -776,10 +796,14 @@ export default function NuevaVentaScreen() {
                 style={[
                   styles.inputRow,
                   errores.cliente ? styles.inputRowError : null,
-                  esClienteNuevo && { backgroundColor: "#F3F4F6" },
+                  esClienteNuevo && { backgroundColor: colors.surfaceAlt },
                 ]}
               >
-                <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+                <Ionicons
+                  name="search-outline"
+                  size={16}
+                  color={colors.tabInactive}
+                />
                 <TextInput
                   style={[styles.inputInline, noOutline]}
                   value={busquedaCliente}
@@ -791,7 +815,7 @@ export default function NuevaVentaScreen() {
                     limpiarError("cliente");
                   }}
                   placeholder="Buscar cliente..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.tabInactive}
                   editable={!isBlocked && !esClienteNuevo}
                 />
                 {busquedaCliente.length > 0 &&
@@ -804,7 +828,11 @@ export default function NuevaVentaScreen() {
                         setMostrarClientes(false);
                       }}
                     >
-                      <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                      <Ionicons
+                        name="close-circle"
+                        size={16}
+                        color={colors.tabInactive}
+                      />
                     </TouchableOpacity>
                   )}
               </View>
@@ -843,7 +871,7 @@ export default function NuevaVentaScreen() {
                             <Ionicons
                               name="person-outline"
                               size={14}
-                              color="#6B7280"
+                              color={colors.textMuted}
                             />
                             <Text style={[styles.dropdownText, { flex: 1 }]}>
                               {nombre}
@@ -871,7 +899,7 @@ export default function NuevaVentaScreen() {
               <Ionicons
                 name={esClienteNuevo ? "checkbox" : "square-outline"}
                 size={22}
-                color={esClienteNuevo ? "#315762" : "#9CA3AF"}
+                color={esClienteNuevo ? colors.primary : colors.tabInactive}
               />
               <Text style={styles.checkLabel}>Registrar cliente nuevo</Text>
             </TouchableOpacity>
@@ -900,7 +928,7 @@ export default function NuevaVentaScreen() {
                         ? "Ej: Bodega El Sol"
                         : "Ej: Bruce Wayne"
                     }
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.tabInactive}
                     editable={!isBlocked}
                   />
                   {errores.clienteNuevoNombre && (
@@ -933,7 +961,7 @@ export default function NuevaVentaScreen() {
                       limpiarError("clienteNuevoTelefono");
                     }}
                     placeholder="9 dígitos"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.tabInactive}
                     keyboardType="number-pad"
                     maxLength={9}
                     editable={!isBlocked}
@@ -961,7 +989,11 @@ export default function NuevaVentaScreen() {
                     errores.fechaVencimiento ? styles.inputError : null,
                   ]}
                 >
-                  <Ionicons name="calendar-outline" size={18} color="#315762" />
+                  <Ionicons
+                    name="calendar-outline"
+                    size={18}
+                    color={colors.primary}
+                  />
                   <input
                     type="date"
                     value={fechaVencimiento}
@@ -977,7 +1009,9 @@ export default function NuevaVentaScreen() {
                         border: "none",
                         outline: "none",
                         fontSize: 15,
-                        color: fechaVencimiento ? "#111827" : "#9CA3AF",
+                        color: fechaVencimiento
+                          ? colors.text
+                          : colors.tabInactive,
                         backgroundColor: "transparent",
                         cursor: isBlocked ? "not-allowed" : "pointer",
                       } as any
@@ -1000,12 +1034,12 @@ export default function NuevaVentaScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={18}
-                      color="#315762"
+                      color={colors.primary}
                     />
                     <Text
                       style={[
                         styles.dateButtonText,
-                        !fechaVencimiento && { color: "#9CA3AF" },
+                        !fechaVencimiento && { color: colors.tabInactive },
                       ]}
                     >
                       {fechaVencimiento
@@ -1015,7 +1049,7 @@ export default function NuevaVentaScreen() {
                     <Ionicons
                       name="chevron-down-outline"
                       size={16}
-                      color="#6B7280"
+                      color={colors.textMuted}
                     />
                   </TouchableOpacity>
                   {showDatePicker && (
@@ -1069,7 +1103,11 @@ export default function NuevaVentaScreen() {
                 errores.carrito ? styles.inputRowError : null,
               ]}
             >
-              <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+              <Ionicons
+                name="search-outline"
+                size={16}
+                color={colors.tabInactive}
+              />
               <TextInput
                 style={[styles.inputInline, noOutline]}
                 value={busquedaProducto}
@@ -1078,7 +1116,7 @@ export default function NuevaVentaScreen() {
                   setMostrarCatalogo(t.length > 0);
                 }}
                 placeholder="Buscar producto del catalogo..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.tabInactive}
                 editable={!isBlocked}
                 onFocus={() => {
                   if (tabWasHiddenRef.current) {
@@ -1103,7 +1141,11 @@ export default function NuevaVentaScreen() {
                     setMostrarCatalogo(false);
                   }}
                 >
-                  <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+                  <Ionicons
+                    name="close-circle"
+                    size={16}
+                    color={colors.tabInactive}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -1130,9 +1172,9 @@ export default function NuevaVentaScreen() {
                         </Text>
                       </View>
                       <Ionicons
-                        name="add-circle-outline"
-                        size={20}
-                        color="#315762"
+                        name="add-circle"
+                        size={22}
+                        color="#FFFFFF"
                       />
                     </TouchableOpacity>
                   ))}
@@ -1237,7 +1279,7 @@ export default function NuevaVentaScreen() {
                           }
                           keyboardType="decimal-pad"
                           placeholder="0.00"
-                          placeholderTextColor="#9CA3AF"
+                          placeholderTextColor={colors.tabInactive}
                           editable={!isBlocked}
                         />
                       </View>
@@ -1258,7 +1300,7 @@ export default function NuevaVentaScreen() {
                           <Ionicons
                             name="remove"
                             size={esPC ? 22 : 18}
-                            color="#315762"
+                            color="#FFFFFF"
                           />
                         </TouchableOpacity>
                         <TextInput
@@ -1307,7 +1349,7 @@ export default function NuevaVentaScreen() {
                           <Ionicons
                             name="add"
                             size={esPC ? 22 : 18}
-                            color="#315762"
+                            color="#FFFFFF"
                           />
                         </TouchableOpacity>
                       </View>
@@ -1346,7 +1388,7 @@ export default function NuevaVentaScreen() {
                           <Ionicons
                             name="checkmark-circle"
                             size={12}
-                            color="#166534"
+                            color={colors.success}
                           />
                           <Text style={styles.canjeBadgeText}>
                             Canje activo
@@ -1398,7 +1440,7 @@ export default function NuevaVentaScreen() {
                             }
                             keyboardType="decimal-pad"
                             placeholder="0.00"
-                            placeholderTextColor="#9CA3AF"
+                            placeholderTextColor={colors.tabInactive}
                             editable={!isBlocked}
                           />
                         </View>
@@ -1414,7 +1456,7 @@ export default function NuevaVentaScreen() {
                         <Ionicons
                           name="swap-horizontal-outline"
                           size={14}
-                          color="#6B7280"
+                          color={colors.textMuted}
                         />
                         <Text style={styles.envaseCardToggleText}>
                           Entrega envase vacío (canje)
@@ -1426,11 +1468,16 @@ export default function NuevaVentaScreen() {
                           if (!isBlocked) toggleCanje(item.productoId);
                         }}
                         disabled={isBlocked}
-                        trackColor={{ false: "#E5E7EB", true: "#86EFAC" }}
+                        trackColor={{
+                          false: colors.border,
+                          true: colors.success,
+                        }}
                         thumbColor={
-                          item.entregaEnvaseVacio ? "#166534" : "#9CA3AF"
+                          item.entregaEnvaseVacio
+                            ? colors.success
+                            : colors.tabInactive
                         }
-                        ios_backgroundColor="#E5E7EB"
+                        ios_backgroundColor={colors.border}
                       />
                     </View>
                   </View>
@@ -1485,7 +1532,7 @@ export default function NuevaVentaScreen() {
           {carrito.length > 0 && (
             <View style={styles.totalCard}>
               <View style={styles.totalRow}>
-                <Ionicons name="cash" size={22} color="#315762" />
+                <Ionicons name="cash" size={22} color="#FFFFFF" />
                 <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
               </View>
               <Text style={styles.totalValor}>S/ {total.toFixed(2)}</Text>
@@ -1517,7 +1564,7 @@ export default function NuevaVentaScreen() {
             disabled={!puedeGuardar}
           >
             {isSaving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.btnGuardarText}>Guardar Venta</Text>
             )}
@@ -1529,7 +1576,11 @@ export default function NuevaVentaScreen() {
         <Animated.View
           style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
         >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Ionicons
+            name="checkmark-circle"
+            size={24}
+            color={colors.textOnPrimary}
+          />
           <Text style={styles.toastText}>Venta registrada correctamente</Text>
         </Animated.View>
       )}
@@ -1542,7 +1593,11 @@ export default function NuevaVentaScreen() {
             { transform: [{ translateY: stockSlideAnim }] },
           ]}
         >
-          <Ionicons name="warning-outline" size={22} color="#FFFFFF" />
+          <Ionicons
+            name="warning-outline"
+            size={22}
+            color={colors.textOnPrimary}
+          />
           <Text style={styles.toastText}>{stockToastMsg}</Text>
         </Animated.View>
       )}
@@ -1550,442 +1605,495 @@ export default function NuevaVentaScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  scroll: { flex: 1 },
-  scrollContent: {},
-  formInner: { padding: 16, gap: 12 },
-  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    gap: 12,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#315762",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  tipoRow: { flexDirection: "row", gap: 10 },
-  tipoBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#315762",
-    backgroundColor: "#FFFFFF",
-  },
-  tipoBtnActive: { backgroundColor: "#315762" },
-  tipoBtnText: { fontSize: 14, fontWeight: "600", color: "#315762" },
-  tipoBtnTextActive: { color: "#FFFFFF" },
-  autocompleteWrapper: { gap: 4 },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
-  },
-  inputRowError: { borderColor: "#EF4444", borderWidth: 2 },
-  inputInline: { flex: 1, fontSize: 15, color: "#111827", padding: 0 },
-  dropdown: {
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    backgroundColor: "#FFFFFF",
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-  },
-  dropdownItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  dropdownText: { fontSize: 14, color: "#111827", fontWeight: "500" },
-  dropdownSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },
-  emptyHint: {
-    fontSize: 13,
-    color: "#9CA3AF",
-    textAlign: "center",
-    paddingVertical: 8,
-  },
-  checkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 4,
-  },
-  checkLabel: { fontSize: 14, color: "#374151", fontWeight: "500" },
-  nuevoClienteForm: { gap: 10 },
-  fieldGroup: { gap: 4 },
-  fieldLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: "#111827",
-    backgroundColor: "#FFFFFF",
-  },
-  inputError: { borderWidth: 2, borderColor: "#EF4444" },
-  errorText: { fontSize: 12, color: "#EF4444", marginTop: 2 },
-  dateButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    backgroundColor: "#FFFFFF",
-  },
-  dateButtonText: { fontSize: 15, color: "#111827", flex: 1 },
-  quickDaysRow: { flexDirection: "row", gap: 8, marginTop: 10 },
-  quickDayBtn: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#315762",
-    backgroundColor: "#EEF4F5",
-  },
-  quickDayText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  carritoItem: {
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-    paddingTop: 14,
-    gap: 10,
-  },
-  carritoItemHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  carritoNombre: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
-  carritoNombreBase: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#6B7280",
-  },
-  eliminarBtn: { padding: 6 },
-  precioUnit: { fontSize: 13, color: "#6B7280", fontWeight: "500" },
-  qtyPriceRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  precioEditableCol: {
-    flexDirection: "column",
-    alignItems: "stretch",
-    gap: 3,
-    width: 168,
-  },
-  precioEditableHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  precioEditableLabel: {
-    fontSize: 12,
-    color: "#374151",
-    fontWeight: "600",
-  },
-  precioEditableHint: {
-    fontSize: 10,
-    color: "#315762",
-    fontWeight: "700",
-    textTransform: "uppercase",
-    backgroundColor: "#EEF4F5",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  precioInputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    height: 44,
-    backgroundColor: "#FFFFFF",
-    overflow: "hidden",
-  },
-  precioInputWrapperPC: { height: 50 },
-  precioInputPrefixWrap: {
-    height: 44,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F3F4F6",
-    borderRightWidth: 1,
-    borderRightColor: "#D1D5DB",
-  },
-  precioInputPrefixWrapPC: { height: 50 },
-  precioInputPrefix: { fontSize: 13, fontWeight: "700", color: "#315762" },
-  precioInput: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111827",
-    flex: 0,
-    height: 44,
-    paddingVertical: 0,
-    paddingHorizontal: 10,
-    width: 78,
-    textAlign: "left",
-  },
-  precioInputPC: { height: 50, fontSize: 16 },
-  precioInputWrapperError: { borderColor: "#EF4444", borderWidth: 1.5 },
-  precioErrorText: { fontSize: 12, color: "#EF4444", marginTop: 2 },
-  vntaQtyCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
-  vntaQtyLabel: {
-    fontSize: 11,
-    color: "#6B7280",
-    fontWeight: "600",
-    letterSpacing: 0.3,
-  },
-  cantidadRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  cantidadBtn: {
-    padding: 10,
-    backgroundColor: "#F9FAFB",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 44,
-    height: 44,
-  },
-  cantidadValor: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111827",
-    width: 80,
-    textAlign: "center",
-    paddingHorizontal: 2,
-  },
-  subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
-  subtotalLabel: {
-    fontSize: 11,
-    color: "#6B7280",
-    fontWeight: "600",
-    letterSpacing: 0.3,
-  },
-  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#315762" },
-  envaseCard: {
-    borderWidth: 1.5,
-    borderColor: "#F59E0B",
-    borderRadius: 10,
-    backgroundColor: "#FFFBEB",
-    padding: 10,
-    gap: 8,
-  },
-  envaseCardCanje: { borderColor: "#86EFAC", backgroundColor: "#F0FDF4" },
-  envaseCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  envaseCardTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  envaseCardTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#92400E",
-    letterSpacing: 0.3,
-  },
-  envaseCardTitleCanje: { color: "#166534" },
-  canjeBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "#DCFCE7",
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: "#166534" },
-  envaseCardPrecioRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  envaseCardLabel: { fontSize: 13, color: "#92400E", fontWeight: "500" },
-  envaseCardLabelCanje: { color: "#166534" },
-  envasePrecioTachado: {
-    fontSize: 14,
-    color: "#9CA3AF",
-    textDecorationLine: "line-through",
-    fontWeight: "600",
-  },
-  envaseInputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#F59E0B",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: "#FFFFFF",
-    gap: 4,
-    overflow: "hidden",
-  },
-  envasePrefix: { fontSize: 13, fontWeight: "700", color: "#92400E" },
-  envaseInput: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#92400E",
-    minWidth: 0,
-    width: 70,
-    padding: 0,
-    textAlign: "right",
-  },
-  envaseInputWrapperError: { borderColor: "#EF4444" },
-  envaseErrorText: { fontSize: 12, color: "#EF4444", fontWeight: "500" },
-  envaseCardToggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 2,
-  },
-  envaseCardToggleLabel: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    flex: 1,
-  },
-  envaseCardToggleText: {
-    fontSize: 13,
-    color: "#374151",
-    fontWeight: "500",
-    flexShrink: 1,
-  },
-  priceSummary: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 10,
-    gap: 5,
-  },
-  priceSummaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  priceSummaryLabel: { fontSize: 12, color: "#6B7280" },
-  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: "#374151" },
-  priceSummaryLabelAmber: { fontSize: 12, color: "#D97706", fontWeight: "500" },
-  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: "#D97706" },
-  priceSummaryLabelCanje: { fontSize: 12, color: "#166534", fontWeight: "500" },
-  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: "#166534" },
-  priceSummaryDivider: {
-    height: 1,
-    backgroundColor: "#E5E7EB",
-    marginVertical: 3,
-  },
-  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: "#111827" },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#315762" },
-  totalCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 2,
-    borderColor: "#315762",
-  },
-  totalRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  totalLabel: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#374151",
-    letterSpacing: 0.5,
-  },
-  totalValor: { fontSize: 26, fontWeight: "bold", color: "#315762" },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-  },
-  footerInner: { flexDirection: "row", gap: 12 },
-  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  btnCancelar: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#F3F4F6",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  btnGuardar: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#315762",
-  },
-  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toast: {
-    position: "absolute",
-    top: 0,
-    alignSelf: "center",
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-  toastError: { backgroundColor: "#DC2626" },
-});
+const createStyles = (colors: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.surfaceAlt },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    backButton: { padding: 4 },
+    headerTitle: { fontSize: 20, fontWeight: "bold", color: colors.text },
+    scroll: { flex: 1 },
+    scrollContent: {},
+    formInner: { padding: 16, gap: 12 },
+    formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 12,
+    },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: "#FFFFFF",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    tipoRow: { flexDirection: "row", gap: 10 },
+    tipoBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 12,
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+    },
+    tipoBtnActive: { backgroundColor: colors.primary },
+    tipoBtnText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
+    tipoBtnTextActive: { color: colors.textOnPrimary },
+    autocompleteWrapper: { gap: 4 },
+    inputRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      backgroundColor: colors.surface,
+    },
+    inputRowError: { borderColor: colors.error, borderWidth: 2 },
+    inputInline: { flex: 1, fontSize: 15, color: colors.text, padding: 0 },
+    dropdown: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      elevation: 4,
+      shadowColor: colors.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 4,
+    },
+    dropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      padding: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    dropdownText: { fontSize: 14, color: colors.text, fontWeight: "500" },
+    dropdownSub: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
+    emptyHint: {
+      fontSize: 13,
+      color: colors.tabInactive,
+      textAlign: "center",
+      paddingVertical: 8,
+    },
+    checkRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 4,
+    },
+    checkLabel: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      fontWeight: "500",
+    },
+    nuevoClienteForm: { gap: 10 },
+    fieldGroup: { gap: 4 },
+    fieldLabel: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    inputError: { borderWidth: 2, borderColor: colors.error },
+    errorText: { fontSize: 12, color: colors.error, marginTop: 2 },
+    dateButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      backgroundColor: colors.surface,
+    },
+    dateButtonText: { fontSize: 15, color: colors.text, flex: 1 },
+    quickDaysRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+    quickDayBtn: {
+      flex: 1,
+      alignItems: "center",
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surfaceAlt,
+    },
+    quickDayText: { fontSize: 13, fontWeight: "600", color: colors.text },
+    carritoItem: {
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+      paddingTop: 14,
+      gap: 10,
+    },
+    carritoItemHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    carritoNombre: {
+      flex: 1,
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    carritoNombreBase: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textMuted,
+    },
+    eliminarBtn: { padding: 6 },
+    precioUnit: { fontSize: 13, color: colors.textMuted, fontWeight: "500" },
+    qtyPriceRow: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      flexWrap: "wrap",
+      gap: 10,
+    },
+    precioEditableCol: {
+      flexDirection: "column",
+      alignItems: "stretch",
+      gap: 3,
+      width: 168,
+    },
+    precioEditableHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    precioEditableLabel: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      fontWeight: "600",
+    },
+    precioEditableHint: {
+      fontSize: 10,
+      color: colors.text,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: 6,
+      paddingVertical: 3,
+      borderRadius: 999,
+      overflow: "hidden",
+    },
+    precioInputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      height: 44,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+    },
+    precioInputWrapperPC: { height: 50 },
+    precioInputPrefixWrap: {
+      height: 44,
+      paddingHorizontal: 10,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.surfaceAlt,
+      borderRightWidth: 1,
+      borderRightColor: colors.borderStrong,
+    },
+    precioInputPrefixWrapPC: { height: 50 },
+    precioInputPrefix: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    precioInput: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.text,
+      flex: 0,
+      height: 44,
+      paddingVertical: 0,
+      paddingHorizontal: 10,
+      width: 78,
+      textAlign: "left",
+    },
+    precioInputPC: { height: 50, fontSize: 16 },
+    precioInputWrapperError: { borderColor: colors.error, borderWidth: 1.5 },
+    precioErrorText: { fontSize: 12, color: colors.error, marginTop: 2 },
+    vntaQtyCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
+    vntaQtyLabel: {
+      fontSize: 11,
+      color: colors.textMuted,
+      fontWeight: "600",
+      letterSpacing: 0.3,
+    },
+    cantidadRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 8,
+      overflow: "hidden",
+    },
+    cantidadBtn: {
+      padding: 10,
+      backgroundColor: colors.surfaceAlt,
+      alignItems: "center",
+      justifyContent: "center",
+      width: 44,
+      height: 44,
+    },
+    cantidadValor: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+      width: 80,
+      textAlign: "center",
+      paddingHorizontal: 2,
+    },
+    subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
+    subtotalLabel: {
+      fontSize: 11,
+      color: colors.textMuted,
+      fontWeight: "600",
+      letterSpacing: 0.3,
+    },
+    subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+    envaseCard: {
+      borderWidth: 1.5,
+      borderColor: colors.warning,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceAlt,
+      padding: 10,
+      gap: 8,
+    },
+    envaseCardCanje: {
+      borderColor: colors.success,
+      backgroundColor: "#1A241A", // Verde muy oscuro y sutil
+    },
+    envaseCardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    envaseCardTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    envaseCardTitle: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.warning,
+      letterSpacing: 0.3,
+    },
+    envaseCardTitleCanje: { color: colors.success },
+    canjeBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      backgroundColor: colors.roleBadgeBg,
+      borderRadius: 12,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    canjeBadgeText: { fontSize: 11, fontWeight: "700", color: colors.success },
+    envaseCardPrecioRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    envaseCardLabel: { fontSize: 13, color: colors.warning, fontWeight: "500" },
+    envaseCardLabelCanje: { color: colors.success },
+    envasePrecioTachado: {
+      fontSize: 14,
+      color: colors.tabInactive,
+      textDecorationLine: "line-through",
+      fontWeight: "600",
+    },
+    envaseInputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.warning,
+      borderRadius: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: colors.surface,
+      gap: 4,
+      overflow: "hidden",
+    },
+    envasePrefix: { fontSize: 13, fontWeight: "700", color: colors.warning },
+    envaseInput: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.warning,
+      minWidth: 0,
+      width: 70,
+      padding: 0,
+      textAlign: "right",
+    },
+    envaseInputWrapperError: { borderColor: colors.error },
+    envaseErrorText: { fontSize: 12, color: colors.error, fontWeight: "500" },
+    envaseCardToggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 2,
+    },
+    envaseCardToggleLabel: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      flex: 1,
+    },
+    envaseCardToggleText: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      fontWeight: "500",
+      flexShrink: 1,
+    },
+    priceSummary: {
+      backgroundColor: colors.surface,
+      borderRadius: 8,
+      padding: 10,
+      gap: 5,
+    },
+    priceSummaryRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    priceSummaryLabel: { fontSize: 12, color: colors.textMuted },
+    priceSummaryValue: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    priceSummaryLabelAmber: {
+      fontSize: 12,
+      color: colors.warning,
+      fontWeight: "500",
+    },
+    priceSummaryValueAmber: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.warning,
+    },
+    priceSummaryLabelCanje: {
+      fontSize: 12,
+      color: colors.success,
+      fontWeight: "500",
+    },
+    priceSummaryValueCanje: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.success,
+    },
+    priceSummaryDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+      marginVertical: 3,
+    },
+    priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: colors.text },
+    priceSummaryTotalVal: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    totalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      padding: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderWidth: 2,
+      borderColor: colors.primary,
+    },
+    totalRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    totalLabel: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.textSecondary,
+      letterSpacing: 0.5,
+    },
+    totalValor: { fontSize: 26, fontWeight: "bold", color: "#FFFFFF" },
+    footer: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+      padding: 16,
+    },
+    footerInner: { flexDirection: "row", gap: 12 },
+    footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    btnCancelar: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: colors.surfaceAlt,
+    },
+    btnCancelarText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    btnGuardar: {
+      flex: 2,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: colors.primary,
+    },
+    btnGuardarDisabled: { backgroundColor: colors.tabInactive },
+    btnGuardarText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.textOnPrimary,
+    },
+    toast: {
+      position: "absolute",
+      top: 0,
+      alignSelf: "center",
+      backgroundColor: colors.success,
+      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      elevation: 8,
+      shadowColor: colors.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    toastText: { color: colors.textOnPrimary, fontSize: 15, fontWeight: "600" },
+    toastError: { backgroundColor: colors.error },
+  });

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TextInputProps, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@/contexts/ThemeContext';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -17,32 +18,35 @@ export default function Input({
   ...props
 }: InputProps) {
   const [showPassword, setShowPassword] = useState(false);
+  const { colors } = useTheme();
 
   return (
     <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label && <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>}
       <View
         style={[
           styles.inputContainer,
-          !!error && styles.inputContainerError,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+          !!error && { borderColor: colors.error },
         ]}
       >
         {leftIcon && (
           <Ionicons
             name={leftIcon}
             size={18}
-            color="#9CA3AF"
+            color={colors.tabInactive}
             style={styles.leftIcon}
           />
         )}
         <TextInput
           style={[
             styles.input,
+            { color: colors.text },
             leftIcon ? styles.inputWithLeftIcon : null,
             isPassword ? styles.inputWithRightIcon : null,
             Platform.OS === 'web' ? ({ outline: 'none' } as any) : null,
           ]}
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={colors.tabInactive}
           secureTextEntry={isPassword && !showPassword}
           textContentType={isPassword ? 'none' : undefined}
           autoComplete={isPassword ? 'off' : undefined}
@@ -58,13 +62,13 @@ export default function Input({
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color="#9CA3AF"
+              color={colors.tabInactive}
             />
           </TouchableOpacity>
         )}
       </View>
       <View style={styles.errorContainer}>
-        {error && <Text style={styles.error}>{error}</Text>}
+        {error && <Text style={[styles.error, { color: colors.error }]}>{error}</Text>}
       </View>
     </View>
   );
@@ -79,7 +83,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   label: {
-    color: '#374151',
     fontSize: 13,
     fontWeight: '600',
     marginBottom: 8,
@@ -88,14 +91,9 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
     paddingHorizontal: 12,
-  },
-  inputContainerError: {
-    borderColor: '#EF4444',
   },
   leftIcon: {
     marginRight: 8,
@@ -104,7 +102,6 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     fontSize: 15,
-    color: '#1F2937',
   },
   inputWithLeftIcon: {},
   inputWithRightIcon: {
@@ -115,7 +112,6 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   error: {
-    color: '#EF4444',
     fontSize: 12,
   },
 });

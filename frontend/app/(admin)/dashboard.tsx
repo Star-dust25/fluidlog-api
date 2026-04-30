@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import ResponsiveWrapper from "@/components/ui/ResponsiveWrapper";
 import { useFocusEffect } from "@react-navigation/native";
 import StatsCard from "@/components/common/StatsCard";
@@ -31,6 +32,7 @@ interface DashboardData {
 }
 
 export default function AdminDashboard() {
+  const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DashboardData | null>(null);
   const tieneDataRef = useRef(false);
@@ -62,14 +64,14 @@ export default function AdminDashboard() {
 
   return (
     <ScrollView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.surfaceAlt }]}
       contentContainerStyle={{ paddingBottom: 0, flexGrow: 1 }}
       showsVerticalScrollIndicator={false}
     >
       <ResponsiveWrapper maxWidth={1200} style={styles.content}>
         {loading && data === null ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#315762" />
+            <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
           <View
@@ -162,7 +164,6 @@ export default function AdminDashboard() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#EFEFEF",
   },
   content: {
     padding: 10,

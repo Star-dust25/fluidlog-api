@@ -1,5 +1,6 @@
 import { Tabs, Redirect, useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import {
   View,
   ActivityIndicator,
@@ -18,14 +19,15 @@ import { PerfilIcon } from "@/components/ui/custom-icons";
 
 export default function AdminLayout() {
   const { user, isLoading, isAuthenticated } = useAuth();
+  const { colors } = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#315762" />
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -37,12 +39,12 @@ export default function AdminLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#315762",
-        tabBarInactiveTintColor: "#9CA3AF",
+        tabBarActiveTintColor: colors.tabActive,
+        tabBarInactiveTintColor: colors.tabInactive,
         tabBarStyle: {
-          backgroundColor: "#FFFFFF",
+          backgroundColor: colors.tabBar,
           borderTopWidth: esPC ? 2 : 1,
-          borderTopColor: esPC ? "#D1D5DB" : "#E5E7EB",
+          borderTopColor: esPC ? colors.borderStrong : colors.border,
           paddingHorizontal: 20,
           paddingBottom: 8,
           height: esPC ? 72 : 65,
@@ -51,9 +53,9 @@ export default function AdminLayout() {
           fontSize: esPC ? 16 : 12,
         },
         headerStyle: {
-          backgroundColor: "#315762",
+          backgroundColor: colors.primaryDark,
         },
-        headerTintColor: "#FFFFFF",
+        headerTintColor: colors.textOnPrimary,
         headerTitleStyle: {
           fontWeight: "bold",
         },

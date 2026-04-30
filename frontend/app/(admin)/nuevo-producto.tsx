@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from "react";
 import {
   View,
   Text,
@@ -18,10 +24,14 @@ import { useFormValidation } from "@/hooks/useFormValidation";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { router, useFocusEffect } from "expo-router";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 export default function NuevoProductoScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
@@ -148,7 +158,7 @@ export default function NuevoProductoScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.textMuted : colors.text}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nuevo Producto</Text>
@@ -174,7 +184,11 @@ export default function NuevoProductoScreen() {
               >
                 <BalonGasIcon
                   size={24}
-                  color={tipo === "BALON_GAS" ? "#FFFFFF" : "#6B7280"}
+                  color={
+                    tipo === "BALON_GAS"
+                      ? colors.textOnPrimary
+                      : colors.textMuted
+                  }
                 />
                 <Text
                   style={[
@@ -195,7 +209,11 @@ export default function NuevoProductoScreen() {
               >
                 <BidonAguaIcon
                   size={24}
-                  color={tipo === "BIDON_AGUA" ? "#FFFFFF" : "#6B7280"}
+                  color={
+                    tipo === "BIDON_AGUA"
+                      ? colors.textOnPrimary
+                      : colors.textMuted
+                  }
                 />
                 <Text
                   style={[
@@ -213,7 +231,7 @@ export default function NuevoProductoScreen() {
             <Ionicons
               name="information-circle-outline"
               size={18}
-              color="#315762"
+              color={colors.info}
             />
             <Text style={styles.infoText}>
               Si no hay registros de CARGA o VACIO para esta marca, se crearán
@@ -308,7 +326,7 @@ export default function NuevoProductoScreen() {
             disabled={isBlocked}
           >
             {guardando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.btnGuardarText}>Agregar</Text>
             )}
@@ -330,108 +348,111 @@ export default function NuevoProductoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 120 },
-  formInner: { padding: 16, gap: 4 },
-  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  tipoContainer: {
-    marginBottom: 4,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  tipoLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 12,
-  },
-  tipoButtons: { flexDirection: "row", gap: 12 },
-  tipoButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#F9FAFB",
-  },
-  tipoButtonActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  tipoButtonText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  tipoButtonTextActive: { color: "#FFFFFF" },
-  infoBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 4,
-  },
-  infoText: { flex: 1, fontSize: 13, color: "#1E40AF", lineHeight: 18 },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-  },
-  footerInner: { flexDirection: "row", gap: 12 },
-  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  btnCancelar: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#F3F4F6",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  btnGuardar: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#315762",
-  },
-  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toast: {
-    position: "absolute",
-    top: 0,
-    alignSelf: "center",
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-});
+const createStyles = (c: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      backgroundColor: c.surface,
+    },
+    backButton: { padding: 4 },
+    headerTitle: { fontSize: 20, fontWeight: "bold", color: c.text },
+    scroll: { flex: 1 },
+    scrollContent: { paddingBottom: 300 },
+    formInner: { padding: 16, gap: 4 },
+    formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    tipoContainer: {
+      marginBottom: 4,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 8,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    tipoLabel: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: c.textSecondary,
+      marginBottom: 12,
+    },
+    tipoButtons: { flexDirection: "row", gap: 12 },
+    tipoButton: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      padding: 16,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: c.border,
+      backgroundColor: c.surfaceAlt,
+    },
+    tipoButtonActive: { backgroundColor: c.primary, borderColor: c.primary },
+    tipoButtonText: { fontSize: 14, fontWeight: "600", color: c.textMuted },
+    tipoButtonTextActive: { color: c.textOnPrimary },
+    infoBox: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      backgroundColor: c.avatarBg,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 4,
+    },
+    infoText: { flex: 1, fontSize: 13, color: c.textSecondary, lineHeight: 18 },
+    footer: {
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      backgroundColor: c.surface,
+      padding: 16,
+    },
+    footerInner: { flexDirection: "row", gap: 12 },
+    footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    btnCancelar: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+    },
+    btnCancelarText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: c.textSecondary,
+    },
+    btnGuardar: {
+      flex: 2,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: c.primary,
+    },
+    btnGuardarDisabled: { backgroundColor: c.borderStrong },
+    btnGuardarText: { fontSize: 15, fontWeight: "600", color: c.textOnPrimary },
+    toast: {
+      position: "absolute",
+      top: 0,
+      alignSelf: "center",
+      backgroundColor: c.success,
+      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      elevation: 8,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  });

@@ -22,6 +22,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const noOutline =
   Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {};
@@ -84,6 +85,8 @@ interface ItemCompra {
 }
 
 export default function NuevoEgresoScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const insets = useSafeAreaInsets();
@@ -625,7 +628,7 @@ export default function NuevoEgresoScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.tabInactive : colors.primary}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Registrar Egreso</Text>
@@ -665,7 +668,7 @@ export default function NuevoEgresoScreen() {
                   <Ionicons
                     name={icon as any}
                     size={18}
-                    color={tipo === key ? "#fff" : "#315762"}
+                    color={tipo === key ? colors.textOnPrimary : colors.primary}
                   />
                   <Text
                     style={[
@@ -693,11 +696,14 @@ export default function NuevoEgresoScreen() {
                   <View
                     style={[
                       styles.inputRow,
-                      errores.proveedor ? styles.inputRowError : null,
-                      esProveedorNuevo && { backgroundColor: "#F3F4F6" },
+                      esProveedorNuevo && { backgroundColor: colors.surfaceAlt },
                     ]}
                   >
-                    <Ionicons name="search-outline" size={16} color="#9CA3AF" />
+                    <Ionicons
+                      name="search-outline"
+                      size={16}
+                      color={colors.textMuted}
+                    />
                     <TextInput
                       style={[styles.inputInline, noOutline]}
                       value={queryProveedor}
@@ -749,7 +755,7 @@ export default function NuevoEgresoScreen() {
                               <Ionicons
                                 name="storefront-outline"
                                 size={14}
-                                color="#6B7280"
+                                color="#FFFFFF"
                               />
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.dropdownText}>
@@ -782,7 +788,7 @@ export default function NuevoEgresoScreen() {
                   <Ionicons
                     name={esProveedorNuevo ? "checkbox" : "square-outline"}
                     size={22}
-                    color={esProveedorNuevo ? "#315762" : "#9CA3AF"}
+                    color={esProveedorNuevo ? colors.primary : colors.textMuted}
                   />
                   <Text style={styles.checkLabel}>
                     Registrar proveedor nuevo
@@ -859,7 +865,7 @@ export default function NuevoEgresoScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={18}
-                      color="#315762"
+                      color="#FFFFFF"
                     />
                     <input
                       type="date"
@@ -879,7 +885,7 @@ export default function NuevoEgresoScreen() {
                           border: "none",
                           outline: "none",
                           fontSize: 15,
-                          color: "#111827",
+                          color: "#FFFFFF",
                           backgroundColor: "transparent",
                         } as any
                       }
@@ -894,7 +900,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="calendar-outline"
                         size={18}
-                        color="#315762"
+                        color="#FFFFFF"
                       />
                       <Text style={styles.dateButtonText}>
                         {formatFechaAmigable(fecha)}
@@ -902,7 +908,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="chevron-down-outline"
                         size={16}
-                        color="#6B7280"
+                        color="#FFFFFF"
                       />
                     </TouchableOpacity>
                     {showDatePicker && (
@@ -931,7 +937,7 @@ export default function NuevoEgresoScreen() {
               <View style={[styles.card, { zIndex: 50 }]}>
                 <Text style={styles.sectionTitle}>Agregar Productos</Text>
                 {loadingCatalogo ? (
-                  <ActivityIndicator color="#315762" />
+                  <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <>
                     <View
@@ -940,11 +946,7 @@ export default function NuevoEgresoScreen() {
                         errores.carrito ? styles.inputRowError : null,
                       ]}
                     >
-                      <Ionicons
-                        name="search-outline"
-                        size={16}
-                        color="#9CA3AF"
-                      />
+                      <Ionicons name="search-outline" size={16} color={colors.textMuted} />
                       <TextInput
                         style={[styles.inputInline, noOutline]}
                         value={queryCatalogo}
@@ -1010,11 +1012,20 @@ export default function NuevoEgresoScreen() {
                                     : ""}
                                 </Text>
                               </View>
-                              <Ionicons
-                                name="add-circle-outline"
-                                size={20}
-                                color="#315762"
-                              />
+                              <View style={{
+                                backgroundColor: '#000',
+                                width: 24,
+                                height: 24,
+                                borderRadius: 12,
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}>
+                                <Ionicons
+                                  name="add"
+                                  size={16}
+                                  color="#FFFFFF"
+                                />
+                              </View>
                             </TouchableOpacity>
                           ))}
                         </ScrollView>
@@ -1107,7 +1118,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="remove"
                                   size={18}
-                                  color="#315762"
+                                  color="#FFFFFF"
                                 />
                               </TouchableOpacity>
                               <TextInput
@@ -1153,7 +1164,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="add"
                                   size={18}
-                                  color="#315762"
+                                  color="#FFFFFF"
                                 />
                               </TouchableOpacity>
                             </View>
@@ -1312,7 +1323,7 @@ export default function NuevoEgresoScreen() {
                               <Ionicons
                                 name="swap-horizontal-outline"
                                 size={14}
-                                color="#6B7280"
+                                color="#FFFFFF"
                               />
                               <Text style={styles.envaseCardToggleText}>
                                 Entrega envase vacío (canje)
@@ -1424,7 +1435,7 @@ export default function NuevoEgresoScreen() {
                 <Text style={styles.sectionTitle}>Empleado</Text>
                 <View style={styles.autocompleteWrapper}>
                   {loadingEmpleados ? (
-                    <ActivityIndicator color="#315762" />
+                    <ActivityIndicator color="#FFFFFF" />
                   ) : (
                     <>
                       <View
@@ -1433,11 +1444,7 @@ export default function NuevoEgresoScreen() {
                           errores.empleado ? styles.inputRowError : null,
                         ]}
                       >
-                        <Ionicons
-                          name="search-outline"
-                          size={16}
-                          color="#9CA3AF"
-                        />
+                        <Ionicons name="search-outline" size={16} color={colors.textMuted} />
                         <TextInput
                           style={[styles.inputInline, noOutline]}
                           value={queryEmpleado}
@@ -1487,7 +1494,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="person-outline"
                                   size={14}
-                                  color="#6B7280"
+                                  color="#FFFFFF"
                                 />
                                 <View style={{ flex: 1 }}>
                                   <Text style={styles.dropdownText}>
@@ -1524,7 +1531,7 @@ export default function NuevoEgresoScreen() {
                       styles.input,
                       errores.monto ? styles.inputError : null,
                       noOutline,
-                      { backgroundColor: "#F3F4F6", color: "#374151" },
+                      { backgroundColor: colors.surfaceAlt, color: colors.textSecondary },
                     ]}
                     value={monto}
                     placeholder="0.00"
@@ -1562,7 +1569,7 @@ export default function NuevoEgresoScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={18}
-                      color="#315762"
+                      color="#FFFFFF"
                     />
                     <input
                       type="date"
@@ -1585,7 +1592,7 @@ export default function NuevoEgresoScreen() {
                           border: "none",
                           outline: "none",
                           fontSize: 15,
-                          color: "#111827",
+                          color: "#FFFFFF",
                           backgroundColor: "transparent",
                         } as any
                       }
@@ -1601,7 +1608,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="calendar-outline"
                         size={18}
-                        color="#315762"
+                        color="#FFFFFF"
                       />
                       <Text style={styles.dateButtonText}>
                         {formatFechaAmigable(fecha)}
@@ -1609,7 +1616,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="chevron-down-outline"
                         size={16}
-                        color="#6B7280"
+                        color="#FFFFFF"
                       />
                     </TouchableOpacity>
                     {showDatePicker && (
@@ -1678,43 +1685,43 @@ export default function NuevoEgresoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
+const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, paddingTop: 0 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.border,
   },
   backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
+  headerTitle: { fontSize: 20, fontWeight: "bold", color: colors.text },
   scroll: { flex: 1 },
   scrollContent: {},
   formInner: { padding: 16, gap: 12 },
   formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.border,
     gap: 12,
   },
   sectionTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#315762",
+    color: "#FFFFFF",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   opcional: {
     fontSize: 12,
     fontWeight: "400",
-    color: "#9CA3AF",
+    color: colors.textMuted,
     textTransform: "none",
   },
   tipoRow: { flexDirection: "row", gap: 10 },
@@ -1727,31 +1734,31 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: "#315762",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
-  tipoBtnActive: { backgroundColor: "#315762" },
-  tipoBtnText: { fontSize: 14, fontWeight: "600", color: "#315762" },
-  tipoBtnTextActive: { color: "#FFFFFF" },
+  tipoBtnActive: { backgroundColor: colors.primary },
+  tipoBtnText: { fontSize: 14, fontWeight: "600", color: colors.primary },
+  tipoBtnTextActive: { color: colors.textOnPrimary },
   autocompleteWrapper: { gap: 4 },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  inputRowError: { borderColor: "#EF4444", borderWidth: 2 },
-  inputInline: { flex: 1, fontSize: 15, color: "#111827", padding: 0 },
+  inputRowError: { borderColor: colors.error, borderWidth: 2 },
+  inputInline: { flex: 1, fontSize: 15, color: colors.text, padding: 0 },
   dropdown: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     elevation: 4,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -1764,13 +1771,13 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.divider,
   },
-  dropdownText: { fontSize: 14, color: "#111827", fontWeight: "500" },
-  dropdownSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+  dropdownText: { fontSize: 14, color: colors.text, fontWeight: "500" },
+  dropdownSub: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
   emptyHint: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.textMuted,
     textAlign: "center",
     paddingVertical: 8,
   },
@@ -1780,38 +1787,38 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 4,
   },
-  checkLabel: { fontSize: 14, color: "#374151", fontWeight: "500" },
+  checkLabel: { fontSize: 14, color: colors.textSecondary, fontWeight: "500" },
   nuevoForm: { gap: 10 },
   fieldGroup: { gap: 4 },
-  fieldLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
+  fieldLabel: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
   input: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: "#111827",
-    backgroundColor: "#FFFFFF",
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   inputMultiline: { height: 72, textAlignVertical: "top" },
-  inputError: { borderWidth: 2, borderColor: "#EF4444" },
-  errorText: { fontSize: 12, color: "#EF4444", marginTop: 2 },
+  inputError: { borderWidth: 2, borderColor: colors.error },
+  errorText: { fontSize: 12, color: colors.error, marginTop: 2 },
   dateButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  dateButtonText: { fontSize: 15, color: "#111827", flex: 1 },
+  dateButtonText: { fontSize: 15, color: colors.text, flex: 1 },
   carritoItem: {
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.divider,
     paddingTop: 14,
     gap: 10,
   },
@@ -1821,10 +1828,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  carritoNombre: { fontSize: 15, fontWeight: "700", color: "#111827" },
+  carritoNombre: { fontSize: 15, fontWeight: "700", color: colors.text },
   carritoStock: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     marginTop: 2,
     fontWeight: "500",
   },
@@ -1838,7 +1845,7 @@ const styles = StyleSheet.create({
   precioCol: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   precioLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     fontWeight: "600",
     letterSpacing: 0.3,
   },
@@ -1846,13 +1853,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     overflow: "hidden",
   },
   cantidadBtn: {
     padding: 10,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
     width: 40,
@@ -1861,7 +1868,7 @@ const styles = StyleSheet.create({
   cantidadValor: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.text,
     width: 80,
     textAlign: "center",
     paddingHorizontal: 2,
@@ -1870,54 +1877,54 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 8,
     height: 40,
     width: 110,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     gap: 4,
     overflow: "hidden",
   },
-  precioPrefix: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  precioPrefix: { fontSize: 13, fontWeight: "700", color: colors.textSecondary },
   precioInput: {
     flex: 1,
     minWidth: 0,
     fontSize: 14,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.text,
     padding: 0,
     textAlign: "right",
   },
   subtotalBox: { flex: 1, minWidth: 110, alignItems: "flex-end" },
   subtotalLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textMuted,
     fontWeight: "600",
     letterSpacing: 0.3,
   },
-  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#315762" },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
   envaseCard: {
     borderWidth: 1.5,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 10,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? colors.surfaceAlt : "#FFFBEB",
     padding: 10,
     gap: 8,
   },
   envaseCardCanjeTotal: {
     borderWidth: 1.5,
-    borderColor: "#86EFAC",
+    borderColor: colors.success,
     borderRadius: 10,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: isDark ? colors.surfaceAlt : "#F0FDF4",
     padding: 10,
     gap: 8,
   },
   envaseCardCanjeParcial: {
     borderWidth: 1.5,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 10,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? colors.surfaceAlt : "#FFFBEB",
     padding: 10,
     gap: 8,
   },
@@ -1930,58 +1937,58 @@ const styles = StyleSheet.create({
   envaseCardTitle: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warning,
     letterSpacing: 0.3,
   },
-  envaseCardTitleCanje: { color: "#166534" },
-  envaseCardTitleParcial: { color: "#92400E" },
+  envaseCardTitleCanje: { color: colors.success },
+  envaseCardTitleParcial: { color: colors.warning },
   canjeBadgeParcial: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: isDark ? colors.surface : "#FEF3C7",
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  canjeBadgeParcialText: { fontSize: 11, fontWeight: "700", color: "#92400E" },
-  parcialLineLabel: { fontSize: 13, color: "#374151", fontWeight: "500" },
-  parcialLineValCanje: { fontSize: 13, fontWeight: "700", color: "#166534" },
-  parcialLineValAmber: { fontSize: 13, fontWeight: "700", color: "#D97706" },
+  canjeBadgeParcialText: { fontSize: 11, fontWeight: "700", color: colors.warning },
+  parcialLineLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "500" },
+  parcialLineValCanje: { fontSize: 13, fontWeight: "700", color: colors.success },
+  parcialLineValAmber: { fontSize: 13, fontWeight: "700", color: colors.warning },
   parcialAviso: {
     fontSize: 11,
-    color: "#92400E",
+    color: colors.warning,
     fontWeight: "600",
     marginTop: 2,
   },
   envasePrecioAviso: {
     fontSize: 11,
-    color: "#EF4444",
+    color: colors.error,
     fontWeight: "600",
     marginTop: 3,
     marginLeft: 2,
   },
-  envaseInputError: { borderColor: "#EF4444", color: "#EF4444" },
+  envaseInputError: { borderColor: colors.error, color: colors.error },
   canjeBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#DCFCE7",
+    backgroundColor: isDark ? colors.surface : "#DCFCE7",
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: "#166534" },
+  canjeBadgeText: { fontSize: 11, fontWeight: "700", color: colors.success },
   envaseCardPrecioRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  envaseCardLabel: { fontSize: 13, color: "#92400E", fontWeight: "500" },
-  envaseCardLabelCanje: { color: "#166534" },
+  envaseCardLabel: { fontSize: 13, color: colors.warning, fontWeight: "500" },
+  envaseCardLabelCanje: { color: colors.success },
   envasePrecioTachado: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.textMuted,
     textDecorationLine: "line-through",
     fontWeight: "600",
   },
@@ -1989,19 +1996,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#F59E0B",
+    borderColor: colors.warning,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     gap: 4,
     overflow: "hidden",
   },
-  envasePrefix: { fontSize: 13, fontWeight: "700", color: "#92400E" },
+  envasePrefix: { fontSize: 13, fontWeight: "700", color: colors.warning },
   envaseInput: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warning,
     minWidth: 0,
     width: 70,
     padding: 0,
@@ -2021,12 +2028,12 @@ const styles = StyleSheet.create({
   },
   envaseCardToggleText: {
     fontSize: 13,
-    color: "#374151",
+    color: colors.textSecondary,
     fontWeight: "500",
     flexShrink: 1,
   },
   priceSummary: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.surfaceAlt,
     borderRadius: 8,
     padding: 10,
     gap: 5,
@@ -2036,43 +2043,43 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  priceSummaryLabel: { fontSize: 12, color: "#6B7280" },
-  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: "#374151" },
-  priceSummaryLabelAmber: { fontSize: 12, color: "#D97706", fontWeight: "500" },
-  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: "#D97706" },
-  priceSummaryLabelCanje: { fontSize: 12, color: "#166534", fontWeight: "500" },
-  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: "#166534" },
+  priceSummaryLabel: { fontSize: 12, color: colors.textMuted },
+  priceSummaryValue: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
+  priceSummaryLabelAmber: { fontSize: 12, color: colors.warning, fontWeight: "500" },
+  priceSummaryValueAmber: { fontSize: 12, fontWeight: "700", color: colors.warning },
+  priceSummaryLabelCanje: { fontSize: 12, color: colors.success, fontWeight: "500" },
+  priceSummaryValueCanje: { fontSize: 12, fontWeight: "700", color: colors.success },
   priceSummaryDivider: {
     height: 1,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.divider,
     marginVertical: 3,
   },
-  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: "#111827" },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#315762" },
+  priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: colors.text },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#FFFFFF" },
   totalCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 2,
-    borderColor: "#315762",
+    borderColor: colors.primary,
   },
   totalLabel: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#374151",
+    color: colors.textSecondary,
     letterSpacing: 0.5,
   },
-  totalValor: { fontSize: 24, fontWeight: "bold", color: "#315762" },
+  totalValor: { fontSize: 24, fontWeight: "bold", color: "#FFFFFF" },
   footer: {
     paddingTop: 16,
     paddingHorizontal: 16,
     paddingBottom: 70,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
   },
   footerInner: { flexDirection: "row", gap: 12, flex: 1, minHeight: 51 },
   footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
@@ -2082,24 +2089,24 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.surfaceAlt,
   },
-  btnCancelarText: { fontSize: 16, fontWeight: "700", color: "#374151" },
+  btnCancelarText: { fontSize: 16, fontWeight: "700", color: colors.textSecondary },
   btnGuardar: {
     flex: 2,
     paddingVertical: 16,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#315762",
+    backgroundColor: colors.primary,
   },
-  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
-  btnGuardarText: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+  btnGuardarDisabled: { backgroundColor: colors.tabInactive },
+  btnGuardarText: { fontSize: 16, fontWeight: "700", color: colors.textOnPrimary },
   toast: {
     position: "absolute",
     top: 0,
     alignSelf: "center",
-    backgroundColor: "#10B981",
+    backgroundColor: colors.success,
     borderRadius: 12,
     paddingVertical: 16,
     paddingHorizontal: 20,
@@ -2113,5 +2120,5 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     zIndex: 9999,
   },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  toastText: { color: colors.textOnPrimary, fontSize: 15, fontWeight: "600" },
 });

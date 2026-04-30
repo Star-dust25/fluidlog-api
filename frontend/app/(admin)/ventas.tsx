@@ -21,6 +21,8 @@ import { useNuevaVentaRoute } from "@/hooks/use-nueva-venta-route";
 import FechaPersonalizadaModal from "@/components/modals/FechaPersonalizadaModal";
 import { router, useFocusEffect } from "expo-router";
 import ResponsiveWrapper from "@/components/ui/ResponsiveWrapper";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 type TipoVenta = "CONTADO" | "CREDITO";
 
@@ -83,6 +85,9 @@ export default function VentasScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const nuevaVentaRoute = useNuevaVentaRoute();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const highlightColor = isDark ? colors.textOnPrimary : colors.primary;
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -295,8 +300,8 @@ export default function VentasScreen() {
       );
       setVentaSeleccionada((prev) =>
         prev &&
-        prev.id === ventaAEliminar.id &&
-        prev.tipoVenta === ventaAEliminar.tipoVenta
+          prev.id === ventaAEliminar.id &&
+          prev.tipoVenta === ventaAEliminar.tipoVenta
           ? null
           : prev,
       );
@@ -413,7 +418,7 @@ export default function VentasScreen() {
   if (loading && ventas.length === 0 && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#315762" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -431,7 +436,7 @@ export default function VentasScreen() {
             <Ionicons
               name="search-outline"
               size={18}
-              color="#9CA3AF"
+              color={colors.tabInactive}
               style={styles.searchIcon}
             />
             <TextInput
@@ -440,13 +445,17 @@ export default function VentasScreen() {
                 Platform.OS === "web" && ({ outlineStyle: "none" } as any),
               ]}
               placeholder="Buscar por cliente"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={busqueda}
               onChangeText={setBusqueda}
             />
             {busqueda.length > 0 && (
               <TouchableOpacity onPress={() => setBusqueda("")}>
-                <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.tabInactive}
+                />
               </TouchableOpacity>
             )}
           </View>
@@ -454,7 +463,11 @@ export default function VentasScreen() {
             style={styles.filtrosBtnCompacto}
             onPress={() => setModalFiltrosVisible(true)}
           >
-            <Ionicons name="options-outline" size={17} color="#315762" />
+            <Ionicons
+              name="options-outline"
+              size={17}
+              color={isDark ? colors.textOnPrimary : colors.primary}
+            />
             <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
             {(filtroActivo !== "total" || filtroTipo !== "TODAS") && (
               <View style={styles.filtrosBadge} />
@@ -464,11 +477,15 @@ export default function VentasScreen() {
             style={styles.addButton}
             onPress={() => router.push(nuevaVentaRoute)}
           >
-            <Ionicons name="add" size={24} color="#FFFFFF" />
+            <Ionicons
+              name="add"
+              size={24}
+              color={isDark ? "#000000" : colors.textOnPrimary}
+            />
           </TouchableOpacity>
         </View>
       </View>
-      <View style={{ height: 1, backgroundColor: "#E5E7EB" }} />
+      <View style={styles.divider} />
 
       <ScrollView
         style={styles.scrollView}
@@ -476,14 +493,14 @@ export default function VentasScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={["#315762"]}
+            colors={[colors.primary]}
           />
         }
       >
         <ResponsiveWrapper maxWidth={1000}>
           <View style={styles.totalGeneralContainer}>
             <View style={styles.totalGeneralContent}>
-              <TotalGeneralIcon size={22} color="#315762" />
+              <TotalGeneralIcon size={22} color={highlightColor} />
               <Text
                 style={[styles.totalGeneralLabel, esPC && { fontSize: 16 }]}
               >
@@ -502,14 +519,14 @@ export default function VentasScreen() {
           <View style={styles.listaContainer}>
             {loading ? (
               <View style={styles.loadingInlineContainer}>
-                <ActivityIndicator size="large" color="#315762" />
+                <ActivityIndicator size="large" color={colors.primary} />
               </View>
             ) : ventasFiltradas.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Ionicons
                   name="document-text-outline"
                   size={48}
-                  color="#9CA3AF"
+                  color={colors.tabInactive}
                 />
                 <Text style={styles.emptyText}>No hay ventas para mostrar</Text>
               </View>
@@ -599,7 +616,13 @@ export default function VentasScreen() {
                 <Ionicons
                   name="chevron-back"
                   size={16}
-                  color={currentPage === 1 ? "#D1D5DB" : "#315762"}
+                  color={
+                    currentPage === 1
+                      ? colors.borderStrong
+                      : isDark
+                        ? colors.textOnPrimary
+                        : colors.primary
+                  }
                 />
                 <Text
                   style={[
@@ -632,7 +655,13 @@ export default function VentasScreen() {
                 <Ionicons
                   name="chevron-forward"
                   size={16}
-                  color={currentPage === totalPages ? "#D1D5DB" : "#315762"}
+                  color={
+                    currentPage === totalPages
+                      ? colors.borderStrong
+                      : isDark
+                        ? colors.textOnPrimary
+                        : colors.primary
+                  }
                 />
               </TouchableOpacity>
             </View>
@@ -664,7 +693,7 @@ export default function VentasScreen() {
           style={styles.modalOverlay}
           onPress={() => setDetalleModalVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.detalleModalContainer}>
+          <Pressable onPress={() => { }} style={styles.detalleModalContainer}>
             <View style={styles.detalleHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.detalleClienteNombre} numberOfLines={1}>
@@ -675,15 +704,15 @@ export default function VentasScreen() {
                 <Text style={styles.detalleMetaText}>
                   {ventaSeleccionada
                     ? new Date(ventaSeleccionada.fechaVenta).toLocaleString(
-                        "es-PE",
-                        {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )
+                      "es-PE",
+                      {
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )
                     : ""}
                 </Text>
                 {ventaSeleccionada?.usuarioNombre ? (
@@ -724,11 +753,15 @@ export default function VentasScreen() {
                     style={styles.detalleDeleteBtn}
                     activeOpacity={0.8}
                   >
-                    <Ionicons name="trash-outline" size={18} color="#B91C1C" />
+                    <Ionicons
+                      name="trash-outline"
+                      size={18}
+                      color={colors.error}
+                    />
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={() => setDetalleModalVisible(false)}>
-                  <Ionicons name="close" size={26} color="#6B7280" />
+                  <Ionicons name="close" size={26} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -767,7 +800,7 @@ export default function VentasScreen() {
                           <Text
                             style={[
                               styles.ticketQtyPrecio,
-                              { color: "#D97706" },
+                              { color: colors.warning },
                             ]}
                           >
                             Sin envase (+S/ {precioEnvaseUnit.toFixed(2)} ×{" "}
@@ -776,7 +809,7 @@ export default function VentasScreen() {
                           <Text
                             style={[
                               styles.ticketSubtotal,
-                              { color: "#D97706" },
+                              { color: colors.warning },
                             ]}
                           >
                             +S/ {costoEnvase.toFixed(2)}
@@ -788,7 +821,7 @@ export default function VentasScreen() {
                           <Ionicons
                             name="checkmark-circle"
                             size={14}
-                            color="#10B981"
+                            color={colors.success}
                           />
                           <Text style={styles.envaseEntregadoText}>
                             Envase entregado
@@ -799,7 +832,7 @@ export default function VentasScreen() {
                           <Ionicons
                             name="alert-circle"
                             size={14}
-                            color="#F59E0B"
+                            color={colors.warning}
                           />
                           <Text style={styles.envaseNoText}>Sin envase</Text>
                         </View>
@@ -818,8 +851,8 @@ export default function VentasScreen() {
                         size={14}
                         color={
                           ventaSeleccionada.estado === "PAGADO"
-                            ? "#10B981"
-                            : "#EF4444"
+                            ? colors.success
+                            : colors.error
                         }
                       />
                       <Text
@@ -864,7 +897,10 @@ export default function VentasScreen() {
                     activeOpacity={0.8}
                   >
                     {isMarcandoPagado ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textOnPrimary}
+                      />
                     ) : (
                       <Text style={styles.detallePagarText}>
                         Marcar como Pagado
@@ -876,7 +912,7 @@ export default function VentasScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={18}
-                      color="#065F46"
+                      color={colors.success}
                     />
                     <Text style={styles.pagadoBadgeText}>Pago Completado</Text>
                   </View>
@@ -899,26 +935,7 @@ export default function VentasScreen() {
       >
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmContainer}>
-            <View style={styles.confirmIconRow}>
-              <View
-                style={[
-                  styles.confirmIconBg,
-                  resultModal.tipo === "success"
-                    ? { backgroundColor: "#D1FAE5", borderColor: "#6EE7B7" }
-                    : { backgroundColor: "#FEE2E2", borderColor: "#FCA5A5" },
-                ]}
-              >
-                <Ionicons
-                  name={
-                    resultModal.tipo === "success"
-                      ? "checkmark-circle"
-                      : "close-circle"
-                  }
-                  size={30}
-                  color={resultModal.tipo === "success" ? "#10B981" : "#EF4444"}
-                />
-              </View>
-            </View>
+
             <Text style={styles.confirmTitle}>
               {resultModal.tipo === "success" ? "¡Listo!" : "Ocurrió un error"}
             </Text>
@@ -927,7 +944,9 @@ export default function VentasScreen() {
               style={[
                 styles.confirmOkBtn,
                 { flex: 0, width: "100%", justifyContent: "center" },
-                resultModal.tipo === "error" && { backgroundColor: "#EF4444" },
+                resultModal.tipo === "error" && {
+                  backgroundColor: colors.error,
+                },
                 esPC && { paddingVertical: 24 },
               ]}
               onPress={() => {
@@ -954,11 +973,7 @@ export default function VentasScreen() {
       >
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmContainer}>
-            <View style={styles.confirmIconRow}>
-              <View style={styles.confirmIconBg}>
-                <Ionicons name="cash-outline" size={28} color="#315762" />
-              </View>
-            </View>
+
             <Text style={styles.confirmTitle}>¿Estás seguro?</Text>
             <Text style={styles.confirmMessage}>
               Confirma que el cliente ha cancelado la totalidad de esta deuda.
@@ -992,19 +1007,7 @@ export default function VentasScreen() {
       >
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmContainer}>
-            <View style={styles.confirmIconRow}>
-              <View
-                style={[
-                  styles.confirmIconBg,
-                  {
-                    backgroundColor: "#FEE2E2",
-                    borderColor: "#FCA5A5",
-                  },
-                ]}
-              >
-                <Ionicons name="trash-outline" size={28} color="#DC2626" />
-              </View>
-            </View>
+
             <Text style={styles.confirmTitle}>¿Eliminar venta?</Text>
             <Text style={styles.confirmMessage}>
               Esta acción no se puede deshacer. ¿Deseas eliminar la venta
@@ -1022,7 +1025,7 @@ export default function VentasScreen() {
               <TouchableOpacity
                 style={[
                   styles.confirmOkBtn,
-                  { backgroundColor: "#DC2626" },
+                  { backgroundColor: colors.error },
                   isEliminandoVenta && { opacity: 0.7 },
                 ]}
                 onPress={ejecutarEliminacionVenta}
@@ -1030,7 +1033,10 @@ export default function VentasScreen() {
                 activeOpacity={0.8}
               >
                 {isEliminandoVenta ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.textOnPrimary}
+                  />
                 ) : (
                   <Text style={styles.confirmOkText}>Eliminar</Text>
                 )}
@@ -1051,11 +1057,11 @@ export default function VentasScreen() {
           style={styles.modalOverlay}
           onPress={() => setModalFiltrosVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+          <Pressable onPress={() => { }} style={styles.filtrosModalCard}>
             <View style={styles.filtrosModalHeader}>
               <Text style={styles.filtrosModalTitle}>Filtros</Text>
               <TouchableOpacity onPress={() => setModalFiltrosVisible(false)}>
-                <Ionicons name="close" size={24} color="#6B7280" />
+                <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
@@ -1135,449 +1141,516 @@ export default function VentasScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#EFEFEF" },
-  scrollView: { flex: 1 },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#EFEFEF",
-  },
-  addButton: {
-    backgroundColor: "#315762",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    flexShrink: 0,
-  },
-  searchIcon: { marginRight: 2 },
-  searchInput: { flex: 1, fontSize: 14, color: "#111827", padding: 0 },
-  searchFiltrosRow: { backgroundColor: "#FFFFFF" },
-  searchFiltrosInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  searchFiltrosInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  searchFieldBox: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    gap: 8,
-  },
-  filtrosBtnCompacto: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#315762",
-    backgroundColor: "#F0F9FF",
-    position: "relative",
-  },
-  filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  filtrosBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#EF4444",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-  filtrosModalCard: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    width: "100%",
-    maxWidth: 700,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 36,
-  },
-  filtrosModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-    marginBottom: 16,
-  },
-  filtrosModalTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  filtrosModalLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#6B7280",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  filtrosChipsGroup: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 20,
-  },
-  filtrosLimpiarBtn: {
-    marginTop: 4,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    alignItems: "center",
-  },
-  filtrosLimpiarText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#315762",
-  },
-  chipActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  chipText: { fontSize: 12, fontWeight: "600", color: "#315762" },
-  chipTextActive: { color: "#ffffff" },
-  totalGeneralContainer: {
-    backgroundColor: "#FFFFFF",
-    marginHorizontal: 16,
-    marginTop: 14,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: "#315762",
-  },
-  totalGeneralContent: { flexDirection: "row", alignItems: "center", gap: 10 },
-  totalGeneralLabel: {
-    fontSize: 13,
-    fontWeight: "bold",
-    color: "#315762",
-    letterSpacing: 0.5,
-  },
-  totalGeneralValor: { fontSize: 22, fontWeight: "bold", color: "#315762" },
-  listaContainer: {
-    paddingHorizontal: 16,
-    marginTop: 14,
-    paddingBottom: 32,
-    gap: 10,
-  },
-  loadingInlineContainer: { paddingVertical: 48, alignItems: "center" },
-  emptyContainer: {
-    paddingVertical: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyText: { marginTop: 12, fontSize: 15, color: "#9CA3AF" },
-  ventaCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 2,
-    borderWidth: 1,
-    borderColor: "#9CA3AF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  ventaCardPC: { width: "48%", marginBottom: 8 },
-  listaVentas: { gap: 7 },
-  listaVentasGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: 0,
-  },
-  cardTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  cardCliente: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#111827",
-    flex: 1,
-    marginRight: 8,
-  },
-  cardFecha: { fontSize: 12, color: "#9CA3AF" },
-  cardMiddle: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  cardBadges: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  badgeContado: { backgroundColor: "#D1FAE5" },
-  badgeCredito: { backgroundColor: "#FEF3C7" },
-  badgeText: { fontSize: 11, fontWeight: "700", color: "#315762" },
-  cardTotal: { fontSize: 18, fontWeight: "bold", color: "#315762" },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    justifyContent: "flex-end",
-    margin: 0,
-  },
-  detalleModalContainer: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    width: "100%",
-    maxWidth: 700,
-    alignSelf: "center",
-    maxHeight: "88%",
-    paddingBottom: 36,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 16,
-  },
-  detalleHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-    gap: 10,
-  },
-  detalleDeleteBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  detalleTipoBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    alignSelf: "flex-start",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  detalleTipoBadgeContado: { backgroundColor: "#D1FAE5" },
-  detalleTipoBadgeCredito: { backgroundColor: "#FEF3C7" },
-  detalleTipoBadgeText: { fontSize: 12, fontWeight: "700" },
-  detalleTipoBadgeTextContado: { color: "#065F46" },
-  detalleTipoBadgeTextCredito: { color: "#92400E" },
-  detalleClienteNombre: { fontSize: 17, fontWeight: "700", color: "#111827" },
-  detalleMetaText: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  detalleScrollView: { flexShrink: 1 },
-  detalleScrollContent: { padding: 20, paddingBottom: 4 },
-  detalleSeccionLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#9CA3AF",
-    letterSpacing: 1.2,
-    marginBottom: 12,
-  },
-  ticketItem: { paddingVertical: 12, gap: 6 },
-  ticketProductoNombre: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  ticketPrecioRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  ticketQtyPrecio: { fontSize: 13, color: "#6B7280" },
-  ticketSubtotal: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  envaseEntregadoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  envaseEntregadoText: { fontSize: 12, color: "#10B981", fontWeight: "600" },
-  envaseNoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  envaseNoText: { fontSize: 12, color: "#D97706", fontWeight: "600" },
-  ticketItemSeparator: { height: 1, backgroundColor: "#F3F4F6", marginTop: 8 },
-  ticketTotalStickyFooter: {
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  ticketTotalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  ticketTotalLabel: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#9CA3AF",
-    letterSpacing: 1.2,
-  },
-  ticketTotalValor: { fontSize: 30, fontWeight: "bold", color: "#111827" },
-  detalleFooter: {
-    flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    paddingTop: 4,
-  },
-  detallePagarBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#10B981",
-    borderRadius: 10,
-    paddingVertical: 13,
-  },
-  detallePagarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  vencimientoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  vencimientoText: { fontSize: 13, fontWeight: "600" },
-  vencimientoPagado: { color: "#10B981" },
-  vencimientoVencido: { color: "#EF4444" },
-  pagadoBadge: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#D1FAE5",
-    borderRadius: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-  },
-  pagadoBadgeText: { color: "#065F46", fontSize: 14, fontWeight: "700" },
-  paginationContainer: {
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  paginationInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  paginationInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  pageBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 26,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#315762",
-  },
-  pageBtnDisabled: { borderColor: "#D1D5DB" },
-  pageBtnText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  pageBtnTextDisabled: { color: "#D1D5DB" },
-  pageInfo: { fontSize: 13, fontWeight: "500", color: "#6B7280" },
-  confirmOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-  },
-  confirmContainer: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 20,
-    width: "100%",
-    maxWidth: 360,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 10,
-  },
-  confirmIconRow: { marginBottom: 16 },
-  confirmIconBg: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#EFF6FF",
-    borderWidth: 2,
-    borderColor: "#BFDBFE",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  confirmTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#111827",
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  confirmMessage: {
-    fontSize: 14,
-    color: "#6B7280",
-    textAlign: "center",
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  confirmBtnRow: { flexDirection: "row", gap: 10, width: "100%" },
-  confirmCancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: "#D1D5DB",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F9FAFB",
-  },
-  confirmCancelText: { fontSize: 14, fontWeight: "600", color: "#374151" },
-  confirmOkBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: "#10B981",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  confirmOkText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
-});
+const createStyles = (c: ThemePalette, isDark: boolean) => {
+  const textPrimary = isDark ? c.textOnPrimary : c.text;
+  const textSecondary = isDark ? c.textOnPrimary : c.textSecondary;
+  const textMuted = isDark ? c.textOnPrimary : c.textMuted;
+  const actionText = isDark ? c.textOnPrimary : c.primary;
+  const warningText = isDark ? c.textOnPrimary : c.warning;
+  const successText = isDark ? c.textOnPrimary : c.success;
+  const highlightColor = isDark ? c.textOnPrimary : c.primary;
+  const addButtonBg = isDark ? "#FFFFFF" : c.primary;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scrollView: { flex: 1 },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: c.background,
+    },
+    addButton: {
+      backgroundColor: addButtonBg,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: "center",
+      alignItems: "center",
+      flexShrink: 0,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: c.border,
+    },
+    searchIcon: { marginRight: 2 },
+    searchInput: { flex: 1, fontSize: 14, color: textPrimary, padding: 0 },
+    searchFiltrosRow: { backgroundColor: c.surface },
+    searchFiltrosInner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    searchFiltrosInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center",
+      width: "100%",
+    },
+    searchFieldBox: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      gap: 8,
+    },
+    filtrosBtnCompacto: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: actionText,
+      backgroundColor: c.surface,
+      position: "relative",
+    },
+    filtrosBtnCompactoText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: actionText,
+    },
+    filtrosBadge: {
+      position: "absolute",
+      top: -4,
+      right: -4,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: c.error,
+      borderWidth: 1.5,
+      borderColor: c.surface,
+    },
+    filtrosModalCard: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      width: "100%",
+      maxWidth: 700,
+      alignSelf: "center",
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 36,
+    },
+    filtrosModalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+      marginBottom: 16,
+    },
+    filtrosModalTitle: { fontSize: 22, fontWeight: "700", color: textPrimary },
+    filtrosModalLabel: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 12,
+    },
+    filtrosChipsGroup: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 20,
+    },
+    filtrosLimpiarBtn: {
+      marginTop: 8,
+      paddingVertical: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+    },
+    filtrosLimpiarText: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: textMuted,
+    },
+    chip: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 16,
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1,
+      borderColor: actionText,
+    },
+    chipActive: { backgroundColor: c.primary, borderColor: c.primary },
+    chipText: { fontSize: 14, fontWeight: "600", color: actionText },
+    chipTextActive: { color: c.textOnPrimary },
+    totalGeneralContainer: {
+      backgroundColor: c.surface,
+      marginHorizontal: 16,
+      marginTop: 14,
+      borderRadius: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      borderWidth: 2,
+      borderColor: highlightColor,
+    },
+    totalGeneralContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    totalGeneralLabel: {
+      fontSize: 13,
+      fontWeight: "bold",
+      color: highlightColor,
+      letterSpacing: 0.5,
+    },
+    totalGeneralValor: {
+      fontSize: 22,
+      fontWeight: "bold",
+      color: highlightColor,
+    },
+    listaContainer: {
+      paddingHorizontal: 16,
+      marginTop: 14,
+      paddingBottom: 32,
+      gap: 10,
+    },
+    loadingInlineContainer: { paddingVertical: 48, alignItems: "center" },
+    emptyContainer: {
+      paddingVertical: 48,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    emptyText: { marginTop: 12, fontSize: 15, color: textMuted },
+    ventaCard: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      padding: 14,
+      marginBottom: 2,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.06,
+      shadowRadius: 4,
+      elevation: 2,
+    },
+    ventaCardPC: { width: "48%", marginBottom: 8 },
+    listaVentas: { gap: 7 },
+    listaVentasGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      gap: 0,
+    },
+    cardTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+    },
+    cardCliente: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: textPrimary,
+      flex: 1,
+      marginRight: 8,
+    },
+    cardFecha: { fontSize: 12, color: textMuted },
+    cardMiddle: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    cardBadges: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexWrap: "wrap",
+    },
+    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+    badgeContado: {
+      backgroundColor: isDark ? c.success : c.roleBadgeBg,
+    },
+    badgeCredito: { backgroundColor: c.warningBg },
+    badgeText: { fontSize: 11, fontWeight: "700", color: textSecondary },
+    cardTotal: { fontSize: 18, fontWeight: "bold", color: highlightColor },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: c.overlay,
+      justifyContent: "flex-end",
+      margin: 0,
+    },
+    detalleModalContainer: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      width: "100%",
+      maxWidth: 700,
+      alignSelf: "center",
+      maxHeight: "88%",
+      paddingBottom: 36,
+      overflow: "hidden",
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 16,
+    },
+    detalleHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+      gap: 10,
+    },
+    detalleDeleteBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 1,
+      borderColor: c.logoutBorder,
+      backgroundColor: c.logoutBg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    detalleTipoBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      alignSelf: "flex-start",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 20,
+    },
+    detalleTipoBadgeContado: {
+      backgroundColor: isDark ? c.success : c.roleBadgeBg,
+    },
+    detalleTipoBadgeCredito: { backgroundColor: c.warningBg },
+    detalleTipoBadgeText: { fontSize: 12, fontWeight: "700" },
+    detalleTipoBadgeTextContado: { color: successText },
+    detalleTipoBadgeTextCredito: { color: warningText },
+    detalleClienteNombre: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: textPrimary,
+    },
+    detalleMetaText: { fontSize: 12, color: textMuted, marginTop: 2 },
+    detalleScrollView: { flexShrink: 1 },
+    detalleScrollContent: { padding: 20, paddingBottom: 4 },
+    detalleSeccionLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: textMuted,
+      letterSpacing: 1.2,
+      marginBottom: 12,
+    },
+    ticketItem: { paddingVertical: 12, gap: 6 },
+    ticketProductoNombre: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: textPrimary,
+    },
+    ticketPrecioRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    ticketQtyPrecio: { fontSize: 13, color: textMuted },
+    ticketSubtotal: { fontSize: 16, fontWeight: "700", color: textPrimary },
+    envaseEntregadoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    envaseEntregadoText: {
+      fontSize: 12,
+      color: successText,
+      fontWeight: "600",
+    },
+    envaseNoRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    envaseNoText: { fontSize: 12, color: warningText, fontWeight: "600" },
+    ticketItemSeparator: {
+      height: 1,
+      backgroundColor: c.divider,
+      marginTop: 8,
+    },
+    ticketTotalStickyFooter: {
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 4,
+      backgroundColor: c.surface,
+    },
+    ticketTotalRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    ticketTotalLabel: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: textMuted,
+      letterSpacing: 1.2,
+    },
+    ticketTotalValor: { fontSize: 30, fontWeight: "bold", color: textPrimary },
+    detalleFooter: {
+      flexDirection: "row",
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+      paddingTop: 4,
+    },
+    detallePagarBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: c.success,
+      borderRadius: 10,
+      paddingVertical: 13,
+    },
+    detallePagarText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: c.textOnPrimary,
+    },
+    vencimientoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: c.divider,
+    },
+    vencimientoText: { fontSize: 13, fontWeight: "600" },
+    vencimientoPagado: { color: successText },
+    vencimientoVencido: { color: warningText },
+    pagadoBadge: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: isDark ? c.success : c.roleBadgeBg,
+      borderRadius: 10,
+      paddingVertical: 13,
+      paddingHorizontal: 16,
+    },
+    pagadoBadgeText: {
+      color: successText,
+      fontSize: 14,
+      fontWeight: "700",
+    },
+    paginationContainer: {
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    paginationInner: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+    },
+    paginationInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    pageBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 26,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: actionText,
+    },
+    pageBtnDisabled: { borderColor: c.borderStrong },
+    pageBtnText: { fontSize: 13, fontWeight: "600", color: actionText },
+    pageBtnTextDisabled: { color: c.borderStrong },
+    pageInfo: { fontSize: 13, fontWeight: "500", color: textMuted },
+    confirmOverlay: {
+      flex: 1,
+      backgroundColor: c.overlay,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 32,
+    },
+    confirmContainer: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      paddingHorizontal: 24,
+      paddingTop: 48,
+      paddingBottom: 36,
+      width: "85%",
+      maxWidth: 340,
+      alignItems: "center",
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.15,
+      shadowRadius: 16,
+      elevation: 10,
+    },
+    confirmIconRow: { marginBottom: 16 },
+    confirmIconBg: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 2,
+      borderColor: c.border,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    confirmTitle: {
+      fontSize: 24,
+      fontWeight: "700",
+      color: textPrimary,
+      marginBottom: 16,
+      textAlign: "center",
+    },
+    confirmMessage: {
+      fontSize: 18,
+      color: textMuted,
+      textAlign: "center",
+      lineHeight: 26,
+      marginBottom: 32,
+    },
+    confirmBtnRow: { flexDirection: "row", gap: 12, width: "100%" },
+    confirmCancelBtn: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.surfaceAlt,
+    },
+    confirmCancelText: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: textSecondary,
+    },
+    confirmOkBtn: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      backgroundColor: c.success,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    },
+    confirmOkText: { fontSize: 16, fontWeight: "700", color: c.textOnPrimary },
+    divider: { height: 1, backgroundColor: c.border },
+  });
+};

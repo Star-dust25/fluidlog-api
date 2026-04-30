@@ -17,11 +17,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 export default function EditarProductoScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const params = useLocalSearchParams<{
     idCarga: string;
     nombre: string;
@@ -173,7 +177,7 @@ export default function EditarProductoScreen() {
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? "#9CA3AF" : "#315762"}
+            color={isBlocked ? colors.textMuted : colors.primary}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Editar Marca</Text>
@@ -197,7 +201,7 @@ export default function EditarProductoScreen() {
                   : null,
               ]}
               placeholder="Ej: Progas, Primax"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={nombre}
               onChangeText={(t) => {
                 setNombre(t);
@@ -221,7 +225,7 @@ export default function EditarProductoScreen() {
                   : null,
               ]}
               placeholder="Observaciones adicionales"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={descripcion}
               onChangeText={setDescripcion}
               multiline
@@ -241,7 +245,7 @@ export default function EditarProductoScreen() {
                   : null,
               ]}
               placeholder="0.00"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={precio}
               keyboardType="decimal-pad"
               onChangeText={(t) => {
@@ -268,7 +272,7 @@ export default function EditarProductoScreen() {
                   : null,
               ]}
               placeholder="0"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={cantidadCarga}
               keyboardType="number-pad"
               onChangeText={(t) => {
@@ -293,7 +297,7 @@ export default function EditarProductoScreen() {
                   : null,
               ]}
               placeholder="0"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.tabInactive}
               value={cantidadVacio}
               keyboardType="number-pad"
               onChangeText={(t) => {
@@ -328,7 +332,7 @@ export default function EditarProductoScreen() {
             disabled={isBlocked || !hayEdicionesPendientes}
           >
             {guardando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.btnGuardarText}>Guardar</Text>
             )}
@@ -340,7 +344,11 @@ export default function EditarProductoScreen() {
         <Animated.View
           style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
         >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Ionicons
+            name="checkmark-circle"
+            size={24}
+            color={colors.textOnPrimary}
+          />
           <Text style={styles.toastText}>
             Producto actualizado correctamente
           </Text>
@@ -350,84 +358,89 @@ export default function EditarProductoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6", paddingTop: 40 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#111827" },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 120 },
-  formInner: { padding: 16, gap: 4 },
-  formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  fieldGroup: { marginBottom: 20 },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: "#EFEFEF",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#1F2937",
-  },
-  inputError: { borderWidth: 2, borderColor: "#EF4444" },
-  inputMultiline: { minHeight: 80, textAlignVertical: "top" },
-  errorText: { color: "#EF4444", fontSize: 12, marginTop: 4 },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-  },
-  footerInner: { flexDirection: "row", gap: 12 },
-  footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
-  btnCancelar: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#F3F4F6",
-  },
-  btnCancelarText: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  btnGuardar: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    backgroundColor: "#315762",
-  },
-  btnGuardarDisabled: { backgroundColor: "#9CA3AF" },
-  btnGuardarText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  toast: {
-    position: "absolute",
-    top: 0,
-    alignSelf: "center",
-    backgroundColor: "#10B981",
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-});
+const createStyles = (c: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      backgroundColor: c.surface,
+    },
+    backButton: { padding: 4 },
+    headerTitle: { fontSize: 20, fontWeight: "bold", color: c.text },
+    scroll: { flex: 1 },
+    scrollContent: { paddingBottom: 300 },
+    formInner: { padding: 16, gap: 4 },
+    formInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    fieldGroup: { marginBottom: 20 },
+    label: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: c.textSecondary,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 16,
+      color: c.text,
+      borderWidth: 1.5,
+      borderColor: c.border,
+    },
+    inputError: { borderColor: c.error },
+    inputMultiline: { minHeight: 80, textAlignVertical: "top" },
+    errorText: { color: c.error, fontSize: 12, marginTop: 4 },
+    footer: {
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      backgroundColor: c.surface,
+      padding: 16,
+    },
+    footerInner: { flexDirection: "row", gap: 12 },
+    footerInnerPC: { maxWidth: 1000, alignSelf: "center", width: "100%" },
+    btnCancelar: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+    },
+    btnCancelarText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: c.textSecondary,
+    },
+    btnGuardar: {
+      flex: 2,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+      backgroundColor: c.primary,
+    },
+    btnGuardarDisabled: { backgroundColor: c.borderStrong },
+    btnGuardarText: { fontSize: 15, fontWeight: "600", color: c.textOnPrimary },
+    toast: {
+      position: "absolute",
+      top: 0,
+      alignSelf: "center",
+      backgroundColor: c.success,
+      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      elevation: 8,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    toastText: { color: c.textOnPrimary, fontSize: 15, fontWeight: "600" },
+  });

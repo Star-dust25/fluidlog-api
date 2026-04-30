@@ -1,5 +1,6 @@
 import React from 'react';
 import { TouchableOpacity, Text, ActivityIndicator, TouchableOpacityProps, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
 
 interface ButtonProps extends TouchableOpacityProps {
   title: string;
@@ -17,30 +18,32 @@ export default function Button({
   style,
   ...props
 }: ButtonProps) {
+  const { colors } = useTheme();
+
   const getButtonStyle = (): ViewStyle[] => {
     const baseStyle: ViewStyle[] = [styles.button];
-    
-    if (variant === 'primary') baseStyle.push(styles.primaryButton);
-    if (variant === 'secondary') baseStyle.push(styles.secondaryButton);
-    if (variant === 'outline') baseStyle.push(styles.outlineButton);
-    
+
+    if (variant === 'primary') baseStyle.push({ backgroundColor: colors.primary });
+    if (variant === 'secondary') baseStyle.push({ backgroundColor: colors.surfaceAlt, borderWidth: 2, borderColor: colors.borderStrong });
+    if (variant === 'outline') baseStyle.push({ backgroundColor: 'transparent', borderWidth: 2, borderColor: colors.primary });
+
     if (size === 'small') baseStyle.push(styles.smallButton);
     if (size === 'large') baseStyle.push(styles.largeButton);
-    
+
     if (disabled || isLoading) baseStyle.push(styles.disabledButton);
-    
+
     if (style) baseStyle.push(style as ViewStyle);
-    
+
     return baseStyle;
   };
 
   const getTextStyle = (): TextStyle[] => {
     const baseStyle: TextStyle[] = [styles.text];
-    
-    if (variant === 'primary') baseStyle.push(styles.primaryText);
-    if (variant === 'secondary') baseStyle.push(styles.secondaryText);
-    if (variant === 'outline') baseStyle.push(styles.outlineText);
-    
+
+    if (variant === 'primary') baseStyle.push({ color: colors.textOnPrimary });
+    if (variant === 'secondary') baseStyle.push({ color: colors.textSecondary });
+    if (variant === 'outline') baseStyle.push({ color: colors.primary });
+
     return baseStyle;
   };
 
@@ -52,7 +55,7 @@ export default function Button({
       {...props}
     >
       {isLoading ? (
-        <ActivityIndicator color={variant === 'primary' ? 'white' : '#315762'} />
+        <ActivityIndicator color={variant === 'primary' ? colors.textOnPrimary : colors.primary} />
       ) : (
         <Text style={getTextStyle()}>{title}</Text>
       )}
@@ -68,19 +71,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 24,
   },
-  primaryButton: {
-    backgroundColor: '#315762',
-  },
-  secondaryButton: {
-    backgroundColor: '#EFEFEF',
-    borderWidth: 2,
-    borderColor: '#D1D5DB',
-  },
-  outlineButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 2,
-    borderColor: '#315762',
-  },
   smallButton: {
     paddingVertical: 8,
     paddingHorizontal: 16,
@@ -95,14 +85,5 @@ const styles = StyleSheet.create({
   text: {
     fontWeight: '600',
     fontSize: 16,
-  },
-  primaryText: {
-    color: '#FFFFFF',
-  },
-  secondaryText: {
-    color: '#374151',
-  },
-  outlineText: {
-    color: '#315762',
   },
 });

@@ -31,6 +31,8 @@ import { API_ENDPOINTS } from "@/constants/api";
 import { apiClient } from "@/services/apiClient";
 import { useFocusEffect, router, useLocalSearchParams } from "expo-router";
 import FechaPersonalizadaModal from "@/components/modals/FechaPersonalizadaModal";
+import { useTheme } from "@/contexts/ThemeContext";
+import { ThemePalette } from "@/constants/colors";
 
 interface Venta {
   id: number;
@@ -92,6 +94,9 @@ const ventaCuentaEnIngresos = (venta: Venta): boolean =>
 type TabType = "ingresos" | "egresos";
 
 export default function FinanzasScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
   const params = useLocalSearchParams();
   const tabParamRaw = params.tab;
   const tabParam = Array.isArray(tabParamRaw) ? tabParamRaw[0] : tabParamRaw;
@@ -637,7 +642,7 @@ export default function FinanzasScreen() {
             <Text
               style={[
                 styles.ventaCardBadgeText,
-                { color: esCredito ? "#92400E" : "#065F46" },
+                { color: esCredito ? colors.warning : colors.success },
               ]}
             >
               {esCredito ? "Crédito" : "Contado"}
@@ -646,7 +651,7 @@ export default function FinanzasScreen() {
           <Text
             style={[
               styles.ventaCardTotal,
-              { color: esCredito ? "#D97706" : "#059669" },
+              { color: colors.textOnPrimary },
             ]}
           >
             S/ {item.total.toFixed(2)}
@@ -710,13 +715,19 @@ export default function FinanzasScreen() {
             <Text
               style={[
                 styles.ventaCardBadgeText,
-                { color: esCompra ? "#1D4ED8" : "#92400E" },
+                {
+                  color: esCompra
+                    ? isDark
+                      ? "#38BDF8"
+                      : colors.primary
+                    : colors.error,
+                },
               ]}
             >
               {esCompra ? "Compra" : "Sueldo"}
             </Text>
           </View>
-          <Text style={[styles.ventaCardTotal, { color: "#EF4444" }]}>
+          <Text style={[styles.ventaCardTotal, { color: colors.error }]}>
             -S/ {item.monto.toFixed(2)}
           </Text>
         </View>
@@ -751,7 +762,7 @@ export default function FinanzasScreen() {
           <Ionicons
             name="chevron-back"
             size={16}
-            color={pagina === 1 ? "#D1D5DB" : "#315762"}
+            color={pagina === 1 ? styles.pageBtnTextDisabled.color : styles.pageBtnText.color}
           />
           <Text
             style={[
@@ -785,7 +796,7 @@ export default function FinanzasScreen() {
           <Ionicons
             name="chevron-forward"
             size={16}
-            color={pagina === total ? "#D1D5DB" : "#315762"}
+            color={pagina === total ? styles.pageBtnTextDisabled.color : styles.pageBtnText.color}
           />
         </TouchableOpacity>
       </View>
@@ -816,7 +827,7 @@ export default function FinanzasScreen() {
             <Ionicons
               name="chevron-back"
               size={16}
-              color={pagina === 1 ? "#D1D5DB" : "#315762"}
+              color={pagina === 1 ? styles.pageBtnTextDisabled.color : styles.pageBtnText.color}
             />
             <Text
               style={[
@@ -846,7 +857,7 @@ export default function FinanzasScreen() {
             <Ionicons
               name="chevron-forward"
               size={16}
-              color={pagina === total ? "#D1D5DB" : "#315762"}
+              color={pagina === total ? styles.pageBtnTextDisabled.color : styles.pageBtnText.color}
             />
           </TouchableOpacity>
         </View>
@@ -865,7 +876,7 @@ export default function FinanzasScreen() {
             <Ionicons
               name="trending-up"
               size={20}
-              color={activeTab === "ingresos" ? "#315762" : "#9CA3AF"}
+              color={activeTab === "ingresos" ? styles.pageBtnText.color : colors.textMuted}
             />
             <Text
               style={[
@@ -883,7 +894,7 @@ export default function FinanzasScreen() {
             <Ionicons
               name="trending-down"
               size={20}
-              color={activeTab === "egresos" ? "#315762" : "#9CA3AF"}
+              color={activeTab === "egresos" ? styles.pageBtnText.color : colors.textMuted}
             />
             <Text
               style={[
@@ -912,7 +923,7 @@ export default function FinanzasScreen() {
                 <Ionicons
                   name="search-outline"
                   size={15}
-                  color="#9CA3AF"
+                  color={colors.textMuted}
                   style={{ marginRight: 6 }}
                 />
                 <TextInput
@@ -923,11 +934,11 @@ export default function FinanzasScreen() {
                   value={searchDescripcion}
                   onChangeText={setSearchDescripcion}
                   placeholder="Buscar por tipo de egreso..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                 />
                 {searchDescripcion.length > 0 && (
                   <TouchableOpacity onPress={() => setSearchDescripcion("")}>
-                    <Ionicons name="close-circle" size={17} color="#9CA3AF" />
+                    <Ionicons name="close-circle" size={17} color={colors.textMuted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -935,17 +946,13 @@ export default function FinanzasScreen() {
                 style={styles.kpiBtnCompacto}
                 onPress={abrirDrawer}
               >
-                <Ionicons
-                  name="stats-chart-outline"
-                  size={17}
-                  color="#315762"
-                />
+                <Ionicons name="stats-chart-outline" size={17} color={isDark ? colors.textOnPrimary : colors.text} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.filtrosBtnCompacto}
                 onPress={() => setModalFiltrosEgresosVisible(true)}
               >
-                <Ionicons name="options-outline" size={17} color="#315762" />
+                <Ionicons name="options-outline" size={17} color={colors.text} />
                 <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
                 {(filtroFechaEgresos !== "TODOS" || tipoEgreso !== "") && (
                   <View style={styles.filtrosBadge} />
@@ -958,14 +965,14 @@ export default function FinanzasScreen() {
                 <Ionicons
                   name="git-compare-outline"
                   size={17}
-                  color="#FFFFFF"
+                  color={colors.surface}
                 />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.egresosAddBtn}
                 onPress={() => router.push("/(admin)/nuevo-egreso")}
               >
-                <Ionicons name="add" size={24} color="#FFFFFF" />
+                <Ionicons name="add" size={24} color={colors.surface} />
               </TouchableOpacity>
             </View>
           </View>
@@ -973,7 +980,7 @@ export default function FinanzasScreen() {
           <View style={{ flex: 1 }}>
             {loading && todosLosEgresos.length === 0 ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#315762" />
+                <ActivityIndicator size="large" color={colors.primary} />
               </View>
             ) : esPC ? (
               <ScrollView
@@ -986,7 +993,7 @@ export default function FinanzasScreen() {
                       setRefreshing(true);
                       cargarEgresos();
                     }}
-                    colors={["#315762"]}
+                    colors={[colors.primary]}
                   />
                 }
               >
@@ -999,7 +1006,7 @@ export default function FinanzasScreen() {
                       <Ionicons
                         name="wallet-outline"
                         size={80}
-                        color="#D1D5DB"
+                        color={colors.borderStrong}
                       />
                       <Text style={styles.emptyText}>
                         No hay egresos registrados
@@ -1040,7 +1047,7 @@ export default function FinanzasScreen() {
                       setRefreshing(true);
                       cargarEgresos();
                     }}
-                    colors={["#315762"]}
+                    colors={[colors.primary]}
                   />
                 }
                 ListFooterComponent={
@@ -1053,7 +1060,7 @@ export default function FinanzasScreen() {
                 }
                 ListEmptyComponent={
                   <View style={styles.emptyContainer}>
-                    <Ionicons name="wallet-outline" size={80} color="#D1D5DB" />
+                    <Ionicons name="wallet-outline" size={80} color={colors.borderStrong} />
                     <Text style={styles.emptyText}>
                       No hay egresos registrados
                     </Text>
@@ -1078,7 +1085,7 @@ export default function FinanzasScreen() {
                 <Ionicons
                   name="search-outline"
                   size={15}
-                  color="#9CA3AF"
+                  color={colors.textMuted}
                   style={{ marginRight: 6 }}
                 />
                 <TextInput
@@ -1089,11 +1096,11 @@ export default function FinanzasScreen() {
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   placeholder="Buscar por cliente..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.textMuted}
                 />
                 {searchQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setSearchQuery("")}>
-                    <Ionicons name="close-circle" size={17} color="#9CA3AF" />
+                    <Ionicons name="close-circle" size={17} color={colors.textMuted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -1101,17 +1108,13 @@ export default function FinanzasScreen() {
                 style={styles.kpiBtnCompacto}
                 onPress={abrirDrawer}
               >
-                <Ionicons
-                  name="stats-chart-outline"
-                  size={17}
-                  color="#315762"
-                />
+                <Ionicons name="stats-chart-outline" size={17} color={isDark ? colors.textOnPrimary : colors.text} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.filtrosBtnCompacto}
                 onPress={() => setModalFiltrosIngresosVisible(true)}
               >
-                <Ionicons name="options-outline" size={17} color="#315762" />
+                <Ionicons name="options-outline" size={17} color={colors.text} />
                 <Text style={styles.filtrosBtnCompactoText}>Filtros</Text>
                 {(filtroFechaRapida !== "TODOS" || filtroTipo !== "TODOS") && (
                   <View style={styles.filtrosBadge} />
@@ -1123,7 +1126,7 @@ export default function FinanzasScreen() {
           <View style={{ flex: 1 }}>
             {loading && todasLasVentas.length === 0 ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#315762" />
+                <ActivityIndicator size="large" color={colors.primary} />
               </View>
             ) : esPC ? (
               <ScrollView
@@ -1136,7 +1139,7 @@ export default function FinanzasScreen() {
                       setRefreshing(true);
                       cargarVentas();
                     }}
-                    colors={["#315762"]}
+                    colors={[colors.primary]}
                   />
                 }
               >
@@ -1149,7 +1152,7 @@ export default function FinanzasScreen() {
                       <Ionicons
                         name="receipt-outline"
                         size={80}
-                        color="#D1D5DB"
+                        color={colors.borderStrong}
                       />
                       <Text style={styles.emptyText}>
                         No hay ventas registradas
@@ -1193,7 +1196,7 @@ export default function FinanzasScreen() {
                       setRefreshing(true);
                       cargarVentas();
                     }}
-                    colors={["#315762"]}
+                    colors={[colors.primary]}
                   />
                 }
                 ListFooterComponent={
@@ -1209,7 +1212,7 @@ export default function FinanzasScreen() {
                     <Ionicons
                       name="receipt-outline"
                       size={80}
-                      color="#D1D5DB"
+                      color={colors.borderStrong}
                     />
                     <Text style={styles.emptyText}>
                       No hay ventas registradas
@@ -1272,11 +1275,7 @@ export default function FinanzasScreen() {
                       });
                     }}
                   >
-                    <Ionicons
-                      name="checkmark-done-outline"
-                      size={15}
-                      color="#315762"
-                    />
+                    <Ionicons name="checkmark-done-outline" size={15} color={isDark ? colors.textOnPrimary : colors.primary} />
                     <Text style={styles.selectionFooterBtnPageText}>
                       Página
                     </Text>
@@ -1288,7 +1287,7 @@ export default function FinanzasScreen() {
                     ]}
                     onPress={() => setVentasSeleccionadas(new Set())}
                   >
-                    <Ionicons name="close-outline" size={15} color="#6B7280" />
+                    <Ionicons name="close-outline" size={15} color={colors.textSecondary} />
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[
@@ -1297,7 +1296,7 @@ export default function FinanzasScreen() {
                     ]}
                     onPress={() => setMostrarModalResumen(true)}
                   >
-                    <Ionicons name="stats-chart" size={15} color="#FFFFFF" />
+                    <Ionicons name="stats-chart" size={15} color={colors.textOnPrimary} />
                     <Text style={styles.selectionFooterBtnResumenText}>
                       Resumen
                     </Text>
@@ -1344,7 +1343,7 @@ export default function FinanzasScreen() {
                   {egresosSeleccionados.size} selec.
                 </Text>
                 <Text
-                  style={[styles.selectionFooterTotal, { color: "#EF4444" }]}
+                  style={[styles.selectionFooterTotal, { color: colors.warning }]}
                 >
                   -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
                 </Text>
@@ -1356,7 +1355,7 @@ export default function FinanzasScreen() {
                   {egresosSeleccionados.size} selec.
                 </Text>
                 <Text
-                  style={[styles.selectionFooterTotal, { color: "#EF4444" }]}
+                  style={[styles.selectionFooterTotal, { color: colors.warning }]}
                 >
                   -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
                 </Text>
@@ -1380,11 +1379,7 @@ export default function FinanzasScreen() {
                   });
                 }}
               >
-                <Ionicons
-                  name="checkmark-done-outline"
-                  size={15}
-                  color="#315762"
-                />
+                <Ionicons name="checkmark-done-outline" size={15} color={isDark ? colors.textOnPrimary : colors.primary} />
                 <Text style={styles.selectionFooterBtnPageText}>Página</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1394,7 +1389,7 @@ export default function FinanzasScreen() {
                 ]}
                 onPress={() => setEgresosSeleccionados(new Set())}
               >
-                <Ionicons name="close-outline" size={15} color="#6B7280" />
+                <Ionicons name="close-outline" size={15} color={colors.textSecondary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={[
@@ -1403,7 +1398,7 @@ export default function FinanzasScreen() {
                 ]}
                 onPress={() => setMostrarModalResumenEgresos(true)}
               >
-                <Ionicons name="stats-chart" size={15} color="#FFFFFF" />
+                <Ionicons name="stats-chart" size={15} color={colors.textOnPrimary} />
                 <Text style={styles.selectionFooterBtnResumenText}>
                   Resumen
                 </Text>
@@ -1424,7 +1419,7 @@ export default function FinanzasScreen() {
           style={styles.modalOverlay}
           onPress={() => setVentaDetalleVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.detalleVentaContent}>
+          <Pressable onPress={() => { }} style={styles.detalleVentaContent}>
             <View style={styles.detalleVentaHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.detalleVentaCliente} numberOfLines={1}>
@@ -1433,15 +1428,15 @@ export default function FinanzasScreen() {
                 <Text style={styles.detalleVentaFecha}>
                   {ventaDetalleItem
                     ? new Date(ventaDetalleItem.fechaVenta).toLocaleString(
-                        "es-PE",
-                        {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )
+                      "es-PE",
+                      {
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )
                     : ""}
                 </Text>
                 {ventaDetalleItem?.usuarioNombre ? (
@@ -1461,24 +1456,27 @@ export default function FinanzasScreen() {
                       : styles.ventaCardBadgeContado,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.ventaCardBadgeText,
-                      {
-                        color:
-                          ventaDetalleItem?.tipoVenta === "CREDITO"
-                            ? "#92400E"
-                            : "#065F46",
-                      },
-                    ]}
-                  >
+                    <Text
+                      style={[
+                        styles.ventaCardBadgeText,
+                        {
+                          color: isDark
+                            ? ventaDetalleItem?.tipoVenta === "CREDITO"
+                              ? colors.warning
+                              : colors.success
+                            : ventaDetalleItem?.tipoVenta === "CREDITO"
+                              ? "#92400E"
+                              : "#065F46",
+                        },
+                      ]}
+                    >
                     {ventaDetalleItem?.tipoVenta === "CREDITO"
                       ? "Crédito"
                       : "Contado"}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setVentaDetalleVisible(false)}>
-                  <Ionicons name="close" size={26} color="#6B7280" />
+                  <Ionicons name="close" size={26} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -1497,8 +1495,8 @@ export default function FinanzasScreen() {
                     size={18}
                     color={
                       ventaDetalleItem.estado === "PAGADO"
-                        ? "#059669"
-                        : "#D97706"
+                        ? colors.warning
+                        : colors.warning
                     }
                   />
                   <View style={{ flex: 1 }}>
@@ -1508,8 +1506,8 @@ export default function FinanzasScreen() {
                         {
                           color:
                             ventaDetalleItem.estado === "PAGADO"
-                              ? "#059669"
-                              : "#D97706",
+                              ? colors.warning
+                              : colors.warning,
                         },
                       ]}
                     >
@@ -1567,7 +1565,7 @@ export default function FinanzasScreen() {
                           <Text
                             style={[
                               styles.detalleVentaProductoPrecio,
-                              { color: "#D97706" },
+                              { color: colors.warning },
                             ]}
                           >
                             Sin envase (+S/{" "}
@@ -1577,7 +1575,7 @@ export default function FinanzasScreen() {
                           <Text
                             style={[
                               styles.detalleVentaProductoSubtotal,
-                              { color: "#D97706" },
+                              { color: colors.warning },
                             ]}
                           >
                             +S/ {costoEnvase.toFixed(2)}
@@ -1589,7 +1587,7 @@ export default function FinanzasScreen() {
                           <Ionicons
                             name="checkmark-circle"
                             size={14}
-                            color="#10B981"
+                            color={colors.success}
                           />
                           <Text style={styles.envaseEntregadoText}>
                             Envase entregado
@@ -1632,27 +1630,27 @@ export default function FinanzasScreen() {
           style={styles.modalOverlay}
           onPress={() => setEgresoDetalleVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.detalleVentaContent}>
+          <Pressable onPress={() => { }} style={styles.detalleVentaContent}>
             <View style={styles.detalleVentaHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.detalleVentaCliente} numberOfLines={1}>
                   {egresoDetalleItem?.tipo === "COMPRA_PRODUCTOS"
                     ? limpiarNombre(egresoDetalleItem?.proveedorNombre ?? "") ||
-                      "Proveedor"
+                    "Proveedor"
                     : limpiarNombre(egresoDetalleItem?.empleadoNombre ?? "") ||
-                      "Empleado"}
+                    "Empleado"}
                 </Text>
                 <Text style={styles.detalleVentaFecha}>
                   {egresoDetalleItem
                     ? parseFechaEgreso(
-                        egresoDetalleItem.fechaEgreso,
-                      ).toLocaleString("es-PE", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
+                      egresoDetalleItem.fechaEgreso,
+                    ).toLocaleString("es-PE", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
                     : ""}
                 </Text>
               </View>
@@ -1673,8 +1671,10 @@ export default function FinanzasScreen() {
                       {
                         color:
                           egresoDetalleItem?.tipo === "COMPRA_PRODUCTOS"
-                            ? "#1D4ED8"
-                            : "#92400E",
+                            ? isDark
+                              ? "#38BDF8"
+                              : colors.primary
+                            : colors.error,
                       },
                     ]}
                   >
@@ -1686,7 +1686,7 @@ export default function FinanzasScreen() {
                 <TouchableOpacity
                   onPress={() => setEgresoDetalleVisible(false)}
                 >
-                  <Ionicons name="close" size={26} color="#6B7280" />
+                  <Ionicons name="close" size={26} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -1736,7 +1736,7 @@ export default function FinanzasScreen() {
                               <Text
                                 style={[
                                   styles.detalleVentaProductoPrecio,
-                                  { color: "#D97706" },
+                                  { color: colors.warning },
                                 ]}
                               >
                                 {esCanje
@@ -1746,7 +1746,7 @@ export default function FinanzasScreen() {
                               <Text
                                 style={[
                                   styles.detalleVentaProductoSubtotal,
-                                  { color: "#D97706" },
+                                  { color: colors.warning },
                                 ]}
                               >
                                 +S/ {costoEnvaseExtra.toFixed(2)}
@@ -1758,7 +1758,7 @@ export default function FinanzasScreen() {
                               <Ionicons
                                 name="checkmark-circle"
                                 size={14}
-                                color="#10B981"
+                                color={colors.success}
                               />
                               <Text style={styles.envaseEntregadoText}>
                                 Canje total
@@ -1774,7 +1774,7 @@ export default function FinanzasScreen() {
                               <Text
                                 style={[
                                   styles.envaseEntregadoText,
-                                  { color: "#D97706" },
+                                  { color: colors.warning },
                                 ]}
                               >
                                 Canje parcial ({cantidadCanje} entregado
@@ -1786,7 +1786,7 @@ export default function FinanzasScreen() {
                               <Ionicons
                                 name="close-circle"
                                 size={14}
-                                color="#9CA3AF"
+                                color={colors.textMuted}
                               />
                               <Text
                                 style={[
@@ -1817,7 +1817,7 @@ export default function FinanzasScreen() {
               <View style={styles.detalleTotalFilaFinal}>
                 <Text style={styles.detalleTotalEtiquetaFinal}>TOTAL</Text>
                 <Text
-                  style={[styles.detalleTotalMontoFinal, { color: "#EF4444" }]}
+                  style={[styles.detalleTotalMontoFinal, { color: colors.error }]}
                 >
                   -S/ {(egresoDetalleItem?.monto ?? 0).toFixed(2)}
                 </Text>
@@ -1844,7 +1844,7 @@ export default function FinanzasScreen() {
             <View style={styles.modalResumenHeader}>
               <Text style={styles.modalResumenTitle}>Resumen de Ventas</Text>
               <TouchableOpacity onPress={() => setMostrarModalResumen(false)}>
-                <Ionicons name="close" size={28} color="#6B7280" />
+                <Ionicons name="close" size={28} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <ScrollView
@@ -1856,7 +1856,7 @@ export default function FinanzasScreen() {
                 <View style={styles.resumenCardHeader}>
                   <FluentMoneyCalculator20RegularIcon
                     size={24}
-                    color="#10B981"
+                    color="#FFFFFF"
                   />
                   <Text style={styles.resumenCardTitle}>Total Generado</Text>
                 </View>
@@ -1871,7 +1871,10 @@ export default function FinanzasScreen() {
               </View>
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <VaadinStockIcon size={24} color="#3B82F6" />
+                  <VaadinStockIcon
+                    size={24}
+                    color={isDark ? "#FFFFFF" : colors.primary}
+                  />
                   <Text style={styles.resumenCardTitle}>
                     Desglose por Producto
                   </Text>
@@ -1934,7 +1937,7 @@ export default function FinanzasScreen() {
                     : sinEnvase
                       ? `Sin envase (+S/ ${sinEnvasePrecioUnit.toFixed(2)} x ${sinEnvaseCantidad})`
                       : "";
-                  const envaseColor = todosEntregados ? "#10B981" : "#D97706";
+                  const envaseColor = todosEntregados ? "#10B981" : colors.warning;
                   const envaseIcon: "checkmark-circle" | "alert-circle" =
                     todosEntregados ? "checkmark-circle" : "alert-circle";
                   return (
@@ -1944,10 +1947,10 @@ export default function FinanzasScreen() {
                         styles.resumenTicketItem,
                         {
                           borderWidth: 1,
-                          borderColor: "#9CA3AF",
+                          borderColor: colors.border,
                           borderRadius: 10,
                           marginBottom: 10,
-                          backgroundColor: "#FFFFFF",
+                          backgroundColor: colors.surface,
                         },
                       ]}
                     >
@@ -2006,7 +2009,7 @@ export default function FinanzasScreen() {
                         <Text
                           style={[
                             styles.resumenTicketMonto,
-                            { color: esCredito ? "#D97706" : "#059669" },
+                            { color: colors.textOnPrimary },
                           ]}
                         >
                           S/ {venta.total.toFixed(2)}
@@ -2022,7 +2025,7 @@ export default function FinanzasScreen() {
                           <Text
                             style={[
                               styles.ventaCardBadgeText,
-                              { color: esCredito ? "#92400E" : "#065F46" },
+                              { color: esCredito ? colors.warning : colors.success },
                             ]}
                           >
                             {esCredito ? "Crédito" : "Contado"}
@@ -2057,7 +2060,7 @@ export default function FinanzasScreen() {
               <TouchableOpacity
                 onPress={() => setMostrarModalResumenEgresos(false)}
               >
-                <Ionicons name="close" size={28} color="#6B7280" />
+                <Ionicons name="close" size={28} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <ScrollView
@@ -2067,13 +2070,17 @@ export default function FinanzasScreen() {
             >
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="wallet-outline" size={22} color="#EF4444" />
+                  <Ionicons name="wallet-outline" size={22} color="#FFFFFF" />
                   <Text style={styles.resumenCardTitle}>Total Gastado</Text>
                 </View>
                 <Text
                   style={[
                     styles.resumenTotalAmount,
-                    { color: "#EF4444", fontSize: 36, letterSpacing: -0.5 },
+                    {
+                      color: "#FFFFFF",
+                      fontSize: 36,
+                      letterSpacing: -0.5,
+                    },
                   ]}
                 >
                   -S/ {calcularTotalEgresosSeleccionados().toFixed(2)}
@@ -2089,7 +2096,7 @@ export default function FinanzasScreen() {
                   <Ionicons
                     name="pie-chart-outline"
                     size={22}
-                    color="#F59E0B"
+                    color={colors.error}
                   />
                   <Text style={styles.resumenCardTitle}>
                     Resumen por Categoría
@@ -2107,7 +2114,11 @@ export default function FinanzasScreen() {
                       <Text
                         style={[
                           styles.resumenProductoNombre,
-                          { fontSize: 14, fontWeight: "600", color: "#374151" },
+                          {
+                            fontSize: 14,
+                            fontWeight: "600",
+                            color: isDark ? colors.textOnPrimary : colors.text,
+                          },
                         ]}
                       >
                         {tipo.nombre}
@@ -2115,7 +2126,7 @@ export default function FinanzasScreen() {
                       <Text
                         style={[
                           styles.resumenProductoCantidad,
-                          { fontSize: 12, color: "#9CA3AF", marginTop: 2 },
+                          { fontSize: 12, color: isDark ? colors.textOnPrimary : colors.textMuted, marginTop: 2 },
                         ]}
                       >
                         {tipo.cantidad} registro{tipo.cantidad !== 1 ? "s" : ""}
@@ -2124,7 +2135,7 @@ export default function FinanzasScreen() {
                     <Text
                       style={[
                         styles.resumenProductoTotal,
-                        { color: "#EF4444", fontWeight: "700" },
+                        { color: colors.error, fontWeight: "700" },
                       ]}
                     >
                       -S/ {tipo.total.toFixed(2)}
@@ -2134,7 +2145,11 @@ export default function FinanzasScreen() {
               </View>
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="receipt-outline" size={22} color="#6366F1" />
+                  <Ionicons
+                    name="receipt-outline"
+                    size={22}
+                    color={isDark ? "#FFFFFF" : colors.primary}
+                  />
                   <Text style={styles.resumenCardTitle}>
                     Registros Incluidos
                   </Text>
@@ -2142,8 +2157,16 @@ export default function FinanzasScreen() {
                 {obtenerEgresosSeleccionadosDetalle().map((egreso) => {
                   const esCompra = egreso.tipo === "COMPRA_PRODUCTOS";
                   const iconName = esCompra ? "cart-outline" : "person-outline";
-                  const iconColor = esCompra ? "#3B82F6" : "#F59E0B";
-                  const iconBg = esCompra ? "#EFF6FF" : "#FFFBEB";
+                  const iconColor = esCompra
+                    ? isDark
+                      ? "#38BDF8"
+                      : "#3B82F6"
+                    : colors.error;
+                  const iconBg = isDark
+                    ? colors.surfaceAlt
+                    : esCompra
+                      ? "#EFF6FF"
+                      : "#FEE2E2";
                   const tipoLabel = esCompra
                     ? "Compra de Productos"
                     : "Sueldo de Empleado";
@@ -2177,10 +2200,10 @@ export default function FinanzasScreen() {
                         paddingHorizontal: 16,
                         gap: 10,
                         borderWidth: 1,
-                        borderColor: "#9CA3AF",
+                        borderColor: colors.border,
                         borderRadius: 10,
                         marginBottom: 10,
-                        backgroundColor: "#FFFFFF",
+                        backgroundColor: colors.surface,
                       }}
                     >
                       <View
@@ -2188,7 +2211,7 @@ export default function FinanzasScreen() {
                           width: 38,
                           height: 38,
                           borderRadius: 10,
-                          backgroundColor: iconBg,
+                          backgroundColor: isDark ? colors.surfaceAlt : iconBg,
                           justifyContent: "center",
                           alignItems: "center",
                           flexShrink: 0,
@@ -2206,7 +2229,7 @@ export default function FinanzasScreen() {
                           style={{
                             fontSize: 16,
                             fontWeight: "600",
-                            color: "#111827",
+                            color: isDark ? colors.textOnPrimary : colors.text,
                           }}
                           numberOfLines={1}
                         >
@@ -2214,7 +2237,7 @@ export default function FinanzasScreen() {
                         </Text>
                         {subtituloItem ? (
                           <Text
-                            style={{ fontSize: 13, color: "#6B7280" }}
+                            style={{ fontSize: 13, color: isDark ? colors.textOnPrimary : colors.textSecondary }}
                             numberOfLines={1}
                           >
                             {subtituloItem.length > 45
@@ -2225,7 +2248,7 @@ export default function FinanzasScreen() {
                         <Text
                           style={{
                             fontSize: 13,
-                            color: "#9CA3AF",
+                            color: isDark ? colors.textOnPrimary : colors.textMuted,
                             marginTop: 1,
                           }}
                         >
@@ -2236,7 +2259,7 @@ export default function FinanzasScreen() {
                         style={{
                           fontSize: 14,
                           fontWeight: "700",
-                          color: "#EF4444",
+                          color: colors.error,
                           flexShrink: 0,
                           marginTop: 2,
                         }}
@@ -2263,13 +2286,13 @@ export default function FinanzasScreen() {
           style={styles.modalOverlay}
           onPress={() => setModalFiltrosIngresosVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+          <Pressable onPress={() => { }} style={styles.filtrosModalCard}>
             <View style={styles.filtrosModalHeader}>
               <Text style={styles.filtrosModalTitle}>Filtros</Text>
               <TouchableOpacity
                 onPress={() => setModalFiltrosIngresosVisible(false)}
               >
-                <Ionicons name="close" size={24} color="#6B7280" />
+                <Ionicons name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <Text style={styles.filtrosModalLabel}>Período</Text>
@@ -2306,7 +2329,7 @@ export default function FinanzasScreen() {
                     style={[
                       styles.filtroTipoChipText,
                       filtroFechaRapida === value &&
-                        styles.filtroTipoChipTextActive,
+                      styles.filtroTipoChipTextActive,
                     ]}
                   >
                     {label}
@@ -2335,7 +2358,7 @@ export default function FinanzasScreen() {
               <TouchableOpacity
                 style={[
                   styles.filtroTipoChip,
-                  filtroTipo === "CONTADO" && styles.filtroTipoChipContado,
+                  filtroTipo === "CONTADO" && styles.filtroTipoChipActive,
                 ]}
                 onPress={() =>
                   setFiltroTipo(filtroTipo === "CONTADO" ? "TODOS" : "CONTADO")
@@ -2344,10 +2367,7 @@ export default function FinanzasScreen() {
                 <Text
                   style={[
                     styles.filtroTipoChipText,
-                    filtroTipo === "CONTADO" && {
-                      color: "#065F46",
-                      fontWeight: "600",
-                    },
+                    filtroTipo === "CONTADO" && styles.filtroTipoChipTextActive,
                   ]}
                 >
                   Contado
@@ -2356,7 +2376,7 @@ export default function FinanzasScreen() {
               <TouchableOpacity
                 style={[
                   styles.filtroTipoChip,
-                  filtroTipo === "CREDITO" && styles.filtroTipoChipCredito,
+                  filtroTipo === "CREDITO" && styles.filtroTipoChipActive,
                 ]}
                 onPress={() =>
                   setFiltroTipo(filtroTipo === "CREDITO" ? "TODOS" : "CREDITO")
@@ -2365,10 +2385,7 @@ export default function FinanzasScreen() {
                 <Text
                   style={[
                     styles.filtroTipoChipText,
-                    filtroTipo === "CREDITO" && {
-                      color: "#92400E",
-                      fontWeight: "600",
-                    },
+                    filtroTipo === "CREDITO" && styles.filtroTipoChipTextActive,
                   ]}
                 >
                   Crédito
@@ -2402,13 +2419,13 @@ export default function FinanzasScreen() {
           style={styles.modalOverlay}
           onPress={() => setModalFiltrosEgresosVisible(false)}
         >
-          <Pressable onPress={() => {}} style={styles.filtrosModalCard}>
+          <Pressable onPress={() => { }} style={styles.filtrosModalCard}>
             <View style={styles.filtrosModalHeader}>
               <Text style={styles.filtrosModalTitle}>Filtros</Text>
               <TouchableOpacity
                 onPress={() => setModalFiltrosEgresosVisible(false)}
               >
-                <Ionicons name="close" size={24} color="#6B7280" />
+                <Ionicons name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <Text style={styles.filtrosModalLabel}>Período</Text>
@@ -2463,7 +2480,7 @@ export default function FinanzasScreen() {
                     style={[
                       styles.filtroTipoChipText,
                       filtroFechaEgresos === value &&
-                        styles.filtroTipoChipTextActive,
+                      styles.filtroTipoChipTextActive,
                     ]}
                   >
                     {label}
@@ -2536,7 +2553,7 @@ export default function FinanzasScreen() {
               { width: DRAWER_WIDTH, transform: [{ translateX: drawerAnim }] },
             ]}
           >
-            <Pressable onPress={() => {}} style={{ flex: 1 }}>
+            <Pressable onPress={() => { }} style={{ flex: 1 }}>
               <View style={styles.drawerHeader}>
                 <Text style={styles.drawerTitle}>
                   {activeTab === "ingresos"
@@ -2544,7 +2561,7 @@ export default function FinanzasScreen() {
                     : "Resumen de Egresos"}
                 </Text>
                 <TouchableOpacity onPress={cerrarDrawer}>
-                  <Ionicons name="close" size={24} color="#6B7280" />
+                  <Ionicons name="close" size={24} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
               <ScrollView
@@ -2554,192 +2571,192 @@ export default function FinanzasScreen() {
               >
                 {activeTab === "ingresos"
                   ? (() => {
-                      const res = calcularResumenFinanciero();
-                      const ventasContabilizadas = ventasFiltradas.filter(
-                        ventaCuentaEnIngresos,
-                      ).length;
-                      return (
-                        <>
-                          <View style={styles.drawerKpiCard}>
-                            <Text style={styles.drawerKpiLabel}>
-                              Total Ingresos
-                            </Text>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#315762" },
-                              ]}
-                            >
-                              S/ {res.total.toFixed(2)}
-                            </Text>
-                            <Text style={styles.drawerKpiSub}>
-                              {ventasContabilizadas} venta
-                              {ventasContabilizadas !== 1 ? "s" : ""}
-                            </Text>
-                          </View>
-                          <View style={styles.drawerKpiCard}>
-                            <View style={styles.drawerKpiRow}>
-                              <View
-                                style={[
-                                  styles.drawerKpiDot,
-                                  { backgroundColor: "#10B981" },
-                                ]}
-                              />
-                              <Text style={styles.drawerKpiLabel}>Contado</Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#10B981" },
-                              ]}
-                            >
-                              S/ {res.contado.toFixed(2)}
-                            </Text>
-                          </View>
-                          <View style={styles.drawerKpiCard}>
-                            <View style={styles.drawerKpiRow}>
-                              <View
-                                style={[
-                                  styles.drawerKpiDot,
-                                  { backgroundColor: "#F59E0B" },
-                                ]}
-                              />
-                              <Text style={styles.drawerKpiLabel}>
-                                Crédito pagado
-                              </Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#F59E0B" },
-                              ]}
-                            >
-                              S/ {res.credito.toFixed(2)}
-                            </Text>
-                            {res.porCobrar > 0 && (
-                              <Text style={styles.drawerKpiSub}>
-                                Por cobrar: S/ {res.porCobrar.toFixed(2)}
-                              </Text>
-                            )}
-                          </View>
-                          {ventasSeleccionadas.size > 0 && (
+                    const res = calcularResumenFinanciero();
+                    const ventasContabilizadas = ventasFiltradas.filter(
+                      ventaCuentaEnIngresos,
+                    ).length;
+                    return (
+                      <>
+                        <View style={styles.drawerKpiCard}>
+                          <Text style={styles.drawerKpiLabel}>
+                            Total Ingresos
+                          </Text>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: styles.pageBtnText.color },
+                            ]}
+                          >
+                            S/ {res.total.toFixed(2)}
+                          </Text>
+                          <Text style={styles.drawerKpiSub}>
+                            {ventasContabilizadas} venta
+                            {ventasContabilizadas !== 1 ? "s" : ""}
+                          </Text>
+                        </View>
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
                             <View
                               style={[
-                                styles.drawerKpiCard,
-                                {
-                                  backgroundColor: "#F0FDF4",
-                                  borderColor: "#86EFAC",
-                                },
+                                styles.drawerKpiDot,
+                                { backgroundColor: "#10B981" },
+                              ]}
+                            />
+                            <Text style={styles.drawerKpiLabel}>Contado</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: "#10B981" },
+                            ]}
+                          >
+                            S/ {res.contado.toFixed(2)}
+                          </Text>
+                        </View>
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View
+                              style={[
+                                styles.drawerKpiDot,
+                                { backgroundColor: "#F59E0B" },
+                              ]}
+                            />
+                            <Text style={styles.drawerKpiLabel}>
+                              Crédito pagado
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: "#F59E0B" },
+                            ]}
+                          >
+                            S/ {res.credito.toFixed(2)}
+                          </Text>
+                          {res.porCobrar > 0 && (
+                            <Text style={styles.drawerKpiSub}>
+                              Por cobrar: S/ {res.porCobrar.toFixed(2)}
+                            </Text>
+                          )}
+                        </View>
+                        {ventasSeleccionadas.size > 0 && (
+                          <View
+                            style={[
+                              styles.drawerKpiCard,
+                              {
+                                backgroundColor: "#F0FDF4",
+                                borderColor: "#86EFAC",
+                              },
+                            ]}
+                          >
+                            <Text style={styles.drawerKpiLabel}>
+                              Seleccionadas ({ventasSeleccionadas.size})
+                            </Text>
+                            <Text
+                              style={[
+                                styles.drawerKpiValue,
+                                { color: colors.warning },
                               ]}
                             >
-                              <Text style={styles.drawerKpiLabel}>
-                                Seleccionadas ({ventasSeleccionadas.size})
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.drawerKpiValue,
-                                  { color: "#059669" },
-                                ]}
-                              >
-                                S/ {calcularTotalSeleccionadas().toFixed(2)}
-                              </Text>
-                            </View>
-                          )}
-                        </>
-                      );
-                    })()
+                              S/ {calcularTotalSeleccionadas().toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()
                   : (() => {
-                      const compras = egresosFiltrados
-                        .filter((e) => e.tipo === "COMPRA_PRODUCTOS")
-                        .reduce((s, e) => s + e.monto, 0);
-                      const sueldos = egresosFiltrados
-                        .filter((e) => e.tipo === "SUELDO_EMPLEADO")
-                        .reduce((s, e) => s + e.monto, 0);
-                      const total = compras + sueldos;
-                      return (
-                        <>
-                          <View style={styles.drawerKpiCard}>
-                            <Text style={styles.drawerKpiLabel}>
-                              Total Egresos
-                            </Text>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#EF4444" },
-                              ]}
-                            >
-                              -S/ {total.toFixed(2)}
-                            </Text>
-                            <Text style={styles.drawerKpiSub}>
-                              {egresosFiltrados.length} registro
-                              {egresosFiltrados.length !== 1 ? "s" : ""}
-                            </Text>
-                          </View>
-                          <View style={styles.drawerKpiCard}>
-                            <View style={styles.drawerKpiRow}>
-                              <View
-                                style={[
-                                  styles.drawerKpiDot,
-                                  { backgroundColor: "#3B82F6" },
-                                ]}
-                              />
-                              <Text style={styles.drawerKpiLabel}>Compras</Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#3B82F6" },
-                              ]}
-                            >
-                              S/ {compras.toFixed(2)}
-                            </Text>
-                          </View>
-                          <View style={styles.drawerKpiCard}>
-                            <View style={styles.drawerKpiRow}>
-                              <View
-                                style={[
-                                  styles.drawerKpiDot,
-                                  { backgroundColor: "#D97706" },
-                                ]}
-                              />
-                              <Text style={styles.drawerKpiLabel}>Sueldos</Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.drawerKpiValue,
-                                { color: "#D97706" },
-                              ]}
-                            >
-                              S/ {sueldos.toFixed(2)}
-                            </Text>
-                          </View>
-                          {egresosSeleccionados.size > 0 && (
+                    const compras = egresosFiltrados
+                      .filter((e) => e.tipo === "COMPRA_PRODUCTOS")
+                      .reduce((s, e) => s + e.monto, 0);
+                    const sueldos = egresosFiltrados
+                      .filter((e) => e.tipo === "SUELDO_EMPLEADO")
+                      .reduce((s, e) => s + e.monto, 0);
+                    const total = compras + sueldos;
+                    return (
+                      <>
+                        <View style={styles.drawerKpiCard}>
+                          <Text style={styles.drawerKpiLabel}>
+                            Total Egresos
+                          </Text>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: colors.warning },
+                            ]}
+                          >
+                            -S/ {total.toFixed(2)}
+                          </Text>
+                          <Text style={styles.drawerKpiSub}>
+                            {egresosFiltrados.length} registro
+                            {egresosFiltrados.length !== 1 ? "s" : ""}
+                          </Text>
+                        </View>
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
                             <View
                               style={[
-                                styles.drawerKpiCard,
-                                {
-                                  backgroundColor: "#FEF2F2",
-                                  borderColor: "#FCA5A5",
-                                },
+                                styles.drawerKpiDot,
+                                { backgroundColor: isDark ? colors.textOnPrimary : colors.primary },
+                              ]}
+                            />
+                            <Text style={styles.drawerKpiLabel}>Compras</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: isDark ? colors.textOnPrimary : colors.primary },
+                            ]}
+                          >
+                            S/ {compras.toFixed(2)}
+                          </Text>
+                        </View>
+                        <View style={styles.drawerKpiCard}>
+                          <View style={styles.drawerKpiRow}>
+                            <View
+                              style={[
+                                styles.drawerKpiDot,
+                                { backgroundColor: colors.warning },
+                              ]}
+                            />
+                            <Text style={styles.drawerKpiLabel}>Sueldos</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.drawerKpiValue,
+                              { color: colors.warning },
+                            ]}
+                          >
+                            S/ {sueldos.toFixed(2)}
+                          </Text>
+                        </View>
+                        {egresosSeleccionados.size > 0 && (
+                          <View
+                            style={[
+                              styles.drawerKpiCard,
+                              {
+                                backgroundColor: isDark ? colors.surfaceAlt : '#FEF2F2',
+                                borderColor: colors.error,
+                              },
+                            ]}
+                          >
+                            <Text style={styles.drawerKpiLabel}>
+                              Seleccionados ({egresosSeleccionados.size})
+                            </Text>
+                            <Text
+                              style={[
+                                styles.drawerKpiValue,
+                                { color: colors.warning },
                               ]}
                             >
-                              <Text style={styles.drawerKpiLabel}>
-                                Seleccionados ({egresosSeleccionados.size})
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.drawerKpiValue,
-                                  { color: "#EF4444" },
-                                ]}
-                              >
-                                -S/{" "}
-                                {calcularTotalEgresosSeleccionados().toFixed(2)}
-                              </Text>
-                            </View>
-                          )}
-                        </>
-                      );
-                    })()}
+                              -S/{" "}
+                              {calcularTotalEgresosSeleccionados().toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()}
               </ScrollView>
             </Pressable>
           </Animated.View>
@@ -2749,660 +2766,688 @@ export default function FinanzasScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FFFFFF" },
-  topeToast: {
-    position: "absolute",
-    bottom: 28,
-    alignSelf: "center",
-    backgroundColor: "#EF4444",
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    elevation: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    zIndex: 9999,
-  },
-  topeToastText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  tabsContainer: {
-    flexDirection: "row",
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 16,
-    gap: 8,
-  },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: "#315762" },
-  tabText: { fontSize: 15, fontWeight: "500", color: "#9CA3AF" },
-  tabTextActive: { color: "#315762", fontWeight: "600" },
-  searchFiltrosRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  filtrosBtnCompacto: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#315762",
-    backgroundColor: "#F0F9FF",
-    position: "relative",
-  },
-  filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  filtrosBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#EF4444",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-  filtrosModalCard: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 32,
-    maxWidth: 600,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  filtrosModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-    marginBottom: 16,
-  },
-  filtrosModalTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  filtrosModalLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#6B7280",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  filtrosChipsGroup: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 20,
-  },
-  filtrosLimpiarBtn: {
-    marginTop: 4,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    alignItems: "center",
-  },
-  filtrosLimpiarText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  searchInputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  searchInputInner: { flex: 1, fontSize: 14, color: "#111827", padding: 0 },
-  filtroTipoChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#F9FAFB",
-  },
-  filtroTipoChipActive: { backgroundColor: "#315762", borderColor: "#315762" },
-  filtroTipoChipContado: { backgroundColor: "#D1FAE5", borderColor: "#059669" },
-  filtroTipoChipCredito: { backgroundColor: "#FEF3C7", borderColor: "#D97706" },
-  filtroTipoChipText: { fontSize: 12, fontWeight: "500", color: "#6B7280" },
-  filtroTipoChipTextActive: { color: "#FFFFFF", fontWeight: "600" },
-  ventaCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    paddingHorizontal: 25,
-    paddingVertical: 15,
-    marginBottom: 13,
-    borderWidth: 1,
-    borderColor: "#6B7280",
-  },
-  ventaCardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  ventaCardCliente: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#111827",
-    flex: 1,
-    marginRight: 8,
-  },
-  ventaCardFechaHora: { fontSize: 13, color: "#9CA3AF", flexShrink: 0 },
-  ventaCardBadge: {
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  ventaCardBadgeContado: { backgroundColor: "#D1FAE5" },
-  ventaCardBadgeCredito: { backgroundColor: "#FEF3C7" },
-  ventaCardBadgeText: { fontSize: 12, fontWeight: "600" },
-  ventaCardTotal: { fontSize: 18, fontWeight: "700" },
-  ventaCardSelected: {
-    backgroundColor: "#F0FDF4",
-    borderColor: "#86EFAC",
-    borderWidth: 1.5,
-  },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 60,
-  },
-  emptyText: { fontSize: 16, color: "#9CA3AF", marginTop: 8 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "flex-end",
-  },
-  modalResumenContent: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    height: "90%",
-    paddingTop: 8,
-    maxWidth: 700,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  modalResumenHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  modalResumenTitle: { fontSize: 22, fontWeight: "700", color: "#111827" },
-  modalResumenBody: { flex: 1 },
-  modalResumenBodyContent: { padding: 16, paddingBottom: 8 },
-  resumenCard: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-  },
-  resumenCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 16,
-  },
-  resumenCardTitle: { fontSize: 20, fontWeight: "700", color: "#111827" },
-  resumenTotalAmount: {
-    fontSize: 36,
-    fontWeight: "700",
-    color: "#10B981",
-    marginBottom: 8,
-  },
-  resumenSubtitle: { fontSize: 14, color: "#6B7280" },
-  resumenProductoItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#9CA3AF",
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-  },
-  resumenProductoInfo: { flex: 1 },
-  resumenProductoNombre: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#111827",
-    marginBottom: 4,
-  },
-  resumenProductoCantidad: { fontSize: 13, color: "#6B7280" },
-  resumenProductoTotal: { fontSize: 16, fontWeight: "700", color: "#3B82F6" },
-  egresosAddBtn: {
-    backgroundColor: "#315762",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  egresosMultimarcaBtn: {
-    backgroundColor: "#0F766E",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  listContainer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20 },
-  paginationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 30,
-    paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  pageBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#315762",
-    minWidth: 130,
-    justifyContent: "center",
-  },
-  pageBtnMovil: { minWidth: 90, paddingHorizontal: 8 },
-  pageBtnDisabled: { borderColor: "#D1D5DB" },
-  pageBtnText: { fontSize: 13, fontWeight: "600", color: "#315762" },
-  pageBtnTextDisabled: { color: "#D1D5DB" },
-  pageInfo: { fontSize: 13, fontWeight: "500", color: "#6B7280" },
-  selectionFooter: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 8,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  selectionFooterInner: {
-    flex: 1,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: 8,
-  },
-  selectionFooterInnerMovil: {
-    flexDirection: "column" as const,
-    alignItems: "center" as const,
-    gap: 8,
-  },
-  selectionFooterInnerPC: {
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  selectionFooterInfo: { flex: 1 },
-  selectionFooterInfoMovil: {
-    width: "100%",
-    flexDirection: "row" as const,
-    justifyContent: "space-between" as const,
-    paddingHorizontal: 4,
-  },
-  selectionFooterBtnsRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-  },
-  selectionFooterBtnMovil: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minHeight: 40,
-  },
-  selectionFooterCount: { fontSize: 13, color: "#6B7280" },
-  selectionFooterTotal: { fontSize: 13, fontWeight: "700", color: "#315762" },
-  selectionFooterBtnPage: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#315762",
-    minHeight: 30,
-  },
-  selectionFooterBtnPageText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#315762",
-  },
-  selectionFooterBtnClear: {
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 30,
-    minWidth: 44,
-  },
-  selectionFooterBtnResumen: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: "#315762",
-    minHeight: 30,
-  },
-  selectionFooterBtnResumenText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  detalleVentaContent: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "85%",
-    paddingTop: 8,
-    maxWidth: 700,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  detalleVentaHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-    gap: 10,
-  },
-  detalleVentaCliente: { fontSize: 17, fontWeight: "700", color: "#111827" },
-  detalleVentaFecha: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  detalleVentaBody: { padding: 16 },
-  detalleSeparadorPunteado: {
-    borderTopWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: "#D1D5DB",
-    marginVertical: 16,
-  },
-  detalleTotalFilaFinal: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  detalleTotalEtiquetaFinal: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#9CA3AF",
-    letterSpacing: 1.2,
-  },
-  detalleTotalMontoFinal: {
-    fontSize: 30,
-    fontWeight: "bold",
-    color: "#111827",
-  },
-  detalleVentaCreditoCard: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: "#FFFBEB",
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-  },
-  detalleVentaCreditoEstado: { fontSize: 14, fontWeight: "600" },
-  detalleVentaCreditoSaldo: { fontSize: 13, color: "#D97706", marginTop: 2 },
-  detalleVentaCreditoPagado: { fontSize: 13, color: "#059669", marginTop: 2 },
-  detalleVentaSeccionTitulo: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#9CA3AF",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  detalleVentaMarcaRecibidaCard: {
-    backgroundColor: "#EEF2FF",
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    marginBottom: 8,
-  },
-  detalleVentaMarcaRecibidaText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#1E3A8A",
-  },
-  detalleVentaProductoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 6,
-  },
-  detalleVentaProductoNombre: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111827",
-  },
-  detalleVentaProductoPrecio: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  detalleVentaProductoSubtotal: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#315762",
-  },
-  detalleVentaTicketPrecioRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 2,
-  },
-  envaseEntregadoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 3,
-  },
-  envaseEntregadoText: { fontSize: 12, color: "#10B981", fontWeight: "600" },
-  envaseNoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 3,
-  },
-  envaseNoText: { fontSize: 12, color: "#D97706", fontWeight: "600" },
-  resumenDesgloseSubrow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 2,
-    gap: 4,
-  },
-  resumenDesgloseArrow: { fontSize: 14, color: "#9CA3AF" },
-  resumenDesgloseIntercambio: { fontSize: 14, color: "#059669" },
-  resumenDesglosePagado: { fontSize: 14, color: "#3B82F6" },
-  resumenTicketItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  resumenTicketCliente: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#111827",
-    marginBottom: 2,
-  },
-  resumenTicketProductos: { fontSize: 14, color: "#374151", marginBottom: 2 },
-  resumenTicketFecha: { fontSize: 13, color: "#9CA3AF", marginBottom: 2 },
-  resumenTicketEnvase: { fontSize: 13, fontWeight: "600" },
-  resumenTicketMonto: { fontSize: 15, fontWeight: "700", marginBottom: 4 },
-  egresoCardSelected: {
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FCA5A5",
-    borderWidth: 1.5,
-  },
-  egresoCardBadgeCompra: { backgroundColor: "#DBEAFE" },
-  egresoCardBadgeSueldo: { backgroundColor: "#FEF3C7" },
-  searchFiltrosRowPC: {
-    flexDirection: "column" as const,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  searchFiltrosInner: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  searchFiltrosInnerPC: {
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  tabsContainerPC: { flexDirection: "column" as const },
-  tabsInner: { flex: 1, flexDirection: "row" as const },
-  tabsInnerPC: { maxWidth: 1000, alignSelf: "center" as const, width: "100%" },
-  listContentPC: {
-    padding: 16,
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  pcGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-  },
-  pcGridItem: { width: "48%" },
-  paginationContainer: {
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  paginationInner: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  paginationInnerPC: {
-    maxWidth: 1000,
-    alignSelf: "center" as const,
-    width: "100%",
-  },
-  kpiBtnCompacto: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#315762",
-    backgroundColor: "#F0F9FF",
-    justifyContent: "center" as const,
-    alignItems: "center" as const,
-  },
-  drawerOverlay: {
-    position: "absolute" as const,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
-    zIndex: 100,
-  },
-  drawerContainer: {
-    position: "absolute" as const,
-    top: 0,
-    left: 0,
-    bottom: 0,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 4, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 16,
-  },
-  drawerHeader: {
-    flexDirection: "row" as const,
-    justifyContent: "space-between" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  drawerTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  drawerKpiCard: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#374151",
-  },
-  drawerKpiRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    marginBottom: 4,
-  },
-  drawerKpiDot: { width: 10, height: 10, borderRadius: 5 },
-  drawerKpiLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#111827",
-    textTransform: "uppercase" as const,
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  drawerKpiValue: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#111827",
-    letterSpacing: -0.5,
-  },
-  drawerKpiSub: { fontSize: 12, color: "#9CA3AF", marginTop: 4 },
-});
+const createStyles = (colors: ThemePalette, isDark: boolean) => {
+  const c = colors;
+  const textPrimary = isDark ? colors.textOnPrimary : c.text;
+  const textSecondary = isDark ? colors.textOnPrimary : c.textSecondary;
+  const textMuted = isDark ? colors.textOnPrimary : c.textMuted;
+  const actionText = isDark ? colors.textOnPrimary : colors.primary;
+  const warningText = isDark ? colors.warning : colors.warning; // Mantener colores de estado
+  const successText = isDark ? colors.success : colors.success;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    topeToast: {
+      position: "absolute",
+      top: 16,
+      alignSelf: "center",
+      backgroundColor: c.error,
+      borderRadius: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 20,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      elevation: 10,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      zIndex: 9999,
+    },
+    topeToastText: { color: c.textOnPrimary, fontSize: 14, fontWeight: "700" },
+    tabsContainer: {
+      flexDirection: "row",
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    tab: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 16,
+      gap: 8,
+    },
+    tabActive: { borderBottomWidth: 2, borderBottomColor: actionText },
+    tabText: { fontSize: 15, fontWeight: "500", color: textMuted },
+    tabTextActive: { color: actionText, fontWeight: "600" },
+    searchFiltrosRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    filtrosBtnCompacto: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : colors.primary,
+      backgroundColor: c.surface,
+      position: "relative",
+    },
+    filtrosBtnCompactoText: { fontSize: 13, fontWeight: "600", color: textPrimary },
+    filtrosBadge: {
+      position: "absolute",
+      top: -4,
+      right: -4,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: c.error,
+      borderWidth: 1.5,
+      borderColor: c.surface,
+    },
+    filtrosModalCard: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 24,
+      paddingTop: 12,
+      paddingBottom: 40,
+      maxWidth: 600,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    filtrosModalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.background,
+      marginBottom: 16,
+    },
+    filtrosModalTitle: { fontSize: 22, fontWeight: "700", color: textPrimary },
+    filtrosModalLabel: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: textSecondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 12,
+    },
+    filtrosChipsGroup: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 20,
+    },
+    filtrosLimpiarBtn: {
+      marginTop: 8,
+      paddingVertical: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+    },
+    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    searchInputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    searchInputInner: { flex: 1, fontSize: 14, color: textPrimary, padding: 0 },
+    filtroTipoChip: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      backgroundColor: c.surfaceAlt,
+    },
+    filtroTipoChipActive: { backgroundColor: c.primary, borderColor: c.primary },
+    filtroTipoChipContado: { backgroundColor: isDark ? c.surfaceAlt : "#D1FAE5", borderColor: successText },
+    filtroTipoChipCredito: { backgroundColor: isDark ? c.surfaceAlt : '#FEF3C7', borderColor: warningText },
+    filtroTipoChipText: { fontSize: 14, fontWeight: "600", color: textSecondary },
+    filtroTipoChipTextActive: { color: c.textOnPrimary, fontWeight: "700" },
+    ventaCard: {
+      backgroundColor: c.surface,
+      borderRadius: 10,
+      paddingHorizontal: 25,
+      paddingVertical: 15,
+      marginBottom: 13,
+      borderWidth: 1,
+      borderColor: textSecondary,
+    },
+    ventaCardRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    filtroSectionTitle: {
+      fontSize: 20,
+      fontWeight: "700",
+      color: textPrimary,
+      marginTop: 20,
+      marginBottom: 16,
+    },
+    ventaCardCliente: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: textPrimary,
+      flex: 1,
+      marginRight: 8,
+    },
+    ventaCardFechaHora: { fontSize: 13, color: textMuted, flexShrink: 0 },
+    ventaCardBadge: {
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    ventaCardBadgeContado: { backgroundColor: isDark ? c.surfaceAlt : '#D1FAE5' },
+    ventaCardBadgeCredito: { backgroundColor: isDark ? c.surfaceAlt : '#FEF3C7' },
+    ventaCardBadgeText: { fontSize: 12, fontWeight: "600" },
+    ventaCardTotal: { fontSize: 18, fontWeight: "700" },
+    ventaCardSelected: {
+      backgroundColor: isDark ? c.surfaceAlt : "#F0FDF4",
+      borderColor: c.success,
+      borderWidth: 1.5,
+    },
+    loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+    emptyContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingVertical: 60,
+    },
+    emptyText: { fontSize: 16, color: textMuted, marginTop: 8 },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.5)",
+      justifyContent: "flex-end",
+    },
+    modalResumenContent: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      height: "90%",
+      paddingTop: 8,
+      maxWidth: 700,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    modalResumenHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 24,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    modalResumenTitle: { fontSize: 22, fontWeight: "700", color: textPrimary },
+    modalResumenBody: { flex: 1 },
+    modalResumenBodyContent: { padding: 16, paddingBottom: 8 },
+    resumenCard: {
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 16,
+    },
+    resumenCardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginBottom: 16,
+    },
+    resumenCardTitle: { fontSize: 20, fontWeight: "700", color: textPrimary },
+    resumenTotalAmount: {
+      fontSize: 36,
+      fontWeight: "700",
+      color: "#FFFFFF",
+      marginBottom: 8,
+    },
+    resumenSubtitle: { fontSize: 14, color: textSecondary },
+    resumenProductoItem: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: textMuted,
+      borderRadius: 10,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      marginBottom: 10,
+    },
+    resumenProductoInfo: { flex: 1 },
+    resumenProductoNombre: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: textPrimary,
+      marginBottom: 4,
+    },
+    resumenProductoCantidad: { fontSize: 13, color: textSecondary },
+    resumenProductoTotal: { fontSize: 16, fontWeight: "700", color: actionText },
+    egresosAddBtn: {
+      backgroundColor: actionText,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    egresosMultimarcaBtn: {
+      backgroundColor: actionText,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    listContainer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20 },
+    paginationRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 30,
+      paddingVertical: 12,
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    pageBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: actionText,
+      minWidth: 130,
+      justifyContent: "center",
+    },
+    pageBtnMovil: { minWidth: 90, paddingHorizontal: 8 },
+    pageBtnDisabled: { borderColor: c.borderStrong },
+    pageBtnText: { fontSize: 13, fontWeight: "600", color: actionText },
+    pageBtnTextDisabled: { color: c.borderStrong },
+    pageInfo: { fontSize: 13, fontWeight: "500", color: textSecondary },
+    selectionFooter: {
+      paddingHorizontal: 18,
+      paddingTop: 12,
+      paddingBottom: 8,
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    selectionFooterInner: {
+      flex: 1,
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      justifyContent: "space-between" as const,
+      gap: 8,
+    },
+    selectionFooterInnerMovil: {
+      flexDirection: "column" as const,
+      alignItems: "center" as const,
+      gap: 8,
+    },
+    selectionFooterInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    selectionFooterInfo: { flex: 1 },
+    selectionFooterInfoMovil: {
+      width: "100%",
+      flexDirection: "row" as const,
+      justifyContent: "space-between" as const,
+      paddingHorizontal: 4,
+    },
+    selectionFooterBtnsRow: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 10,
+    },
+    selectionFooterBtnMovil: {
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      minHeight: 40,
+    },
+    filtroOptionText: { fontSize: 18, color: textPrimary },
+    filtroOptionTextSelected: { color: "#FFFFFF", fontWeight: "700" },
+    selectionFooterCount: { fontSize: 13, color: textSecondary },
+    selectionFooterTotal: { fontSize: 13, fontWeight: "700", color: actionText },
+    selectionFooterBtnPage: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: actionText,
+      minHeight: 30,
+    },
+    selectionFooterBtnPageText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: isDark ? c.textOnPrimary : c.primary,
+    },
+    selectionFooterBtnClear: {
+      padding: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+      minHeight: 30,
+      minWidth: 44,
+    },
+    selectionFooterBtnResumen: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+      minHeight: 30,
+    },
+    selectionFooterBtnResumenText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.textOnPrimary,
+    },
+    detalleVentaContent: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      maxHeight: "85%",
+      paddingTop: 8,
+      maxWidth: 700,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    detalleVentaHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+      gap: 10,
+    },
+    detalleVentaCliente: { fontSize: 17, fontWeight: "700", color: textPrimary },
+    detalleVentaFecha: { fontSize: 12, color: textSecondary, marginTop: 2 },
+    detalleVentaBody: { padding: 16 },
+    detalleSeparadorPunteado: {
+      borderTopWidth: 1.5,
+      borderStyle: "dashed",
+      borderColor: c.borderStrong,
+      marginVertical: 16,
+    },
+    detalleTotalFilaFinal: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    detalleTotalEtiquetaFinal: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: textMuted,
+      letterSpacing: 1.2,
+    },
+    detalleTotalMontoFinal: {
+      fontSize: 30,
+      fontWeight: "bold",
+      color: textPrimary,
+    },
+    detalleVentaCreditoCard: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 12,
+    },
+    detalleVentaCreditoEstado: { fontSize: 14, fontWeight: "600" },
+    detalleVentaCreditoSaldo: { fontSize: 13, color: warningText, marginTop: 2 },
+    detalleVentaCreditoPagado: { fontSize: 13, color: successText, marginTop: 2 },
+    detalleVentaSeccionTitulo: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 8,
+    },
+    detalleVentaMarcaRecibidaCard: {
+      backgroundColor: isDark ? c.surfaceAlt : '#EEF2FF',
+      borderRadius: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      marginBottom: 8,
+    },
+    detalleVentaMarcaRecibidaText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: actionText,
+    },
+    detalleVentaProductoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 8,
+      padding: 10,
+      marginBottom: 6,
+    },
+    detalleVentaProductoNombre: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: textPrimary,
+    },
+    detalleVentaProductoPrecio: { fontSize: 12, color: textSecondary, marginTop: 2 },
+    detalleVentaProductoSubtotal: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: actionText,
+    },
+    detalleVentaTicketPrecioRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 2,
+    },
+    envaseEntregadoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: 3,
+    },
+    envaseEntregadoText: { fontSize: 12, color: successText, fontWeight: "600" },
+    envaseNoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: 3,
+    },
+    envaseNoText: { fontSize: 12, color: warningText, fontWeight: "600" },
+    resumenDesgloseSubrow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 2,
+      gap: 4,
+    },
+    resumenDesgloseArrow: { fontSize: 14, color: textMuted },
+    resumenDesgloseIntercambio: {
+      fontSize: 14,
+      color: isDark ? "#FFFFFF" : successText,
+    },
+    resumenDesglosePagado: { fontSize: 14, color: actionText },
+    resumenTicketItem: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    resumenTicketCliente: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: textPrimary,
+      marginBottom: 2,
+    },
+    resumenTicketProductos: { fontSize: 14, color: textSecondary, marginBottom: 2 },
+    resumenTicketFecha: { fontSize: 13, color: textMuted, marginBottom: 2 },
+    resumenTicketEnvase: { fontSize: 13, fontWeight: "600" },
+    resumenTicketMonto: {
+      fontSize: 15,
+      fontWeight: "700",
+      marginBottom: 4,
+      color: textPrimary,
+    },
+    egresoCardSelected: {
+      backgroundColor: isDark ? c.surfaceAlt : '#FEF2F2',
+      borderColor: c.error,
+      borderWidth: 1.5,
+    },
+    egresoCardBadgeCompra: { backgroundColor: isDark ? c.surfaceAlt : "#DBEAFE" },
+    egresoCardBadgeSueldo: { backgroundColor: isDark ? c.surfaceAlt : "#FEE2E2" },
+    searchFiltrosRowPC: {
+      flexDirection: "column" as const,
+      paddingHorizontal: 0,
+      paddingVertical: 0,
+      backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    searchFiltrosInner: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    searchFiltrosInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+    },
+    tabsContainerPC: { flexDirection: "column" as const },
+    tabsInner: { flex: 1, flexDirection: "row" as const },
+    tabsInnerPC: { maxWidth: 1000, alignSelf: "center" as const, width: "100%" },
+    listContentPC: {
+      padding: 16,
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    pcGrid: {
+      flexDirection: "row" as const,
+      flexWrap: "wrap" as const,
+      justifyContent: "space-between" as const,
+      gap: 10,
+    },
+    pcGridItem: { width: "48%" },
+    paginationContainer: {
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    paginationInner: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      justifyContent: "space-between" as const,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+    },
+    paginationInnerPC: {
+      maxWidth: 1000,
+      alignSelf: "center" as const,
+      width: "100%",
+    },
+    kpiBtnCompacto: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : colors.primary,
+      backgroundColor: c.surface,
+      justifyContent: "center" as const,
+      alignItems: "center" as const,
+    },
+    drawerOverlay: {
+      position: "absolute" as const,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: c.overlay,
+      zIndex: 100,
+    },
+    drawerContainer: {
+      position: "absolute" as const,
+      top: 0,
+      left: 0,
+      bottom: 0,
+      backgroundColor: c.surface,
+      shadowColor: "#000",
+      shadowOffset: { width: 4, height: 0 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 16,
+    },
+    drawerHeader: {
+      flexDirection: "row" as const,
+      justifyContent: "space-between" as const,
+      alignItems: "center" as const,
+      paddingHorizontal: 20,
+      paddingVertical: 18,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    drawerTitle: { fontSize: 18, fontWeight: "700", color: textPrimary },
+    drawerKpiCard: {
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 14,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: textSecondary,
+    },
+    drawerKpiRow: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 8,
+      marginBottom: 4,
+    },
+    drawerKpiDot: { width: 10, height: 10, borderRadius: 5 },
+    drawerKpiLabel: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: textPrimary,
+      textTransform: "uppercase" as const,
+      letterSpacing: 0.5,
+      marginBottom: 6,
+    },
+    drawerKpiValue: {
+      fontSize: 28,
+      fontWeight: "700",
+      color: textPrimary,
+      letterSpacing: -0.5,
+    },
+    drawerKpiSub: { fontSize: 12, color: textMuted, marginTop: 4 },
+  });
+};
