@@ -5,6 +5,8 @@ import lombok.*;
 import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+
 
 @Entity
 @Table(name = "clientes")
@@ -25,6 +27,7 @@ public class Cliente extends Persona {
 
     @PrePersist
     protected void onCreate() {
-        fechaRegistro = LocalDateTime.now();
+        fechaRegistro = LocalDateTime.now(ZoneId.of("America/Lima"));
     }
+
 }

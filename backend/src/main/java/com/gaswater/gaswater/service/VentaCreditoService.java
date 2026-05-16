@@ -217,9 +217,9 @@ public class VentaCreditoService {
                 VentaCredito ventaCredito = ventaCreditoRepository.findById(id)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Venta a crédito no encontrada con id: " + id));
-                ventaCredito.setUltimoRecordatorio(LocalDateTime.now());
+                ventaCredito.setUltimoRecordatorio(LocalDateTime.now(ZoneId.of("America/Lima")));
                 ventaCreditoRepository.save(ventaCredito);
-        }
+    }
 
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> obtenerSegunRol() {

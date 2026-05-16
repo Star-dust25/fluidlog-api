@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Modal,
+  Pressable,
   Alert,
   Platform,
   useWindowDimensions,
@@ -92,7 +93,7 @@ function agruparPorMarca(productos: Producto[]): MarcaAgrupada[] {
 
 export default function ProductosScreen() {
   const { user } = useAuth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const scrollViewRef = useRef<ScrollView>(null);
@@ -113,6 +114,10 @@ export default function ProductosScreen() {
     useState<MarcaAgrupada | null>(null);
   const [detalleModalVisible, setDetalleModalVisible] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [menuProductoVisible, setMenuProductoVisible] = useState(false);
+  const [menuProductoPos, setMenuProductoPos] = useState({ x: 0, y: 0 });
+  const [menuProductoItem, setMenuProductoItem] = useState<MarcaAgrupada | null>(null);
+  const { height } = useWindowDimensions();
 
   useFocusEffect(
     useCallback(() => {
@@ -194,34 +199,47 @@ export default function ProductosScreen() {
   const renderMarca = ({ item }: { item: MarcaAgrupada }) => {
     const esGas = item.tipo === "BALON_GAS";
     return (
-      <TouchableOpacity
-        style={styles.marcaCard}
-        activeOpacity={0.85}
-        onPress={() => {
-          setMarcaSeleccionada(item);
-          setDetalleModalVisible(true);
-        }}
-      >
+      <View style={styles.marcaCard}>
         <View style={styles.marcaCardHeader}>
           <View style={styles.marcaCardTitleRow}>
             <Text style={[styles.marcaCardTitle, esPC && { fontSize: 20 }]}>
               {item.nombre}
             </Text>
           </View>
-          <View
-            style={[
-              styles.tipoBadge,
-              esGas ? styles.tipoBadgeGas : styles.tipoBadgeAgua,
-            ]}
-          >
-            <Text
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View
               style={[
-                styles.tipoBadgeText,
-                esGas ? styles.tipoBadgeTextGas : styles.tipoBadgeTextAgua,
+                styles.tipoBadge,
+                esGas ? styles.tipoBadgeGas : styles.tipoBadgeAgua,
               ]}
             >
-              {esGas ? "Balón de Gas" : "Bidón de Agua"}
-            </Text>
+              <Text
+                style={[
+                  styles.tipoBadgeText,
+                  esGas ? styles.tipoBadgeTextGas : styles.tipoBadgeTextAgua,
+                ]}
+              >
+                {esGas ? "Balón de Gas" : "Bidón de Agua"}
+              </Text>
+            </View>
+            <TouchableOpacity
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={(e) => {
+                const target = e.currentTarget ?? e.target;
+                if (target && typeof (target as any).measure === "function") {
+                  (target as any).measure((_x: number, _y: number, _w: number, h: number, px: number, py: number) => {
+                    setMenuProductoPos({ x: px, y: py + h + 4 });
+                    setMenuProductoItem(item);
+                    setMenuProductoVisible(true);
+                  });
+                } else {
+                  setMenuProductoItem(item);
+                  setMenuProductoVisible(true);
+                }
+              }}
+            >
+              <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
           </View>
         </View>
         <View style={styles.marcaStockRow}>
@@ -289,7 +307,7 @@ export default function ProductosScreen() {
             S/ {item.precio.toFixed(2)}
           </Text>
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 
@@ -329,10 +347,25 @@ export default function ProductosScreen() {
             </View>
             {user?.rol === "ADMIN" && (
               <TouchableOpacity
-                style={styles.addButton}
+                style={[
+                  styles.addButton,
+                  !isDark && {
+                    backgroundColor: "#315762",
+                    borderRadius: 22,
+                    width: 40,
+                    height: 40,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    padding: 0,
+                  },
+                ]}
                 onPress={() => router.push("/(admin)/nuevo-producto" as any)}
               >
-                <Ionicons name="add-circle" size={40} color={colors.text} />
+                <Ionicons
+                  name={!isDark ? "add" : "add-circle"}
+                  size={!isDark ? 32 : 40}
+                  color={!isDark ? "#FFFFFF" : colors.text}
+                />
               </TouchableOpacity>
             )}
           </View>
@@ -605,6 +638,68 @@ export default function ProductosScreen() {
         </ResponsiveWrapper>
       </ScrollView>
 
+      {/* Menú Contextual Producto */}
+      <Modal
+        visible={menuProductoVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuProductoVisible(false)}
+      >
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => setMenuProductoVisible(false)}
+        >
+          <Pressable
+            style={[styles.productoMenuDropdown, {
+              top: Math.min(menuProductoPos.y, height - 140),
+              left: Math.min(menuProductoPos.x - 140, width - 180),
+            }]}
+            onPress={() => {}}
+          >
+            <TouchableOpacity
+              style={styles.productoMenuDropdownItem}
+              onPress={() => {
+                setMenuProductoVisible(false);
+                if (menuProductoItem) setTimeout(() => {
+                  setMarcaSeleccionada(menuProductoItem);
+                  setDetalleModalVisible(true);
+                }, 100);
+              }}
+            >
+              <Ionicons name="eye-outline" size={20} color={colors.text} />
+              <Text style={styles.productoMenuDropdownText}>Ver Detalle</Text>
+            </TouchableOpacity>
+            {user?.rol === "ADMIN" && (
+              <TouchableOpacity
+                style={styles.productoMenuDropdownItem}
+                onPress={() => {
+                  setMenuProductoVisible(false);
+                  if (!menuProductoItem) return;
+                  const item = menuProductoItem;
+                  setTimeout(() => {
+                    setIsNavigating(true);
+                    router.push({
+                      pathname: "/(admin)/editar-producto" as any,
+                      params: {
+                        idCarga: item.idCarga,
+                        nombre: item.nombre,
+                        descripcion: item.descripcion ?? "",
+                        precio: item.precio.toFixed(2),
+                        cantidadCarga: String(item.stockCarga),
+                        cantidadVacio: String(item.stockVacio),
+                      },
+                    });
+                  }, 100);
+                }}
+              >
+                <Ionicons name="create-outline" size={20} color={colors.text} />
+                <Text style={styles.productoMenuDropdownText}>Editar</Text>
+              </TouchableOpacity>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Modal Detalle Marca */}
       <Modal
         visible={detalleModalVisible}
@@ -684,37 +779,6 @@ export default function ProductosScreen() {
                 </View>
               </ScrollView>
             )}
-            <View style={styles.detalleModalFooter}>
-              {user?.rol === "ADMIN" && (
-                <TouchableOpacity
-                  style={styles.detalleModalEditarButton}
-                  onPress={() => {
-                    if (!marcaSeleccionada) return;
-                    setDetalleModalVisible(false);
-                    router.push({
-                      pathname: "/(admin)/editar-producto" as any,
-                      params: {
-                        idCarga: marcaSeleccionada.idCarga,
-                        nombre: marcaSeleccionada.nombre,
-                        descripcion: marcaSeleccionada.descripcion ?? "",
-                        precio: marcaSeleccionada.precio.toFixed(2),
-                        cantidadCarga: String(marcaSeleccionada.stockCarga),
-                        cantidadVacio: String(marcaSeleccionada.stockVacio),
-                      },
-                    });
-                  }}
-                >
-                  <LapizEditarIcon size={16} color="#FFFFFF" />
-                  <Text style={styles.detalleModalEditarText}>Editar</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.detalleModalCerrarButton}
-                onPress={() => setDetalleModalVisible(false)}
-              >
-                <Text style={styles.detalleModalCerrarText}>Cerrar</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </TouchableOpacity>
       </Modal>
@@ -1133,4 +1197,30 @@ const createStyles = (c: ThemePalette) =>
     },
     gatewayBtnTitle: { fontSize: 15, fontWeight: "700", color: c.text },
     gatewayBtnSub: { fontSize: 12, color: c.textMuted, marginTop: 1 },
+    productoMenuDropdown: {
+      position: "absolute",
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      paddingVertical: 4,
+      minWidth: 170,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      elevation: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    productoMenuDropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    productoMenuDropdownText: {
+      fontSize: 15,
+      fontWeight: "500",
+      color: c.text,
+    },
   });

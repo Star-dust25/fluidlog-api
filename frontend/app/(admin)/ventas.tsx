@@ -82,7 +82,7 @@ const formatearFechaAmigable = (fechaStr: string): string => {
 };
 
 export default function VentasScreen() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const esPC = width > 768;
   const nuevaVentaRoute = useNuevaVentaRoute();
   const { colors, isDark } = useTheme();
@@ -129,6 +129,9 @@ export default function VentasScreen() {
   const isActiveRef = useRef(true);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
+  const [menuVentaVisible, setMenuVentaVisible] = useState(false);
+  const [menuVentaPos, setMenuVentaPos] = useState({ x: 0, y: 0 });
+  const [menuVentaItem, setMenuVentaItem] = useState<Venta | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -547,11 +550,9 @@ export default function VentasScreen() {
                   });
                   const esContado = venta.tipoVenta === "CONTADO";
                   return (
-                    <TouchableOpacity
+                    <View
                       key={`${venta.tipoVenta}-${venta.id}`}
                       style={[styles.ventaCard, esPC && styles.ventaCardPC]}
-                      onPress={() => verDetalleVenta(venta)}
-                      activeOpacity={0.75}
                     >
                       <View style={styles.cardTop}>
                         <Text
@@ -560,11 +561,31 @@ export default function VentasScreen() {
                         >
                           {limpiarNombre(venta.clienteNombre)}
                         </Text>
-                        <Text
-                          style={[styles.cardFecha, esPC && { fontSize: 13 }]}
-                        >
-                          {fechaStr}, {horaStr}
-                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <Text
+                            style={[styles.cardFecha, esPC && { fontSize: 13 }]}
+                          >
+                            {fechaStr}, {horaStr}
+                          </Text>
+                          <TouchableOpacity
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={(e) => {
+                              const target = e.currentTarget ?? e.target;
+                              if (target && typeof (target as any).measure === "function") {
+                                (target as any).measure((_x: number, _y: number, _w: number, h: number, px: number, py: number) => {
+                                  setMenuVentaPos({ x: px, y: py + h + 4 });
+                                  setMenuVentaItem(venta);
+                                  setMenuVentaVisible(true);
+                                });
+                              } else {
+                                setMenuVentaItem(venta);
+                                setMenuVentaVisible(true);
+                              }
+                            }}
+                          >
+                            <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+                          </TouchableOpacity>
+                        </View>
                       </View>
                       <View style={styles.cardMiddle}>
                         <View style={styles.cardBadges}>
@@ -592,7 +613,7 @@ export default function VentasScreen() {
                           S/ {venta.total.toFixed(2)}
                         </Text>
                       </View>
-                    </TouchableOpacity>
+                    </View>
                   );
                 })}
               </View>
@@ -682,6 +703,48 @@ export default function VentasScreen() {
         }}
       />
 
+      {/* Menú Contextual Venta */}
+      <Modal
+        visible={menuVentaVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuVentaVisible(false)}
+      >
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => setMenuVentaVisible(false)}
+        >
+          <Pressable
+            style={[styles.ventaMenuDropdown, {
+              top: Math.min(menuVentaPos.y, height - 140),
+              left: Math.min(menuVentaPos.x - 140, width - 180),
+            }]}
+            onPress={() => {}}
+          >
+            <TouchableOpacity
+              style={styles.ventaMenuDropdownItem}
+              onPress={() => {
+                setMenuVentaVisible(false);
+                if (menuVentaItem) setTimeout(() => verDetalleVenta(menuVentaItem), 100);
+              }}
+            >
+              <Ionicons name="eye-outline" size={20} color={colors.text} />
+              <Text style={styles.ventaMenuDropdownText}>Ver Detalle</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.ventaMenuDropdownItem}
+              onPress={() => {
+                setMenuVentaVisible(false);
+                if (menuVentaItem) setTimeout(() => confirmarEliminarVenta(menuVentaItem), 100);
+              }}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.error} />
+              <Text style={[styles.ventaMenuDropdownText, { color: colors.error }]}>Eliminar</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Modal Detalle Venta */}
       <Modal
         visible={detalleModalVisible}
@@ -746,19 +809,6 @@ export default function VentasScreen() {
                         : "Crédito"}
                     </Text>
                   </View>
-                )}
-                {ventaSeleccionada && (
-                  <TouchableOpacity
-                    onPress={() => confirmarEliminarVenta(ventaSeleccionada)}
-                    style={styles.detalleDeleteBtn}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={18}
-                      color={colors.error}
-                    />
-                  </TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={() => setDetalleModalVisible(false)}>
                   <Ionicons name="close" size={26} color={colors.textMuted} />
@@ -1651,6 +1701,32 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       gap: 6,
     },
     confirmOkText: { fontSize: 16, fontWeight: "700", color: c.textOnPrimary },
+    ventaMenuDropdown: {
+      position: "absolute",
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      paddingVertical: 4,
+      minWidth: 170,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      elevation: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    ventaMenuDropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    ventaMenuDropdownText: {
+      fontSize: 15,
+      fontWeight: "500",
+      color: textPrimary,
+    },
     divider: { height: 1, backgroundColor: c.border },
   });
 };

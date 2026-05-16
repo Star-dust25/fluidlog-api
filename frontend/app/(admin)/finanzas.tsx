@@ -315,16 +315,76 @@ export default function FinanzasScreen() {
     fechaFinEgresos,
   ]);
 
-  const marcasRecibidasDetalleEgreso = useMemo(() => {
-    if (egresoDetalleItem?.tipo !== "COMPRA_PRODUCTOS") return [];
+  const detalleOperacionEgreso = useMemo(() => {
+    if (egresoDetalleItem?.tipo !== "COMPRA_PRODUCTOS") return null;
 
-    return Array.from(
-      new Set(
-        (egresoDetalleItem.detalles ?? [])
-          .map((d) => limpiarNombre(d.productoNombre))
-          .filter((nombre) => nombre.length > 0),
-      ),
-    );
+    const entregados: Record<
+      string,
+      {
+        nombre: string;
+        precioUnitario: number;
+        cantidadTotal: number;
+        costoGasTotal: number;
+        canjeCantidad: number;
+        sinCanjeCantidad: number;
+        sinCanjeCostoTotal: number;
+      }
+    > = {};
+
+    (egresoDetalleItem.detalles ?? []).forEach((d) => {
+      const nombreOrigen = d.productoOrigenNombre
+        ? limpiarNombre(d.productoOrigenNombre)
+        : limpiarNombre(d.productoNombre);
+
+      const pUni = Number(d.precioUnitario ?? 0);
+      const qty = Number(d.cantidad ?? 0);
+      const cCanje = Number(d.cantidadCanje ?? 0);
+      const subtotalItem = Number(d.subtotal ?? 0);
+      const pEnvase = Number(d.precioEnvaseAplicado ?? 0);
+
+
+      const costoGasSolo = pUni * qty;
+      const diferenciaEnvases = subtotalItem - costoGasSolo;
+
+      const key = `${nombreOrigen}-${pUni}`;
+
+      if (!entregados[key]) {
+        entregados[key] = {
+          nombre: nombreOrigen,
+          precioUnitario: pUni,
+          cantidadTotal: 0,
+          costoGasTotal: 0,
+          canjeCantidad: 0,
+          sinCanjeCantidad: 0,
+          sinCanjeCostoTotal: 0,
+        };
+      }
+
+      entregados[key].cantidadTotal += qty;
+      entregados[key].costoGasTotal += costoGasSolo;
+      entregados[key].canjeCantidad += cCanje;
+
+      if (diferenciaEnvases > 0) {
+        const cantSinCanje = Math.max(0, qty - cCanje);
+        entregados[key].sinCanjeCantidad += cantSinCanje > 0 ? cantSinCanje : 1;
+        entregados[key].sinCanjeCostoTotal += diferenciaEnvases;
+      }
+    });
+
+    return Object.values(entregados);
+  }, [egresoDetalleItem]);
+
+  const resumenRecibidosDetalleEgreso = useMemo(() => {
+    if (egresoDetalleItem?.tipo !== "COMPRA_PRODUCTOS") return [];
+    const resumen: Record<string, number> = {};
+    (egresoDetalleItem.detalles ?? []).forEach((d) => {
+      const nombre = limpiarNombre(d.productoNombre);
+      resumen[nombre] = (resumen[nombre] || 0) + d.cantidad;
+    });
+    return Object.entries(resumen).map(([nombre, cantidad]) => ({
+      nombre,
+      cantidad,
+    }));
   }, [egresoDetalleItem]);
 
   useEffect(() => {
@@ -651,7 +711,7 @@ export default function FinanzasScreen() {
           <Text
             style={[
               styles.ventaCardTotal,
-              { color: colors.textOnPrimary },
+              { color: isDark ? colors.textOnPrimary : colors.primary },
             ]}
           >
             S/ {item.total.toFixed(2)}
@@ -933,7 +993,7 @@ export default function FinanzasScreen() {
                   ]}
                   value={searchDescripcion}
                   onChangeText={setSearchDescripcion}
-                  placeholder="Buscar por tipo de egreso..."
+                  placeholder="Buscar por tipo"
                   placeholderTextColor={colors.textMuted}
                 />
                 {searchDescripcion.length > 0 && (
@@ -1095,7 +1155,7 @@ export default function FinanzasScreen() {
                   ]}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  placeholder="Buscar por cliente..."
+                  placeholder="Buscar por cliente"
                   placeholderTextColor={colors.textMuted}
                 />
                 {searchQuery.length > 0 && (
@@ -1456,20 +1516,20 @@ export default function FinanzasScreen() {
                       : styles.ventaCardBadgeContado,
                   ]}
                 >
-                    <Text
-                      style={[
-                        styles.ventaCardBadgeText,
-                        {
-                          color: isDark
-                            ? ventaDetalleItem?.tipoVenta === "CREDITO"
-                              ? colors.warning
-                              : colors.success
-                            : ventaDetalleItem?.tipoVenta === "CREDITO"
-                              ? "#92400E"
-                              : "#065F46",
-                        },
-                      ]}
-                    >
+                  <Text
+                    style={[
+                      styles.ventaCardBadgeText,
+                      {
+                        color: isDark
+                          ? ventaDetalleItem?.tipoVenta === "CREDITO"
+                            ? colors.warning
+                            : colors.success
+                          : ventaDetalleItem?.tipoVenta === "CREDITO"
+                            ? "#92400E"
+                            : "#065F46",
+                      },
+                    ]}
+                  >
                     {ventaDetalleItem?.tipoVenta === "CREDITO"
                       ? "Crédito"
                       : "Contado"}
@@ -1696,112 +1756,66 @@ export default function FinanzasScreen() {
             >
               {egresoDetalleItem?.tipo === "COMPRA_PRODUCTOS" ? (
                 <>
-                  {marcasRecibidasDetalleEgreso.length > 0 && (
-                    <View style={styles.detalleVentaMarcaRecibidaCard}>
-                      <Text style={styles.detalleVentaMarcaRecibidaText}>
-                        {marcasRecibidasDetalleEgreso.length > 1
-                          ? `Marcas recibidas: ${marcasRecibidasDetalleEgreso.join(", ")}`
-                          : `Marca recibida: ${marcasRecibidasDetalleEgreso[0]}`}
-                      </Text>
+
+                  <Text style={styles.detalleVentaSeccionTitulo}>
+                    ENVASES ENTREGADOS Y CÁLCULOS
+                  </Text>
+
+                  {detalleOperacionEgreso && detalleOperacionEgreso.length > 0 && (
+                    <View style={styles.detalleOperacionCard}>
+                      {detalleOperacionEgreso.map((item, idx) => {
+                        const totalItem = item.costoGasTotal + item.sinCanjeCostoTotal;
+                        return (
+                          <View key={idx} style={[styles.detalleOperacionRow, { flexDirection: "column", alignItems: "stretch", marginBottom: idx === detalleOperacionEgreso.length - 1 ? 0 : 16, borderBottomWidth: idx === detalleOperacionEgreso.length - 1 ? 0 : 1, borderBottomColor: colors.border, paddingBottom: idx === detalleOperacionEgreso.length - 1 ? 0 : 12 }]}>
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                              <Text style={[styles.detalleOperacionText, { fontWeight: "bold" }]}>
+                                {item.nombre} (S/ {item.precioUnitario.toFixed(2)}) x {item.cantidadTotal}
+                              </Text>
+                              <Text style={[styles.detalleOperacionMonto, { fontWeight: "bold" }]}>
+                                S/ {totalItem.toFixed(2)}
+                              </Text>
+                            </View>
+
+                            {item.canjeCantidad > 0 && (
+                              <View style={{ flexDirection: "row", justifyContent: "space-between", paddingLeft: 12, marginTop: 4 }}>
+                                <Text style={[styles.detalleOperacionText, { color: colors.textSecondary }]}>
+                                  ↳ {item.canjeCantidad} Canje Total
+                                </Text>
+                                <Text style={[styles.detalleOperacionMonto, { color: colors.textSecondary }]}>
+                                  S/ 0.00
+                                </Text>
+                              </View>
+                            )}
+
+                            {item.sinCanjeCantidad > 0 && (
+                              <View style={{ flexDirection: "row", justifyContent: "space-between", paddingLeft: 12, marginTop: 4 }}>
+                                <Text style={[styles.detalleOperacionText, { color: colors.warning }]}>
+                                  ↳ {item.sinCanjeCantidad} Sin Envase (+S/ {(item.sinCanjeCostoTotal / item.sinCanjeCantidad).toFixed(2)} c/u)
+                                </Text>
+                                <Text style={[styles.detalleOperacionMonto, { color: colors.warning }]}>
+                                  +S/ {item.sinCanjeCostoTotal.toFixed(2)}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })}
                     </View>
                   )}
-                  <Text style={styles.detalleVentaSeccionTitulo}>
-                    Productos
+
+                  <Text style={[styles.detalleVentaSeccionTitulo, { marginTop: 24 }]}>
+                    PRODUCTOS RECIBIDOS (Cargas)
                   </Text>
-                  {(egresoDetalleItem?.detalles ?? []).map((d, idx) => {
-                    const esCanje = d.entregaEnvaseVacio === true;
-                    const cantidadCanje = d.cantidadCanje ?? 0;
-                    const cantSinCanje = d.cantidad - cantidadCanje;
-                    const precioEnvase = d.precioEnvaseAplicado ?? 0;
-                    const costoEnvaseExtra = precioEnvase * cantSinCanje;
-                    const nombreOrigen = limpiarNombre(
-                      d.productoOrigenNombre ?? d.productoNombre,
-                    );
-                    return (
-                      <View key={idx} style={styles.detalleVentaProductoRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.detalleVentaProductoNombre}>
-                            {nombreOrigen}
-                          </Text>
-                          <View style={styles.detalleVentaTicketPrecioRow}>
-                            <Text style={styles.detalleVentaProductoPrecio}>
-                              {d.cantidad} × S/ {d.precioUnitario.toFixed(2)}
-                            </Text>
-                            <Text style={styles.detalleVentaProductoSubtotal}>
-                              S/ {(d.precioUnitario * d.cantidad).toFixed(2)}
-                            </Text>
-                          </View>
-                          {cantSinCanje > 0 && precioEnvase > 0 && (
-                            <View style={styles.detalleVentaTicketPrecioRow}>
-                              <Text
-                                style={[
-                                  styles.detalleVentaProductoPrecio,
-                                  { color: colors.warning },
-                                ]}
-                              >
-                                {esCanje
-                                  ? `Env. nuevos (+S/ ${precioEnvase.toFixed(2)} × ${cantSinCanje})`
-                                  : `Sin envase (+S/ ${precioEnvase.toFixed(2)} × ${cantSinCanje})`}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.detalleVentaProductoSubtotal,
-                                  { color: colors.warning },
-                                ]}
-                              >
-                                +S/ {costoEnvaseExtra.toFixed(2)}
-                              </Text>
-                            </View>
-                          )}
-                          {esCanje && cantidadCanje === d.cantidad ? (
-                            <View style={styles.envaseEntregadoRow}>
-                              <Ionicons
-                                name="checkmark-circle"
-                                size={14}
-                                color={colors.success}
-                              />
-                              <Text style={styles.envaseEntregadoText}>
-                                Canje total
-                              </Text>
-                            </View>
-                          ) : esCanje && cantidadCanje > 0 ? (
-                            <View style={styles.envaseEntregadoRow}>
-                              <Ionicons
-                                name="checkmark-circle"
-                                size={14}
-                                color="#F59E0B"
-                              />
-                              <Text
-                                style={[
-                                  styles.envaseEntregadoText,
-                                  { color: colors.warning },
-                                ]}
-                              >
-                                Canje parcial ({cantidadCanje} entregado
-                                {cantidadCanje !== 1 ? "s" : ""})
-                              </Text>
-                            </View>
-                          ) : (
-                            <View style={styles.envaseNoRow}>
-                              <Ionicons
-                                name="close-circle"
-                                size={14}
-                                color={colors.textMuted}
-                              />
-                              <Text
-                                style={[
-                                  styles.envaseNoText,
-                                  { color: "#9CA3AF" },
-                                ]}
-                              >
-                                Sin canje
-                              </Text>
-                            </View>
-                          )}
+                  <View style={styles.resumenRecibidosCard}>
+                    {resumenRecibidosDetalleEgreso.map((item, idx) => (
+                      <View key={idx} style={styles.resumenRecibidosRow}>
+                        <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={styles.resumenRecibidosNombre}>{item.nombre}</Text>
+                          <Text style={styles.resumenRecibidosMonto}>{item.cantidad} unidad{item.cantidad !== 1 ? "es" : ""}</Text>
                         </View>
                       </View>
-                    );
-                  })}
+                    ))}
+                  </View>
                 </>
               ) : (
                 <>
@@ -1856,7 +1870,7 @@ export default function FinanzasScreen() {
                 <View style={styles.resumenCardHeader}>
                   <FluentMoneyCalculator20RegularIcon
                     size={24}
-                    color="#FFFFFF"
+                    color={isDark ? "#FFFFFF" : colors.primary}
                   />
                   <Text style={styles.resumenCardTitle}>Total Generado</Text>
                 </View>
@@ -2009,7 +2023,7 @@ export default function FinanzasScreen() {
                         <Text
                           style={[
                             styles.resumenTicketMonto,
-                            { color: colors.textOnPrimary },
+                            { color: isDark ? colors.textOnPrimary : colors.primary },
                           ]}
                         >
                           S/ {venta.total.toFixed(2)}
@@ -2070,14 +2084,14 @@ export default function FinanzasScreen() {
             >
               <View style={styles.resumenCard}>
                 <View style={styles.resumenCardHeader}>
-                  <Ionicons name="wallet-outline" size={22} color="#FFFFFF" />
+                  <Ionicons name="wallet-outline" size={22} color={isDark ? "#FFFFFF" : colors.error} />
                   <Text style={styles.resumenCardTitle}>Total Gastado</Text>
                 </View>
                 <Text
                   style={[
                     styles.resumenTotalAmount,
                     {
-                      color: "#FFFFFF",
+                      color: isDark ? "#FFFFFF" : colors.error,
                       fontSize: 36,
                       letterSpacing: -0.5,
                     },
@@ -2206,24 +2220,6 @@ export default function FinanzasScreen() {
                         backgroundColor: colors.surface,
                       }}
                     >
-                      <View
-                        style={{
-                          width: 38,
-                          height: 38,
-                          borderRadius: 10,
-                          backgroundColor: isDark ? colors.surfaceAlt : iconBg,
-                          justifyContent: "center",
-                          alignItems: "center",
-                          flexShrink: 0,
-                          marginTop: 1,
-                        }}
-                      >
-                        <Ionicons
-                          name={iconName as any}
-                          size={18}
-                          color={iconColor}
-                        />
-                      </View>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text
                           style={{
@@ -2851,12 +2847,12 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       backgroundColor: c.surface,
       borderTopLeftRadius: 24,
       borderTopRightRadius: 24,
-      paddingHorizontal: 24,
-      paddingTop: 12,
-      paddingBottom: 40,
-      maxWidth: 600,
-      alignSelf: "center" as const,
       width: "100%",
+      maxWidth: 700,
+      alignSelf: "center" as const,
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 36,
     },
     filtrosModalHeader: {
       flexDirection: "row",
@@ -2871,7 +2867,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     filtrosModalLabel: {
       fontSize: 14,
       fontWeight: "700",
-      color: textSecondary,
+      color: textMuted,
       textTransform: "uppercase",
       letterSpacing: 0.5,
       marginBottom: 12,
@@ -2891,7 +2887,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       alignItems: "center",
       backgroundColor: c.surfaceAlt,
     },
-    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textMuted },
     searchInputWrapper: {
       flexDirection: "row",
       alignItems: "center",
@@ -2906,15 +2902,15 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     filtroTipoChip: {
       paddingHorizontal: 16,
       paddingVertical: 10,
-      borderRadius: 20,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: c.borderStrong,
+      borderColor: actionText,
       backgroundColor: c.surfaceAlt,
     },
     filtroTipoChipActive: { backgroundColor: c.primary, borderColor: c.primary },
     filtroTipoChipContado: { backgroundColor: isDark ? c.surfaceAlt : "#D1FAE5", borderColor: successText },
     filtroTipoChipCredito: { backgroundColor: isDark ? c.surfaceAlt : '#FEF3C7', borderColor: warningText },
-    filtroTipoChipText: { fontSize: 14, fontWeight: "600", color: textSecondary },
+    filtroTipoChipText: { fontSize: 14, fontWeight: "600", color: actionText },
     filtroTipoChipTextActive: { color: c.textOnPrimary, fontWeight: "700" },
     ventaCard: {
       backgroundColor: c.surface,
@@ -3010,7 +3006,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     resumenTotalAmount: {
       fontSize: 36,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: isDark ? "#FFFFFF" : c.primary,
       marginBottom: 8,
     },
     resumenSubtitle: { fontSize: 14, color: textSecondary },
@@ -3226,12 +3222,99 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     detalleVentaCreditoSaldo: { fontSize: 13, color: warningText, marginTop: 2 },
     detalleVentaCreditoPagado: { fontSize: 13, color: successText, marginTop: 2 },
     detalleVentaSeccionTitulo: {
-      fontSize: 13,
-      fontWeight: "600",
+      fontSize: 12,
+      fontWeight: "800",
       color: textMuted,
+      marginBottom: 12,
+      letterSpacing: 1.2,
       textTransform: "uppercase",
-      letterSpacing: 0.5,
+    },
+    marcasEntregadasCard: {
+      backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
+    },
+    marcasEntregadasRow: {
+      flexDirection: "row",
+      alignItems: "center",
       marginBottom: 8,
+    },
+    marcasEntregadasDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.success,
+      marginRight: 10,
+    },
+    marcasEntregadasText: {
+      fontSize: 14,
+      color: textPrimary,
+    },
+    resumenRecibidosCard: {
+      backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
+    },
+    resumenRecibidosRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
+      paddingBottom: 8,
+    },
+    resumenRecibidosNombre: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: textPrimary,
+    },
+    resumenRecibidosCant: {
+      fontSize: 12,
+      color: textSecondary,
+      marginTop: 2,
+    },
+    resumenRecibidosMonto: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: textPrimary,
+    },
+    detalleOperacionCard: {
+      backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+      borderRadius: 16,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
+    },
+    detalleOperacionSubtitulo: {
+      fontSize: 11,
+      fontWeight: "900",
+      color: textMuted,
+      marginBottom: 8,
+      letterSpacing: 1.5,
+      textTransform: "uppercase",
+    },
+    detalleOperacionRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 6,
+    },
+    detalleOperacionText: {
+      fontSize: 14,
+      color: textPrimary,
+      fontWeight: "500",
+    },
+    detalleOperacionMonto: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: textPrimary,
     },
     detalleVentaMarcaRecibidaCard: {
       backgroundColor: isDark ? c.surfaceAlt : '#EEF2FF',

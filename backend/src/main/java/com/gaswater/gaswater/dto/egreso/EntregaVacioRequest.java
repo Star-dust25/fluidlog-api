@@ -22,4 +22,8 @@ public class EntregaVacioRequest {
 
     @Min(value = 0, message = "La cantidad de canje no puede ser negativa")
     private Integer cantidadCanje;
+
+    private java.math.BigDecimal precioUnitario;
+
+    private java.math.BigDecimal precioEnvase;
 }

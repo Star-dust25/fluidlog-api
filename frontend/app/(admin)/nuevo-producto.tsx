@@ -142,7 +142,25 @@ export default function NuevoProductoScreen() {
     }
   };
 
+  const formValido = useMemo(() => {
+    const precioNum = parseFloat(precio);
+    const stockActualNum = parseInt(stockActual || "0", 10);
+    const stockVacioNum = parseInt(stockVacio || "0", 10);
+
+    return (
+      nombre.trim().length > 0 &&
+      precio.trim().length > 0 &&
+      !isNaN(precioNum) &&
+      precioNum > 0 &&
+      !isNaN(stockActualNum) &&
+      stockActualNum >= 0 &&
+      !isNaN(stockVacioNum) &&
+      stockVacioNum >= 0
+    );
+  }, [nombre, precio, stockActual, stockVacio]);
+
   const isBlocked = guardando || exitoso;
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -234,8 +252,7 @@ export default function NuevoProductoScreen() {
               color={colors.info}
             />
             <Text style={styles.infoText}>
-              Si no hay registros de CARGA o VACIO para esta marca, se crearán
-              automáticamente.
+              Si no hay registros de CARGA o VACIO para esta marca, se asignara 0 en ambos campos automaticamente.
             </Text>
           </View>
 
@@ -321,10 +338,14 @@ export default function NuevoProductoScreen() {
             <Text style={styles.btnCancelarText}>Cancelar</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.btnGuardar, isBlocked && styles.btnGuardarDisabled]}
+            style={[
+              styles.btnGuardar,
+              (isBlocked || !formValido) && styles.btnGuardarDisabled,
+            ]}
             onPress={handleSubmit}
-            disabled={isBlocked}
+            disabled={isBlocked || !formValido}
           >
+
             {guardando ? (
               <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (

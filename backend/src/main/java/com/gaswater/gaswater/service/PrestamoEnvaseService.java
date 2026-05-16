@@ -16,7 +16,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+
 
 @Slf4j
 @Service
@@ -67,9 +69,10 @@ public class PrestamoEnvaseService {
                 false);
 
         prestamo.setEstado(EstadoPrestamo.DEVUELTO);
-        prestamo.setFechaDevolucion(LocalDateTime.now());
+        prestamo.setFechaDevolucion(LocalDateTime.now(ZoneId.of("America/Lima")));
 
         return mapToResponse(prestamoEnvaseRepository.save(prestamo));
+
     }
 
     private void ajustarStockPorPrestamo(Producto producto, int cantidad,

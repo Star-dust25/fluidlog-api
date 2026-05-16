@@ -286,7 +286,7 @@ export default function NuevoEgresoScreen() {
     try {
       const data = await apiClient<Proveedor[]>(API_ENDPOINTS.PROVEEDORES);
       setProveedores(data);
-    } catch {}
+    } catch { }
   }
 
   async function cargarCatalogo() {
@@ -375,7 +375,6 @@ export default function NuevoEgresoScreen() {
       return;
     }
     setCarrito((prev) => [
-      ...prev,
       {
         productoId: prod.id,
         productoNombre: prod.nombre,
@@ -388,6 +387,7 @@ export default function NuevoEgresoScreen() {
         cantidadCanje: 0,
         stockCarga: prod.stockActual,
       },
+      ...prev,
     ]);
     setQueryCatalogo("");
     setMostrarCatalogo(false);
@@ -408,7 +408,7 @@ export default function NuevoEgresoScreen() {
           };
         }),
       );
-    } catch {}
+    } catch { }
   }
 
   function cambiarCantidad(productoId: number, delta: number) {
@@ -755,7 +755,7 @@ export default function NuevoEgresoScreen() {
                               <Ionicons
                                 name="storefront-outline"
                                 size={14}
-                                color="#FFFFFF"
+                                color={isDark ? colors.textOnPrimary : colors.primary}
                               />
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.dropdownText}>
@@ -865,7 +865,7 @@ export default function NuevoEgresoScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={18}
-                      color="#FFFFFF"
+                      color={isDark ? colors.textOnPrimary : colors.primary}
                     />
                     <input
                       type="date"
@@ -875,7 +875,7 @@ export default function NuevoEgresoScreen() {
                         setFecha(
                           new Date(
                             e.target.value +
-                              `T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`,
+                            `T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`,
                           ),
                         );
                       }}
@@ -885,7 +885,7 @@ export default function NuevoEgresoScreen() {
                           border: "none",
                           outline: "none",
                           fontSize: 15,
-                          color: "#FFFFFF",
+                          color: isDark ? colors.textOnPrimary : colors.text,
                           backgroundColor: "transparent",
                         } as any
                       }
@@ -900,7 +900,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="calendar-outline"
                         size={18}
-                        color="#FFFFFF"
+                        color={isDark ? colors.textOnPrimary : colors.primary}
                       />
                       <Text style={styles.dateButtonText}>
                         {formatFechaAmigable(fecha)}
@@ -908,7 +908,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="chevron-down-outline"
                         size={16}
-                        color="#FFFFFF"
+                        color={isDark ? colors.textOnPrimary : colors.primary}
                       />
                     </TouchableOpacity>
                     {showDatePicker && (
@@ -937,7 +937,7 @@ export default function NuevoEgresoScreen() {
               <View style={[styles.card, { zIndex: 50 }]}>
                 <Text style={styles.sectionTitle}>Agregar Productos</Text>
                 {loadingCatalogo ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={isDark ? colors.textOnPrimary : colors.primary} />
                 ) : (
                   <>
                     <View
@@ -1013,7 +1013,7 @@ export default function NuevoEgresoScreen() {
                                 </Text>
                               </View>
                               <View style={{
-                                backgroundColor: '#000',
+                                backgroundColor: isDark ? colors.background : '#FFFFFF',
                                 width: 24,
                                 height: 24,
                                 borderRadius: 12,
@@ -1023,7 +1023,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="add"
                                   size={16}
-                                  color="#FFFFFF"
+                                  color={isDark ? colors.text : '#000'}
                                 />
                               </View>
                             </TouchableOpacity>
@@ -1118,7 +1118,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="remove"
                                   size={18}
-                                  color="#FFFFFF"
+                                  color={colors.textOnPrimary}
                                 />
                               </TouchableOpacity>
                               <TextInput
@@ -1164,7 +1164,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="add"
                                   size={18}
-                                  color="#FFFFFF"
+                                  color={colors.textOnPrimary}
                                 />
                               </TouchableOpacity>
                             </View>
@@ -1211,7 +1211,7 @@ export default function NuevoEgresoScreen() {
                                   styles.envaseCardTitle,
                                   esCanjeTotal && styles.envaseCardTitleCanje,
                                   esCanjeParcial &&
-                                    styles.envaseCardTitleParcial,
+                                  styles.envaseCardTitleParcial,
                                 ]}
                               >
                                 Depósito de envase
@@ -1267,11 +1267,11 @@ export default function NuevoEgresoScreen() {
                                     styles.envaseInput,
                                     noOutline,
                                     !(item.precioEnvase > 0) &&
-                                      styles.envaseInputError,
+                                    styles.envaseInputError,
                                   ]}
                                   value={
                                     preciosEnvaseTexto[item.productoId] !==
-                                    undefined
+                                      undefined
                                       ? preciosEnvaseTexto[item.productoId]
                                       : item.precioEnvase > 0
                                         ? String(item.precioEnvase)
@@ -1323,7 +1323,7 @@ export default function NuevoEgresoScreen() {
                               <Ionicons
                                 name="swap-horizontal-outline"
                                 size={14}
-                                color="#FFFFFF"
+                                color={isDark ? colors.textOnPrimary : colors.primary}
                               />
                               <Text style={styles.envaseCardToggleText}>
                                 Entrega envase vacío (canje)
@@ -1348,7 +1348,7 @@ export default function NuevoEgresoScreen() {
                               }}
                               thumbColor={
                                 item.entregaEnvaseVacio &&
-                                item.stockVaciosDisponibles > 0
+                                  item.stockVaciosDisponibles > 0
                                   ? "#166534"
                                   : "#9CA3AF"
                               }
@@ -1494,7 +1494,7 @@ export default function NuevoEgresoScreen() {
                                 <Ionicons
                                   name="person-outline"
                                   size={14}
-                                  color="#FFFFFF"
+                                  color={isDark ? colors.textOnPrimary : colors.primary}
                                 />
                                 <View style={{ flex: 1 }}>
                                   <Text style={styles.dropdownText}>
@@ -1569,7 +1569,7 @@ export default function NuevoEgresoScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={18}
-                      color="#FFFFFF"
+                      color={isDark ? colors.primary : "#315762"}
                     />
                     <input
                       type="date"
@@ -1580,7 +1580,7 @@ export default function NuevoEgresoScreen() {
                           setFecha(
                             new Date(
                               e.target.value +
-                                `T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`,
+                              `T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`,
                             ),
                           );
                         }
@@ -1592,8 +1592,10 @@ export default function NuevoEgresoScreen() {
                           border: "none",
                           outline: "none",
                           fontSize: 15,
-                          color: "#FFFFFF",
+                          color: isDark ? colors.text : "black",
+                          WebkitTextFillColor: isDark ? colors.text : "black",
                           backgroundColor: "transparent",
+                          opacity: 1,
                         } as any
                       }
                     />
@@ -1608,7 +1610,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="calendar-outline"
                         size={18}
-                        color="#FFFFFF"
+                        color={isDark ? colors.primary : "#315762"}
                       />
                       <Text style={styles.dateButtonText}>
                         {formatFechaAmigable(fecha)}
@@ -1616,7 +1618,7 @@ export default function NuevoEgresoScreen() {
                       <Ionicons
                         name="chevron-down-outline"
                         size={16}
-                        color="#FFFFFF"
+                        color={isDark ? colors.textSecondary : "#374151"}
                       />
                     </TouchableOpacity>
                     {showDatePicker && (
@@ -1677,7 +1679,7 @@ export default function NuevoEgresoScreen() {
         <Animated.View
           style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
         >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Ionicons name="checkmark-circle" size={24} color={colors.textOnPrimary} />
           <Text style={styles.toastText}>Egreso registrado correctamente</Text>
         </Animated.View>
       )}
@@ -1714,7 +1716,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   sectionTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.text,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -1815,7 +1817,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     paddingVertical: 11,
     backgroundColor: colors.surface,
   },
-  dateButtonText: { fontSize: 15, color: colors.text, flex: 1 },
+  dateButtonText: { fontSize: 15, color: isDark ? colors.text : "#000000", flex: 1 },
   carritoItem: {
     borderTopWidth: 1,
     borderTopColor: colors.divider,
@@ -1859,11 +1861,11 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   },
   cantidadBtn: {
     padding: 10,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
   },
   cantidadValor: {
     fontSize: 16,
@@ -1882,7 +1884,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     paddingHorizontal: 8,
     height: 40,
     width: 110,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.surface,
     gap: 4,
     overflow: "hidden",
   },
@@ -1903,7 +1905,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.3,
   },
-  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: colors.primary },
   envaseCard: {
     borderWidth: 1.5,
     borderColor: colors.warning,
@@ -2055,7 +2057,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     marginVertical: 3,
   },
   priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: colors.text },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#FFFFFF" },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: colors.text },
   totalCard: {
     backgroundColor: colors.surface,
     borderRadius: 10,
@@ -2072,7 +2074,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     color: colors.textSecondary,
     letterSpacing: 0.5,
   },
-  totalValor: { fontSize: 24, fontWeight: "bold", color: "#FFFFFF" },
+  totalValor: { fontSize: 24, fontWeight: "bold", color: colors.text },
   footer: {
     paddingTop: 16,
     paddingHorizontal: 16,

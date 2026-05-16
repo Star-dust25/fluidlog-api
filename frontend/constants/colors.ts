@@ -30,7 +30,7 @@ export const COLORS = {
   info: '#3B82F6',
 } as const;
 
-// ─── Paleta semántica modo claro ───────────────────────────────────────────────
+// Paleta semántica modo claro 
 export const LightPalette = {
   // Fondos
   background: '#F3F4F6',
@@ -82,7 +82,7 @@ export const LightPalette = {
   accent: '#F97316',
 } as const;
 
-// ─── Paleta semántica modo oscuro — Deep Jewel Tones ───────────────────────────
+// Paleta semántica modo oscuro
 export const DarkPalette = {
   // Fondos
   background: '#1A1A1A',     // rich black

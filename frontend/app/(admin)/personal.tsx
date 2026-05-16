@@ -79,8 +79,31 @@ const limpiarNombreDisplay = (nombre: string): string =>
     .join(" ")
     .trim();
 
+const ItemMenuButton = ({
+  onPress,
+  size,
+}: {
+  onPress: (pos: { x: number; y: number }) => void;
+  size: number;
+}) => {
+  const btnRef = useRef<View>(null);
+  return (
+    <TouchableOpacity
+      ref={btnRef as any}
+      onPress={() => {
+        btnRef.current?.measure((x, y, width, height, pageX, pageY) => {
+          onPress({ x: pageX, y: pageY + height });
+        });
+      }}
+      style={{ padding: 4 }}
+    >
+      <Ionicons name="ellipsis-vertical" size={size} color="#9CA3AF" />
+    </TouchableOpacity>
+  );
+};
+
 export default function PersonalScreen() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const esPC = width > 768;
@@ -113,11 +136,13 @@ export default function PersonalScreen() {
     useState(false);
   const [empleadoParaConfirmar, setEmpleadoParaConfirmar] =
     useState<Empleado | null>(null);
-  const [modalSueldoVisible, setModalSueldoVisible] = useState(false);
-  const [nuevoSueldo, setNuevoSueldo] = useState("");
-  const [empleadoParaSueldo, setEmpleadoParaSueldo] = useState<Empleado | null>(
-    null,
-  );
+  const [modalOpcionesVisible, setModalOpcionesVisible] = useState(false);
+  const [opcionesPos, setOpcionesPos] = useState({ x: 0, y: 0 });
+  const [opcionSeleccionada, setOpcionSeleccionada] = useState<{
+    item: ClienteDisplay | Empleado;
+    tipo: "CLIENTE" | "EMPLEADO";
+  } | null>(null);
+
   const hasClientesRef = useRef(false);
   const hasEmpleadosRef = useRef(false);
   const isActiveRef = useRef(true);
@@ -347,44 +372,6 @@ export default function PersonalScreen() {
     }
   };
 
-  const abrirModalSueldo = (empleado: Empleado) => {
-    setEmpleadoParaSueldo(empleado);
-    setNuevoSueldo(empleado.sueldo.toString());
-    setModalSueldoVisible(true);
-  };
-
-  const guardarSueldo = async () => {
-    if (!empleadoParaSueldo) return;
-    const sueldo = parseFloat(nuevoSueldo);
-    if (isNaN(sueldo) || sueldo <= 0) {
-      Alert.alert("Error", "Ingresa un sueldo válido mayor a 0");
-      return;
-    }
-    setModalSueldoVisible(false);
-    setEmpleados((prev) =>
-      prev.map((e) => (e.id === empleadoParaSueldo.id ? { ...e, sueldo } : e)),
-    );
-    setEmpleadoParaSueldo(null);
-    try {
-      await apiClient(
-        `${API_ENDPOINTS.EMPLEADOS_SUELDO}/${empleadoParaSueldo.id}/sueldo?sueldo=${sueldo}`,
-        { method: "PATCH" },
-      );
-      mostrarToast(
-        `Sueldo actualizado a S/ ${sueldo.toFixed(2)} correctamente`,
-      );
-    } catch {
-      setEmpleados((prev) =>
-        prev.map((e) =>
-          e.id === empleadoParaSueldo.id
-            ? { ...e, sueldo: empleadoParaSueldo.sueldo }
-            : e,
-        ),
-      );
-      Alert.alert("Error", "No se pudo actualizar el sueldo");
-    }
-  };
-
   const mostrarToast = (msg: string) => {
     setToastMsg(msg);
     setShowToast(true);
@@ -446,27 +433,14 @@ export default function PersonalScreen() {
               </Text>
             </View>
           )}
-          <View style={{ position: "relative" }}>
-            <Switch
-              value={item.activo}
-              onValueChange={undefined}
-              pointerEvents="none"
-              trackColor={{ false: "#D1D5DB", true: "#6EE7B7" }}
-              thumbColor={item.activo ? "#10B981" : "#9CA3AF"}
-            />
-            <TouchableOpacity
-              onPress={() => toggleEstadoCliente(item)}
-              activeOpacity={1}
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 1,
-              }}
-            />
-          </View>
+          <ItemMenuButton
+            size={20}
+            onPress={(pos) => {
+              setOpcionSeleccionada({ item, tipo: "CLIENTE" });
+              setOpcionesPos(pos);
+              setModalOpcionesVisible(true);
+            }}
+          />
         </View>
         {item.telefono && (
           <View style={[styles.infoRow, { marginTop: 8 }]}>
@@ -497,27 +471,14 @@ export default function PersonalScreen() {
           >
             {nombreMostrar}
           </Text>
-          <View style={{ position: "relative" }}>
-            <Switch
-              value={item.activo}
-              onValueChange={undefined}
-              pointerEvents="none"
-              trackColor={{ false: "#D1D5DB", true: "#6EE7B7" }}
-              thumbColor={item.activo ? "#10B981" : "#9CA3AF"}
-            />
-            <TouchableOpacity
-              onPress={() => toggleEstadoEmpleado(item)}
-              activeOpacity={1}
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 1,
-              }}
-            />
-          </View>
+          <ItemMenuButton
+            size={20}
+            onPress={(pos) => {
+              setOpcionSeleccionada({ item, tipo: "EMPLEADO" });
+              setOpcionesPos(pos);
+              setModalOpcionesVisible(true);
+            }}
+          />
         </View>
         <View
           style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}
@@ -579,43 +540,16 @@ export default function PersonalScreen() {
               </Text>
             ) : null}
           </View>
-          <TouchableOpacity
-            onPress={() => abrirModalSueldo(item)}
-            disabled={!item.activo}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            activeOpacity={0.6}
-          >
-            {item.activo ? (
-              <View
-                style={{
-                  borderBottomWidth: 1,
-                  borderBottomColor: "#9CA3AF",
-                  borderStyle: "dashed",
-                }}
-              >
-                <Text
-                  style={[
-                    { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
-                    esPC && { fontSize: 14 },
-                  ]}
-                >
-                  S/ {item.sueldo.toFixed(2)}
-                </Text>
-              </View>
-            ) : (
-              <Text
-                style={[
-                  { fontSize: 13, fontWeight: "700", color: "#9CA3AF" },
-                  esPC && { fontSize: 14 },
-                ]}
-              >
-                S/ {item.sueldo.toFixed(2)}
-              </Text>
-            )}
-            {item.activo ? (
-              <Ionicons name="create-outline" size={13} color="#9CA3AF" />
-            ) : null}
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text
+              style={[
+                { fontSize: 13, fontWeight: "700", color: item.activo ? colors.text : "#9CA3AF" },
+                esPC && { fontSize: 14 },
+              ]}
+            >
+              S/ {item.sueldo.toFixed(2)}
+            </Text>
+          </View>
         </View>
       </View>
     );
@@ -664,27 +598,14 @@ export default function PersonalScreen() {
               </Text>
             </View>
           )}
-          <View style={{ position: "relative" }}>
-            <Switch
-              value={item.activo}
-              onValueChange={undefined}
-              pointerEvents="none"
-              trackColor={{ false: "#D1D5DB", true: "#6EE7B7" }}
-              thumbColor={item.activo ? "#10B981" : "#9CA3AF"}
-            />
-            <TouchableOpacity
-              onPress={() => toggleEstadoCliente(item)}
-              activeOpacity={1}
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 1,
-              }}
-            />
-          </View>
+          <ItemMenuButton
+            size={24}
+            onPress={(pos) => {
+              setOpcionSeleccionada({ item, tipo: "CLIENTE" });
+              setOpcionesPos(pos);
+              setModalOpcionesVisible(true);
+            }}
+          />
         </View>
         {item.telefono && (
           <View style={[styles.infoRow, { marginTop: 12 }]}>
@@ -724,27 +645,14 @@ export default function PersonalScreen() {
           >
             {nombreMostrar}
           </Text>
-          <View style={{ position: "relative" }}>
-            <Switch
-              value={item.activo}
-              onValueChange={undefined}
-              pointerEvents="none"
-              trackColor={{ false: "#D1D5DB", true: "#6EE7B7" }}
-              thumbColor={item.activo ? "#10B981" : "#9CA3AF"}
-            />
-            <TouchableOpacity
-              onPress={() => toggleEstadoEmpleado(item)}
-              activeOpacity={1}
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 1,
-              }}
-            />
-          </View>
+          <ItemMenuButton
+            size={24}
+            onPress={(pos) => {
+              setOpcionSeleccionada({ item, tipo: "EMPLEADO" });
+              setOpcionesPos(pos);
+              setModalOpcionesVisible(true);
+            }}
+          />
         </View>
         <View
           style={{ flexDirection: "row", alignItems: "center", marginTop: 16 }}
@@ -789,37 +697,13 @@ export default function PersonalScreen() {
               </Text>
             ) : null}
           </View>
-          <TouchableOpacity
-            onPress={() => abrirModalSueldo(item)}
-            disabled={!item.activo}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            activeOpacity={0.6}
-          >
-            {item.activo ? (
-              <View
-                style={{
-                  borderBottomWidth: 1,
-                  borderBottomColor: "#9CA3AF",
-                  borderStyle: "dashed",
-                }}
-              >
-                <Text
-                  style={{ fontSize: 16, fontWeight: "700", color: "#FFFFFF" }}
-                >
-                  S/ {item.sueldo.toFixed(2)}
-                </Text>
-              </View>
-            ) : (
-              <Text
-                style={{ fontSize: 16, fontWeight: "700", color: "#9CA3AF" }}
-              >
-                S/ {item.sueldo.toFixed(2)}
-              </Text>
-            )}
-            {item.activo ? (
-              <Ionicons name="create-outline" size={16} color="#9CA3AF" />
-            ) : null}
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text
+              style={{ fontSize: 16, fontWeight: "700", color: item.activo ? colors.text : "#9CA3AF" }}
+            >
+              S/ {item.sueldo.toFixed(2)}
+            </Text>
+          </View>
         </View>
       </View>
     );
@@ -914,7 +798,7 @@ export default function PersonalScreen() {
                 styles.searchInput,
                 Platform.OS === "web" && ({ outlineStyle: "none" } as any),
               ]}
-              placeholder="Buscar por nombre o teléfono..."
+              placeholder="Buscar por nombre/tel"
               placeholderTextColor="#9CA3AF"
               value={searchQuery}
               onChangeText={(text) => {
@@ -1284,93 +1168,6 @@ export default function PersonalScreen() {
       </Modal>
 
       <Modal
-        visible={modalSueldoVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          setModalSueldoVisible(false);
-          setEmpleadoParaSueldo(null);
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "padding"}
-          style={{ flex: 1 }}
-        >
-          <View style={styles.modalOverlay}>
-            <View
-              style={[
-                styles.modalContent,
-                { paddingVertical: 28, paddingHorizontal: 24 },
-              ]}
-            >
-              <Text style={[styles.modalTitle, { marginBottom: 4, fontSize: 24 }]}>
-                Actualizar Sueldo
-              </Text>
-              <Text style={[styles.modalMessage, { marginBottom: 20 }]}>
-                {limpiarNombreDisplay(empleadoParaSueldo?.nombreCompleto ?? "")}
-              </Text>
-              <View style={{ alignItems: "center", width: "100%" }}>
-                <View
-                  style={{
-                    width: 150,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderWidth: 1,
-                    borderColor: "#D1D5DB",
-                    borderRadius: 8,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    backgroundColor: isDark ? colors.surfaceAlt : "#F3F4F6",
-                  }}
-                >
-                  <TextInput
-                    style={[
-                      {
-                        textAlign: "center",
-                        fontSize: 20,
-                        fontWeight: "700",
-                        color: "#FFFFFF",
-                        padding: 0,
-                        margin: 0,
-                        minWidth: 80,
-                      },
-                      Platform.OS === "web" &&
-                      ({ outlineStyle: "none" } as any),
-                    ]}
-                    value={nuevoSueldo}
-                    onChangeText={(text) =>
-                      setNuevoSueldo(text.replace(/[^0-9.]/g, ""))
-                    }
-                    keyboardType="decimal-pad"
-                    autoFocus
-                    placeholder="0.00"
-                    placeholderTextColor="#9CA3AF"
-                  />
-                </View>
-              </View>
-              <View style={[styles.modalButtons, { marginTop: 24 }]}>
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalButtonCancel]}
-                  onPress={() => {
-                    setModalSueldoVisible(false);
-                    setEmpleadoParaSueldo(null);
-                  }}
-                >
-                  <Text style={styles.modalButtonCancelText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalButtonConfirm]}
-                  onPress={guardarSueldo}
-                >
-                  <Text style={styles.modalButtonConfirmText}>Guardar</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      <Modal
         visible={modalConfirmEmpleadoVisible}
         transparent
         animationType="fade"
@@ -1555,6 +1352,78 @@ export default function PersonalScreen() {
               }}
             >
               <Text style={styles.filtrosLimpiarText}>Limpiar filtros</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={modalOpcionesVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalOpcionesVisible(false)}
+      >
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => setModalOpcionesVisible(false)}
+        >
+          <Pressable style={[styles.opcionesDropdown, {
+            top: Platform.OS === 'web' ? Math.min(opcionesPos.y, height - 120) : Math.min(opcionesPos.y, height - 120),
+            left: Platform.OS === 'web' ? Math.min(opcionesPos.x - 140, width - 160) : Math.max(20, opcionesPos.x - 140)
+          }]}>
+            <TouchableOpacity
+              style={styles.opcionesDropdownItem}
+              onPress={() => {
+                setModalOpcionesVisible(false);
+                if (opcionSeleccionada?.tipo === "CLIENTE") {
+                  const cliente = opcionSeleccionada.item as ClienteDisplay;
+                  router.push({
+                    pathname: "/(admin)/editar-cliente",
+                    params: {
+                      id: cliente.id.toString(),
+                      tipo: cliente.tipo,
+                      nombreCompleto: cliente.nombreCompleto,
+                      telefono: cliente.telefono || "",
+                    },
+                  });
+                } else if (opcionSeleccionada?.tipo === "EMPLEADO") {
+                  const empleado = opcionSeleccionada.item as Empleado;
+                  router.push({
+                    pathname: "/(admin)/editar-empleado",
+                    params: {
+                      id: empleado.id.toString(),
+                      dni: empleado.dni || "",
+                      nombreCompleto: empleado.nombreCompleto,
+                      telefono: empleado.telefono || "",
+                      sueldo: empleado.sueldo.toString(),
+                    },
+                  });
+                }
+              }}
+            >
+              <Ionicons name="create-outline" size={20} color={colors.text} />
+              <Text style={styles.opcionesDropdownText}>Editar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.opcionesDropdownItem}
+              onPress={() => {
+                setModalOpcionesVisible(false);
+                if (opcionSeleccionada?.tipo === "CLIENTE") {
+                  setTimeout(() => toggleEstadoCliente(opcionSeleccionada.item as ClienteDisplay), 300);
+                } else if (opcionSeleccionada?.tipo === "EMPLEADO") {
+                  setTimeout(() => toggleEstadoEmpleado(opcionSeleccionada.item as Empleado), 300);
+                }
+              }}
+            >
+              <Ionicons
+                name={opcionSeleccionada?.item.activo ? "close-circle-outline" : "checkmark-circle-outline"}
+                size={20}
+                color={opcionSeleccionada?.item.activo ? "#EF4444" : "#10B981"}
+              />
+              <Text style={[styles.opcionesDropdownText, { color: opcionSeleccionada?.item.activo ? "#EF4444" : "#10B981" }]}>
+                {opcionSeleccionada?.item.activo ? "Desactivar" : "Activar"}
+              </Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -1784,9 +1653,9 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       borderColor: c.surface,
     },
     filtrosModalLabel: {
-      fontSize: 18,
+      fontSize: 14,
       fontWeight: "700",
-      color: textSecondary,
+      color: textMuted,
       textTransform: "uppercase" as const,
       letterSpacing: 0.5,
       marginBottom: 12,
@@ -1805,17 +1674,17 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       borderColor: c.border,
       alignItems: "center" as const,
     },
-    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    filtrosLimpiarText: { fontSize: 16, fontWeight: "600", color: textMuted },
     filtroTipoBtn: {
-      paddingHorizontal: 20,
-      paddingVertical: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: actionText,
       backgroundColor: c.surfaceAlt,
     },
     filtroTipoBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    filtroTipoBtnText: { fontSize: 16, fontWeight: "600", color: textSecondary },
+    filtroTipoBtnText: { fontSize: 14, fontWeight: "600", color: actionText },
     filtroTipoBtnTextActive: { color: c.textOnPrimary },
     tabsContainerPC: { flexDirection: "column" },
     tabsInner: { flex: 1, flexDirection: "row" },
@@ -1892,5 +1761,31 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       marginBottom: 16,
     },
     filtrosModalTitle: { fontSize: 22, fontWeight: "700", color: textPrimary },
+    opcionesDropdown: {
+      position: "absolute",
+      backgroundColor: c.surface,
+      borderRadius: 8,
+      minWidth: 160,
+      paddingVertical: 8,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 8,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: c.border,
+    },
+    opcionesDropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 12,
+    },
+    opcionesDropdownText: {
+      fontSize: 15,
+      fontWeight: "500",
+      color: textPrimary,
+    },
   });
 };

@@ -17,6 +17,7 @@ import {
   Platform,
   TextInput,
   Modal,
+  Pressable,
   Animated,
   useWindowDimensions,
 } from "react-native";
@@ -55,7 +56,7 @@ interface PrestamoEnvase {
 }
 
 export default function PrestamosEnvasesScreen() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const esPC = width > 768;
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -82,6 +83,9 @@ export default function PrestamosEnvasesScreen() {
   const [toastMsg, setToastMsg] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [menuPrestamoVisible, setMenuPrestamoVisible] = useState(false);
+  const [menuPrestamoPos, setMenuPrestamoPos] = useState({ x: 0, y: 0 });
+  const [menuPrestamoItem, setMenuPrestamoItem] = useState<PrestamoEnvase | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -304,23 +308,33 @@ export default function PrestamosEnvasesScreen() {
               {formatFecha(item.fechaPrestamo)}
             </Text>
           </View>
-          {esPendiente ? (
-            <TouchableOpacity
-              style={styles.btnDevolver}
-              onPress={() => marcarDevuelto(item)}
-            >
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={15}
-                color={colors.primary}
-              />
-              <Text style={styles.btnDevolverText}>Marcar devuelto</Text>
-            </TouchableOpacity>
-          ) : item.fechaDevolucion ? (
-            <Text style={styles.devueltoText}>
-              Devuelto el {formatFecha(item.fechaDevolucion)}
-            </Text>
-          ) : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {!esPendiente && item.fechaDevolucion ? (
+              <Text style={styles.devueltoText}>
+                Devuelto el {formatFecha(item.fechaDevolucion)}
+              </Text>
+            ) : null}
+            {esPendiente && (
+              <TouchableOpacity
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={(e) => {
+                  const target = e.currentTarget ?? e.target;
+                  if (target && typeof (target as any).measure === "function") {
+                    (target as any).measure((_x: number, _y: number, _w: number, h: number, px: number, py: number) => {
+                      setMenuPrestamoPos({ x: px, y: py + h + 4 });
+                      setMenuPrestamoItem(item);
+                      setMenuPrestamoVisible(true);
+                    });
+                  } else {
+                    setMenuPrestamoItem(item);
+                    setMenuPrestamoVisible(true);
+                  }
+                }}
+              >
+                <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </View>
     );
@@ -350,7 +364,7 @@ export default function PrestamosEnvasesScreen() {
                 styles.searchInput,
                 Platform.OS === "web" && ({ outlineStyle: "none" } as any),
               ]}
-              placeholder="Buscar por nombre..."
+              placeholder="Buscar por nombre"
               placeholderTextColor={colors.tabInactive}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -383,7 +397,7 @@ export default function PrestamosEnvasesScreen() {
             style={styles.addBtn}
             onPress={() => router.push("/(admin)/nuevo-prestamo" as any)}
           >
-            <Ionicons name="add" size={24} color="#000000" />
+            <Ionicons name="add" size={24} color={!isDark ? "#FFFFFF" : "#000000"} />
           </TouchableOpacity>
         </View>
       </View>
@@ -479,7 +493,7 @@ export default function PrestamosEnvasesScreen() {
                 style={[
                   styles.pageBtnText,
                   paginaPrestamos === totalPaginas &&
-                    styles.pageBtnTextDisabled,
+                  styles.pageBtnTextDisabled,
                 ]}
               >
                 Siguiente
@@ -498,6 +512,38 @@ export default function PrestamosEnvasesScreen() {
         </View>
       )}
 
+      {/* Menú Contextual Préstamo */}
+      <Modal
+        visible={menuPrestamoVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuPrestamoVisible(false)}
+      >
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => setMenuPrestamoVisible(false)}
+        >
+          <Pressable
+            style={[styles.prestamoMenuDropdown, {
+              top: Math.min(menuPrestamoPos.y, height - 100),
+              left: Math.min(menuPrestamoPos.x - 160, width - 200),
+            }]}
+            onPress={() => { }}
+          >
+            <TouchableOpacity
+              style={styles.prestamoMenuDropdownItem}
+              onPress={() => {
+                setMenuPrestamoVisible(false);
+                if (menuPrestamoItem) setTimeout(() => marcarDevuelto(menuPrestamoItem), 100);
+              }}
+            >
+              <Ionicons name="checkmark-circle-outline" size={20} color={colors.success} />
+              <Text style={styles.prestamoMenuDropdownText}>Marcar devuelto</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Modal Filtros */}
       <Modal
         visible={modalFiltrosVisible}
@@ -510,8 +556,8 @@ export default function PrestamosEnvasesScreen() {
           activeOpacity={1}
           onPress={() => setModalFiltrosVisible(false)}
         >
-          <TouchableOpacity activeOpacity={1} onPress={() => {}}>
-            <View style={[styles.filtrosCard, esPC && styles.filtrosCardPC]}>
+          <TouchableOpacity activeOpacity={1} onPress={() => { }}>
+            <View style={styles.filtrosCard}>
               <View style={styles.filtrosHeader}>
                 <Text style={styles.filtrosTitulo}>Filtros</Text>
                 <TouchableOpacity onPress={() => setModalFiltrosVisible(false)}>
@@ -567,7 +613,7 @@ export default function PrestamosEnvasesScreen() {
                       style={[
                         styles.filtrosChipText,
                         filtroMovimiento === val &&
-                          styles.filtrosChipTextActive,
+                        styles.filtrosChipTextActive,
                       ]}
                     >
                       {label}
@@ -697,13 +743,13 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
     },
     searchInput: { flex: 1, fontSize: 14, color: textPrimary },
     addBtn: {
-      backgroundColor: "#FFFFFF",
+      backgroundColor: !isDark ? "#315762" : "#FFFFFF",
       width: 44,
       height: 44,
       borderRadius: 22,
       alignItems: "center",
       justifyContent: "center",
-      borderWidth: 1,
+      borderWidth: !isDark ? 0 : 1,
       borderColor: c.border,
     },
     filtrosBtnCompacto: {
@@ -736,17 +782,16 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
     },
     filtrosCard: {
       backgroundColor: c.surface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      width: "100%",
+      maxWidth: 700,
+      alignSelf: "center" as const,
       paddingHorizontal: 20,
       paddingTop: 8,
-      paddingBottom: 32,
+      paddingBottom: 36,
     },
-    filtrosCardPC: {
-      maxWidth: 600,
-      alignSelf: "center" as const,
-      width: "100%",
-    },
+
     filtrosHeader: {
       flexDirection: "row" as const,
       justifyContent: "space-between" as const,
@@ -761,7 +806,8 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       fontSize: 14,
       fontWeight: "700",
       color: textMuted,
-      letterSpacing: 0.8,
+      textTransform: "uppercase" as const,
+      letterSpacing: 0.5,
       marginBottom: 12,
       marginTop: 4,
     },
@@ -777,13 +823,13 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       borderRadius: 16,
       backgroundColor: c.surfaceAlt,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: actionText,
     },
     filtrosChipActive: { backgroundColor: c.primary, borderColor: c.primary },
     filtrosChipText: {
       fontSize: 14,
       fontWeight: "600",
-      color: textSecondary,
+      color: actionText,
     },
     filtrosChipTextActive: { color: c.textOnPrimary },
     limpiarFiltrosBtn: {
@@ -1022,6 +1068,32 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       alignSelf: "center" as const,
       width: "100%",
       paddingHorizontal: 24,
+    },
+    prestamoMenuDropdown: {
+      position: "absolute",
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      paddingVertical: 4,
+      minWidth: 190,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      elevation: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    prestamoMenuDropdownItem: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    prestamoMenuDropdownText: {
+      fontSize: 15,
+      fontWeight: "500" as const,
+      color: c.text,
     },
   });
 };

@@ -62,15 +62,5 @@ public class DetalleEgreso {
     @Column(name = "precio_envase_aplicado", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioEnvaseAplicado = BigDecimal.ZERO;
 
-    @PrePersist
-    @PreUpdate
-    protected void calcularSubtotal() {
-        if (cantidad != null && precioUnitario != null) {
-            int sinCanje = cantidad - (cantidadCanje != null ? cantidadCanje : 0);
-            BigDecimal costoEnvase = (precioEnvaseAplicado != null && sinCanje > 0)
-                    ? precioEnvaseAplicado.multiply(BigDecimal.valueOf(sinCanje))
-                    : BigDecimal.ZERO;
-            subtotal = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).add(costoEnvase);
-        }
-    }
+
 }

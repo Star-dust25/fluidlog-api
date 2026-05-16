@@ -114,8 +114,8 @@ const formatearFechaAmigable = (yyyymmdd: string): string => {
 };
 
 export default function NuevaVentaScreen() {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const ventasRoute = useVentasRoute();
   const [tipoVenta, setTipoVenta] = useState<"CONTADO" | "CREDITO">("CONTADO");
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -318,7 +318,6 @@ export default function NuevaVentaScreen() {
       return;
     }
     setCarrito((prev) => [
-      ...prev,
       {
         productoId: producto.id,
         productoNombre: producto.nombre,
@@ -329,6 +328,7 @@ export default function NuevaVentaScreen() {
         entregaEnvaseVacio: true,
         stockActual: producto.stockActual,
       },
+      ...prev,
     ]);
     setBusquedaProducto("");
     setMostrarCatalogo(false);
@@ -1174,7 +1174,7 @@ export default function NuevaVentaScreen() {
                       <Ionicons
                         name="add-circle"
                         size={22}
-                        color="#FFFFFF"
+                        color={colors.primary}
                       />
                     </TouchableOpacity>
                   ))}
@@ -1300,7 +1300,7 @@ export default function NuevaVentaScreen() {
                           <Ionicons
                             name="remove"
                             size={esPC ? 22 : 18}
-                            color="#FFFFFF"
+                            color={colors.text}
                           />
                         </TouchableOpacity>
                         <TextInput
@@ -1349,7 +1349,7 @@ export default function NuevaVentaScreen() {
                           <Ionicons
                             name="add"
                             size={esPC ? 22 : 18}
-                            color="#FFFFFF"
+                            color={colors.text}
                           />
                         </TouchableOpacity>
                       </View>
@@ -1532,7 +1532,11 @@ export default function NuevaVentaScreen() {
           {carrito.length > 0 && (
             <View style={styles.totalCard}>
               <View style={styles.totalRow}>
-                <Ionicons name="cash" size={22} color="#FFFFFF" />
+                <Ionicons
+                  name="cash"
+                  size={22}
+                  color={isDark ? colors.text : colors.primary}
+                />
                 <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
               </View>
               <Text style={styles.totalValor}>S/ {total.toFixed(2)}</Text>
@@ -1605,7 +1609,7 @@ export default function NuevaVentaScreen() {
   );
 }
 
-const createStyles = (colors: ThemePalette) =>
+const createStyles = (colors: ThemePalette, isDark: boolean) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.surfaceAlt },
     header: {
@@ -1635,7 +1639,7 @@ const createStyles = (colors: ThemePalette) =>
     sectionTitle: {
       fontSize: 13,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: colors.textSecondary,
       textTransform: "uppercase",
       letterSpacing: 0.5,
     },
@@ -1886,7 +1890,7 @@ const createStyles = (colors: ThemePalette) =>
       fontWeight: "600",
       letterSpacing: 0.3,
     },
-    subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+    subtotalValor: { fontSize: 16, fontWeight: "700", color: colors.text },
     envaseCard: {
       borderWidth: 1.5,
       borderColor: colors.warning,
@@ -1897,7 +1901,7 @@ const createStyles = (colors: ThemePalette) =>
     },
     envaseCardCanje: {
       borderColor: colors.success,
-      backgroundColor: "#1A241A", // Verde muy oscuro y sutil
+      backgroundColor: colors.surface,
     },
     envaseCardHeader: {
       flexDirection: "row",
@@ -2033,7 +2037,7 @@ const createStyles = (colors: ThemePalette) =>
       alignItems: "center",
       justifyContent: "space-between",
       borderWidth: 2,
-      borderColor: colors.primary,
+      borderColor: isDark ? colors.text : colors.primary,
     },
     totalRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     totalLabel: {
@@ -2042,7 +2046,11 @@ const createStyles = (colors: ThemePalette) =>
       color: colors.textSecondary,
       letterSpacing: 0.5,
     },
-    totalValor: { fontSize: 26, fontWeight: "bold", color: "#FFFFFF" },
+    totalValor: {
+      fontSize: 26,
+      fontWeight: "bold",
+      color: isDark ? colors.text : colors.primary,
+    },
     footer: {
       borderTopWidth: 1,
       borderTopColor: colors.border,

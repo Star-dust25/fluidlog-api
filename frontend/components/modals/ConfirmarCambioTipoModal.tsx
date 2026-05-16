@@ -1,6 +1,6 @@
 import React from "react";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 
 interface ConfirmarCambioTipoModalProps {
   visible: boolean;
@@ -17,6 +17,8 @@ export default function ConfirmarCambioTipoModal({
   onCancel,
   onConfirm,
 }: ConfirmarCambioTipoModalProps) {
+  const { colors, isDark } = useTheme();
+
   return (
     <Modal
       visible={visible}
@@ -25,30 +27,65 @@ export default function ConfirmarCambioTipoModal({
       onRequestClose={onCancel}
     >
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+            },
+          ]}
+        >
           <View style={styles.headerRow}>
-            <Ionicons name="alert-circle" size={22} color="#B91C1C" />
-            <Text style={styles.title}>Confirmar cambio de tipo</Text>
+            <Text style={[styles.title, { color: colors.text }]}>
+              Confirmar cambio de tipo
+            </Text>
           </View>
 
-          <Text style={styles.subtitle}>
-            Vas a cambiar de {tipoActualLabel} a {tipoNuevoLabel}.
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Vas a cambiar de <Text style={{ color: colors.text, fontWeight: "700" }}>{tipoActualLabel}</Text> a <Text style={{ color: colors.text, fontWeight: "700" }}>{tipoNuevoLabel}</Text>.
           </Text>
 
-          <View style={styles.warningBox}>
-            <Text style={styles.warningTitle}>Atencion:</Text>
-            <Text style={styles.warningText}>
-              Se perdera todo lo cargado en Envases Vacios Entregados (Por
-              Marca) y en Productos Cargados (Marca a Recibir).
+          <View
+            style={[
+              styles.warningBox,
+              {
+                backgroundColor: isDark
+                  ? "rgba(239, 68, 68, 0.1)"
+                  : "rgba(239, 68, 68, 0.05)",
+                borderColor: "rgba(239, 68, 68, 0.3)",
+              },
+            ]}
+          >
+            <Text style={[styles.warningTitle, { color: colors.error }]}>
+              ATENCION:
+            </Text>
+            <Text style={[styles.warningText, { color: colors.error }]}>
+              Se perderá todo lo cargado en Envases Vacíos Entregados y en
+              Productos Cargados a Recibir.
             </Text>
           </View>
 
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={styles.btnCancel} onPress={onCancel}>
-              <Text style={styles.btnCancelText}>Cancelar</Text>
+            <TouchableOpacity
+              style={[
+                styles.btnCancel,
+                {
+                  backgroundColor: isDark ? colors.surfaceAlt : "#F3F4F6",
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+              onPress={onCancel}
+            >
+              <Text style={[styles.btnCancelText, { color: colors.text }]}>
+                Cancelar
+              </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.btnConfirm} onPress={onConfirm}>
+            <TouchableOpacity
+              style={[styles.btnConfirm, { backgroundColor: colors.error }]}
+              onPress={onConfirm}
+            >
               <Text style={styles.btnConfirmText}>Si, cambiar</Text>
             </TouchableOpacity>
           </View>
@@ -61,88 +98,80 @@ export default function ConfirmarCambioTipoModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
+    padding: 24,
   },
   card: {
     width: "100%",
-    maxWidth: 460,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    maxWidth: 600,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    padding: 16,
-    gap: 12,
+    padding: 32,
+    gap: 20,
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
   },
   headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    marginBottom: 4,
   },
   title: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#111827",
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 13,
-    color: "#374151",
-    fontWeight: "500",
+    fontSize: 16,
+    lineHeight: 24,
   },
   warningBox: {
     borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    borderRadius: 10,
-    padding: 10,
-    gap: 4,
+    borderRadius: 16,
+    padding: 20,
+    gap: 8,
   },
   warningTitle: {
-    color: "#B91C1C",
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "900",
     textTransform: "uppercase",
-    letterSpacing: 0.3,
+    letterSpacing: 1.5,
   },
   warningText: {
-    color: "#B91C1C",
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "600",
-    lineHeight: 18,
+    lineHeight: 22,
   },
   actionsRow: {
     flexDirection: "row",
-    gap: 10,
-    marginTop: 2,
+    gap: 16,
+    marginTop: 8,
   },
   btnCancel: {
     flex: 1,
-    minHeight: 42,
-    borderRadius: 10,
+    height: 54,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
   btnCancelText: {
-    color: "#374151",
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "700",
   },
   btnConfirm: {
     flex: 1,
-    minHeight: 42,
-    borderRadius: 10,
-    backgroundColor: "#B91C1C",
+    height: 54,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
   btnConfirmText: {
     color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 16,
+    fontWeight: "800",
   },
 });

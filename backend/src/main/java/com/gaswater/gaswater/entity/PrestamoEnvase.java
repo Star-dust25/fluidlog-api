@@ -11,6 +11,8 @@ import jakarta.validation.constraints.Size;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+
 
 @Entity
 @Table(name = "prestamos_envase")
@@ -75,7 +77,8 @@ public class PrestamoEnvase {
     @PrePersist
     protected void onCreate() {
         if (fechaPrestamo == null) {
-            fechaPrestamo = LocalDateTime.now();
+            fechaPrestamo = LocalDateTime.now(ZoneId.of("America/Lima"));
         }
+
     }
 }

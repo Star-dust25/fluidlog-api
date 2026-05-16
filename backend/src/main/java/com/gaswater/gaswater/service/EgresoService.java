@@ -95,9 +95,26 @@ public class EgresoService {
                 BigDecimal montoTotal = BigDecimal.ZERO;
                 boolean usaEntregasSeleccionadas = request.getEntregasVacio() != null
                                 && !request.getEntregasVacio().isEmpty();
-                TipoProducto tipoUnicoEntregasSeleccionadas = usaEntregasSeleccionadas
-                                ? obtenerTipoUnicoEntregas(request.getEntregasVacio())
-                                : null;
+
+                if (usaEntregasSeleccionadas) {
+                        for (EntregaVacioRequest entrega : request.getEntregasVacio()) {
+                                int cantidadEntregada = entrega.getCantidad() != null ? entrega.getCantidad() : 0;
+                                int cantidadCanjeEntrega = obtenerCantidadCanjeSolicitada(entrega);
+                                int cantidadSinCanjeEntrega = Math.max(0, cantidadEntregada - cantidadCanjeEntrega);
+                                BigDecimal precioUnitEntrega = entrega.getPrecioUnitario() != null
+                                                ? entrega.getPrecioUnitario()
+                                                : BigDecimal.ZERO;
+                                BigDecimal precioEnvaseEntrega = entrega.getPrecioEnvase() != null
+                                                ? entrega.getPrecioEnvase()
+                                                : BigDecimal.ZERO;
+                                BigDecimal costoEntrega = precioUnitEntrega
+                                                .multiply(BigDecimal.valueOf(cantidadEntregada));
+                                BigDecimal costoEnvaseEntrega = precioEnvaseEntrega
+                                                .multiply(BigDecimal.valueOf(cantidadSinCanjeEntrega));
+                                montoTotal = montoTotal.add(costoEntrega).add(costoEnvaseEntrega);
+                        }
+                }
+
                 Map<TipoProducto, Integer> stockVacioDisponiblePorTipo = usaEntregasSeleccionadas
                                 ? construirDisponibilidadCanjeDesdeEntregas(request.getEntregasVacio())
                                 : new HashMap<>();
@@ -132,12 +149,6 @@ public class EgresoService {
                         }
 
                         TipoProducto tipoProducto = productoCarga.getTipo();
-                        if (tipoUnicoEntregasSeleccionadas != null && tipoProducto != tipoUnicoEntregasSeleccionadas) {
-                                throw new IllegalArgumentException(
-                                                "Compra multimarca inválida: solo se permite un tipo por operación. "
-                                                                + "Tipo esperado: " + tipoUnicoEntregasSeleccionadas
-                                                                + ", producto recibido: " + tipoProducto);
-                        }
 
                         if (productoOrigen != null && productoOrigen.getTipo() != tipoProducto) {
                                 throw new IllegalArgumentException(
@@ -171,7 +182,6 @@ public class EgresoService {
                                         ? Math.min(cantidadCanjeSolicitada,
                                                         Math.min(cantidadSolicitada, stockVacioDisponibleTipo))
                                         : 0;
-                        int cantidadSinCanje = cantidadSolicitada - cantidadCanje;
 
                         if (canjeActivo && cantidadCanjeSolicitada > cantidadCanje) {
                                 log.warn(
@@ -180,22 +190,27 @@ public class EgresoService {
                                                 stockVacioDisponibleTipo);
                         }
 
-                        BigDecimal precioEnvase = detalleReq.getPrecioEnvaseAplicado() != null
-                                        ? detalleReq.getPrecioEnvaseAplicado()
+
+                        BigDecimal precioEnvase = detalleReq.getPrecioEnvaseAplicado() != null 
+                                        ? detalleReq.getPrecioEnvaseAplicado() 
                                         : BigDecimal.ZERO;
-                        BigDecimal costoEnvase = cantidadSinCanje > 0
-                                        ? precioEnvase.multiply(BigDecimal.valueOf(cantidadSinCanje))
-                                        : BigDecimal.ZERO;
-                        BigDecimal subtotal = detalleReq.getPrecioUnitario()
-                                        .multiply(BigDecimal.valueOf(cantidadSolicitada))
-                                        .add(costoEnvase);
-                        montoTotal = montoTotal.add(subtotal);
+                                        
+                        int cantSinCanje = Math.max(0, cantidadSolicitada - cantidadCanje);
+                        
+                        BigDecimal costoGas = (detalleReq.getPrecioUnitario() != null ? detalleReq.getPrecioUnitario() : BigDecimal.ZERO)
+                                        .multiply(BigDecimal.valueOf(cantidadSolicitada));
+                                        
+                        BigDecimal costoEnvase = precioEnvase.multiply(BigDecimal.valueOf(cantSinCanje));
+                        
+                        BigDecimal subtotal = costoGas.add(costoEnvase);
 
                         DetalleEgreso detalle = DetalleEgreso.builder()
                                         .producto(productoCarga)
                                         .productoOrigen(productoOrigen)
                                         .cantidad(cantidadSolicitada)
-                                        .precioUnitario(detalleReq.getPrecioUnitario())
+                                        .precioUnitario(detalleReq.getPrecioUnitario() != null
+                                                        ? detalleReq.getPrecioUnitario()
+                                                        : BigDecimal.ZERO)
                                         .precioEnvaseAplicado(precioEnvase)
                                         .entregaEnvaseVacio(canjeActivo)
                                         .cantidadCanje(cantidadCanje)
@@ -259,35 +274,6 @@ public class EgresoService {
                 return disponibilidadPorTipo;
         }
 
-        private TipoProducto obtenerTipoUnicoEntregas(List<EntregaVacioRequest> entregasVacio) {
-                TipoProducto tipoUnico = null;
-
-                for (EntregaVacioRequest entrega : entregasVacio) {
-                        Producto productoVacio = productoRepository.findById(entrega.getProductoId())
-                                        .orElseThrow(() -> new IllegalArgumentException(
-                                                        "Producto vacio no encontrado con id: "
-                                                                        + entrega.getProductoId()));
-
-                        if (productoVacio.getEstado() != EstadoProducto.VACIO) {
-                                throw new IllegalArgumentException(
-                                                "El producto seleccionado para entrega no es VACIO: "
-                                                                + productoVacio.getNombre());
-                        }
-
-                        if (tipoUnico == null) {
-                                tipoUnico = productoVacio.getTipo();
-                                continue;
-                        }
-
-                        if (tipoUnico != productoVacio.getTipo()) {
-                                throw new IllegalArgumentException(
-                                                "Compra multimarca inválida: no se permite mezclar bidones y balones en una misma operación.");
-                        }
-                }
-
-                return tipoUnico;
-        }
-
         private Map<TipoProducto, List<EntregaVacioDisponible>> construirEntregasDisponiblesPorTipo(
                         List<EntregaVacioRequest> entregasVacio) {
                 Map<TipoProducto, List<EntregaVacioDisponible>> entregasPorTipo = new HashMap<>();
@@ -339,13 +325,10 @@ public class EgresoService {
                                 new ArrayList<>());
 
                 for (EntregaVacioDisponible entrega : entregas) {
-                        if (restante <= 0) {
+                        if (restante <= 0)
                                 break;
-                        }
-
-                        if (entrega.restante <= 0) {
+                        if (entrega.restante <= 0)
                                 continue;
-                        }
 
                         int aDescontar = Math.min(restante, entrega.restante);
                         productoService.actualizarStock(entrega.productoId, -aDescontar);
@@ -353,16 +336,12 @@ public class EgresoService {
                         restante -= aDescontar;
 
                         log.info("Canje egreso multimarca por tipo {}: -{} vacios de '{}' (id={}).",
-                                        tipoProducto,
-                                        aDescontar,
-                                        entrega.nombre,
-                                        entrega.productoId);
+                                        tipoProducto, aDescontar, entrega.nombre, entrega.productoId);
                 }
 
                 if (restante > 0) {
                         log.warn("No se pudo descontar todo el canje multimarca para tipo {}. Restante: {}",
-                                        tipoProducto,
-                                        restante);
+                                        tipoProducto, restante);
                 }
         }
 
@@ -372,28 +351,24 @@ public class EgresoService {
                                 .findByTipoAndEstadoAndActivoTrue(tipoProducto, EstadoProducto.VACIO);
 
                 for (Producto vacio : productosVacios) {
-                        if (restante <= 0) {
+                        if (restante <= 0)
                                 break;
-                        }
 
                         int disponible = vacio.getStockActual() != null ? vacio.getStockActual() : 0;
-                        if (disponible <= 0) {
+                        if (disponible <= 0)
                                 continue;
-                        }
 
                         int aDescontar = Math.min(restante, disponible);
                         productoService.actualizarStock(vacio.getId(), -aDescontar);
                         restante -= aDescontar;
 
-                        log.info("Canje egreso por tipo {}: -{} vacios de '{}' (id={}).", tipoProducto,
-                                        aDescontar,
-                                        vacio.getNombre(), vacio.getId());
+                        log.info("Canje egreso por tipo {}: -{} vacios de '{}' (id={}).",
+                                        tipoProducto, aDescontar, vacio.getNombre(), vacio.getId());
                 }
 
                 if (restante > 0) {
                         log.warn("No se pudo descontar todo el canje de egreso para tipo {}. Restante: {}",
-                                        tipoProducto,
-                                        restante);
+                                        tipoProducto, restante);
                 }
         }
 

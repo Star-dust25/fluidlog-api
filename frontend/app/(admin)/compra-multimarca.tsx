@@ -226,14 +226,15 @@ export default function CompraMultimarcaScreen() {
 
   const catalogoFiltrado = useMemo(() => {
     const q = queryCatalogo.trim().toLowerCase();
-    if (!q || totalEntregadoTipoSeleccionado <= 0 || carrito.length > 0)
+    if (!q || totalEntregadoTipoSeleccionado <= 0)
       return [];
 
     const coincidentes = catalogo.filter(
       (p) =>
         p.estado === "CARGA" &&
         p.tipo === tipoSeleccionado &&
-        p.nombre.toLowerCase().includes(q),
+        p.nombre.toLowerCase().includes(q) &&
+        !carrito.some((item) => item.productoId === p.id),
     );
 
     return coincidentes.slice(0, 10);
@@ -264,22 +265,36 @@ export default function CompraMultimarcaScreen() {
     [entregasVacio],
   );
 
+  const totalEntregado = useMemo(
+    () => entregasVacio.reduce((sum, e) => sum + e.cantidad, 0),
+    [entregasVacio],
+  );
+  const totalRecibido = useMemo(
+    () => carrito.reduce((sum, c) => sum + c.cantidad, 0),
+    [carrito],
+  );
+
   const puedeGuardar = useMemo(() => {
     const carritoLigado = carrito.every(
       (i) => i.productoTipo === tipoSeleccionado,
     );
-    const carritoSeleccionValido = carrito.length === 1 && carritoLigado;
-    const hayEntregas = entregasVacio.some((e) => e.cantidad > 0);
-    const entregasValidas = entregasVacio.every((e) => {
-      const cantidadCanjeAplicada = e.canjeActivo
-        ? Math.min(e.cantidadCanje, e.cantidad)
-        : 0;
-      const cantidadSinCanje = Math.max(0, e.cantidad - cantidadCanjeAplicada);
+    const cantidadesCoinciden = totalEntregado === totalRecibido;
 
-      if (e.cantidad <= 0 || e.precioUnitario <= 0) return false;
-      if (cantidadSinCanje > 0 && e.precioEnvase <= 0) return false;
-      return true;
-    });
+    const carritoSeleccionValido =
+      carrito.length > 0 && carritoLigado && cantidadesCoinciden;
+    const hayEntregas = entregasVacio.some((e) => e.cantidad > 0);
+    const entregasValidas = entregasVacio
+      .filter((e) => e.cantidad > 0)
+      .every((e) => {
+        const cantidadCanjeAplicada = e.canjeActivo
+          ? Math.min(e.cantidadCanje, e.cantidad)
+          : 0;
+        const cantidadSinCanje = Math.max(0, e.cantidad - cantidadCanjeAplicada);
+
+        if (e.precioUnitario <= 0) return false;
+        if (cantidadSinCanje > 0 && e.precioEnvase <= 0) return false;
+        return true;
+      });
 
     return (
       hayEntregas &&
@@ -317,14 +332,12 @@ export default function CompraMultimarcaScreen() {
 
           return {
             ...item,
-            cantidad: cantidadEntregadaTipo,
             precioUnitario,
             precioEnvase,
             stockCarga,
             stockVaciosDisponiblesTipo: cantidadCanjeTipo,
           };
         })
-        .filter((item) => item.cantidad > 0)
         .map((item) => {
           if (restanteCanjePorTipo[item.productoTipo] === undefined) {
             restanteCanjePorTipo[item.productoTipo] =
@@ -464,7 +477,6 @@ export default function CompraMultimarcaScreen() {
     const canjeActivo = stockDisponible > 0;
 
     setEntregasVacio((prev) => [
-      ...prev,
       {
         productoId: producto.id,
         productoNombre: producto.nombre,
@@ -476,6 +488,7 @@ export default function CompraMultimarcaScreen() {
         cantidadCanje: canjeActivo ? 1 : 0,
         stockDisponible,
       },
+      ...prev,
     ]);
 
     setQueryVacios("");
@@ -574,6 +587,29 @@ export default function CompraMultimarcaScreen() {
     );
   };
 
+  const cambiarCantidadCarrito = (productoId: number, valor: string) => {
+    const soloDigitos = valor.replace(/[^0-9]/g, "");
+    setCarrito((prev) => {
+      const totalEntregado = entregasVacio.reduce((sum, e) => sum + e.cantidad, 0);
+      const otherTotal = prev.filter(c => c.productoId !== productoId).reduce((sum, c) => sum + c.cantidad, 0);
+
+      return ajustarCanjePorTipo(prev.map((c) => {
+        if (c.productoId !== productoId) return c;
+        if (soloDigitos === "") return { ...c, cantidad: 0 };
+
+        const parsed = parseInt(soloDigitos, 10);
+        let newCantidad = Math.max(1, isNaN(parsed) ? 1 : parsed);
+
+        if (otherTotal + newCantidad > totalEntregado) {
+          Alert.alert("Aviso", `No puedes superar el total de ${totalEntregado} envases entregados.`);
+          newCantidad = Math.max(0, totalEntregado - otherTotal);
+        }
+
+        return { ...c, cantidad: newCantidad };
+      }));
+    });
+  };
+
   const aplicarCambioTipoCompra = (tipo: TipoCompra) => {
     if (tipo === tipoSeleccionado) return;
 
@@ -621,11 +657,9 @@ export default function CompraMultimarcaScreen() {
   };
 
   const agregarAlCarrito = (producto: ProductoCatalogo) => {
-    if (carrito.length > 0) {
-      Alert.alert(
-        "Info",
-        "Solo puedes seleccionar una marca a recibir. Elimina la actual para cambiarla.",
-      );
+    const alreadyInCarrito = carrito.find((i) => i.productoId === producto.id);
+    if (alreadyInCarrito) {
+      Alert.alert("Info", "Esta marca ya ha sido seleccionada.");
       return;
     }
 
@@ -637,43 +671,31 @@ export default function CompraMultimarcaScreen() {
       return;
     }
 
-    if (carrito.some((i) => i.productoTipo === producto.tipo)) {
-      Alert.alert(
-        "Info",
-        "Solo puedes seleccionar una marca a recibir por tipo. Quita la actual si deseas cambiarla.",
-      );
+    // Ya no bloqueamos por tipo único en el carrito, permitimos multimarca
+
+    const totalEntregado = entregasVacio.reduce((sum, e) => sum + e.cantidad, 0);
+    const totalCarritoActual = carrito.reduce((sum, c) => sum + c.cantidad, 0);
+    const disponible = Math.max(0, totalEntregado - totalCarritoActual);
+
+    if (disponible <= 0) {
+      Alert.alert("Info", "Ya has cubierto el total de envases entregados.");
       return;
     }
 
-    const cantidadEntregadaTipo =
-      entregasPorTipo[producto.tipo]?.totalEntregado ?? 0;
-    const stockTipo = entregasPorTipo[producto.tipo]?.totalCanje ?? 0;
+    const newItem: ItemCompra = {
+      productoId: producto.id,
+      productoNombre: producto.nombre,
+      productoTipo: producto.tipo,
+      cantidad: 1,
+      precioUnitario: producto.precio,
+      precioEnvase: getPrecioEnvaseDefault(producto),
+      cantidadCanje: 0,
+      cantidadSinCanje: 1,
+      stockCarga: producto.stockActual,
+      stockVaciosDisponiblesTipo: 0,
+    };
 
-    if (cantidadEntregadaTipo <= 0) {
-      Alert.alert(
-        "Info",
-        "Primero registra envases vacíos entregados para ese tipo.",
-      );
-      return;
-    }
-
-    setCarrito((prev) =>
-      ajustarCanjePorTipo([
-        ...prev,
-        {
-          productoId: producto.id,
-          productoNombre: producto.nombre,
-          productoTipo: producto.tipo,
-          cantidad: cantidadEntregadaTipo,
-          precioUnitario: producto.precio,
-          precioEnvase: getPrecioEnvaseDefault(producto),
-          cantidadCanje: 0,
-          cantidadSinCanje: cantidadEntregadaTipo,
-          stockCarga: producto.stockActual,
-          stockVaciosDisponiblesTipo: stockTipo,
-        },
-      ]),
-    );
+    setCarrito((prev) => ajustarCanjePorTipo([newItem, ...prev]));
 
     setQueryCatalogo("");
     setMostrarCatalogo(false);
@@ -726,11 +748,13 @@ export default function CompraMultimarcaScreen() {
         "En envases entregados, cantidad y precio unitario deben ser mayores a 0; el precio envase es obligatorio solo si hay unidades sin canje.";
     }
 
+    const totalEntregado = entregasVacio.reduce((sum, ev) => sum + ev.cantidad, 0);
+    const totalRecibido = carrito.reduce((sum, c) => sum + c.cantidad, 0);
+
     if (carrito.length === 0) {
-      e.carrito =
-        "Selecciona la marca cargada a recibir para completar la compra multimarca.";
-    } else if (carrito.length > 1) {
-      e.carrito = "Solo se permite una marca cargada a recibir.";
+      e.carrito = "Selecciona al menos una marca cargada a recibir.";
+    } else if (totalEntregado !== totalRecibido) {
+      e.carrito = `La cantidad total a recibir (${totalRecibido}) debe ser igual a la cantidad total entregada (${totalEntregado}).`;
     }
 
     if (!carrito.every((i) => i.productoTipo === tipoSeleccionado)) {
@@ -774,12 +798,53 @@ export default function CompraMultimarcaScreen() {
 
       const now = new Date();
       const fechaISO = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
-      const productoRecibidoId = carrito[0]?.productoId;
-      if (!productoRecibidoId) {
-        throw new Error(
-          "Selecciona la marca cargada a recibir antes de guardar la compra multimarca.",
-        );
-      }
+      const subSources: any[] = [];
+      entregasVacio.filter(ev => ev.cantidad > 0).forEach(ev => {
+        const canjeQty = ev.canjeActivo ? ev.cantidadCanje : 0;
+        if (canjeQty > 0) {
+          subSources.push({
+            id: ev.productoId,
+            qty: canjeQty,
+            price: ev.precioUnitario,
+            envase: 0,
+            canje: true
+          });
+        }
+        const noCanjeQty = ev.cantidad - canjeQty;
+        if (noCanjeQty > 0) {
+          subSources.push({
+            id: ev.productoId,
+            qty: noCanjeQty,
+            price: ev.precioUnitario,
+            envase: ev.precioEnvase,
+            canje: false
+          });
+        }
+      });
+
+      const finalDetalles: any[] = [];
+      let sIdx = 0;
+      carrito.forEach(target => {
+        let tRem = target.cantidad;
+        while (tRem > 0 && sIdx < subSources.length) {
+          const s = subSources[sIdx];
+          const take = Math.min(tRem, s.qty);
+          if (take > 0) {
+            finalDetalles.push({
+              productoId: target.productoId,
+              productoOrigenId: s.id,
+              cantidad: take,
+              precioUnitario: s.price,
+              precioEnvaseAplicado: s.envase,
+              entregaEnvaseVacio: s.canje,
+              cantidadCanje: s.canje ? take : 0
+            });
+            tRem -= take;
+            s.qty -= take;
+          }
+          if (s.qty <= 0) sIdx++;
+        }
+      });
 
       const payload = {
         tipo: "COMPRA_PRODUCTOS",
@@ -792,19 +857,12 @@ export default function CompraMultimarcaScreen() {
             productoId: e.productoId,
             cantidad: e.cantidad,
             cantidadCanje: e.canjeActivo ? e.cantidadCanje : 0,
-          })),
-        detalles: entregasVacio
-          .filter((e) => e.cantidad > 0)
-          .map((e) => ({
-            productoId: productoRecibidoId,
-            productoOrigenId: e.productoId,
-            cantidad: e.cantidad,
             precioUnitario: e.precioUnitario,
-            precioEnvaseAplicado: e.precioEnvase,
-            entregaEnvaseVacio: e.canjeActivo,
-            cantidadCanje: e.canjeActivo ? e.cantidadCanje : 0,
+            precioEnvase: e.precioEnvase
           })),
+        detalles: finalDetalles
       };
+
 
       await apiClient(API_ENDPOINTS.EGRESOS, {
         method: "POST",
@@ -942,28 +1000,34 @@ export default function CompraMultimarcaScreen() {
 
             {esProveedorNuevo && (
               <View style={styles.nuevoProveedorBox}>
-                <TextInput
-                  style={[styles.input, noOutline]}
-                  value={provNuevoNombre}
-                  onChangeText={setProvNuevoNombre}
-                  placeholder="Nombre proveedor"
-                  placeholderTextColor="#9CA3AF"
-                />
-                <TextInput
-                  style={[styles.input, noOutline]}
-                  value={provNuevoTel}
-                  onChangeText={(text) =>
-                    setProvNuevoTel(
-                      Platform.OS === "web"
-                        ? text.replace(/[^0-9]/g, "")
-                        : text,
-                    )
-                  }
-                  placeholder="Teléfono (opcional)"
-                  placeholderTextColor="#9CA3AF"
-                  keyboardType="phone-pad"
-                  maxLength={9}
-                />
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Nombre del proveedor *</Text>
+                  <TextInput
+                    style={[styles.input, noOutline]}
+                    value={provNuevoNombre}
+                    onChangeText={setProvNuevoNombre}
+                    placeholder="Ej: Distribuidora Central"
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </View>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Teléfono (opcional)</Text>
+                  <TextInput
+                    style={[styles.input, noOutline]}
+                    value={provNuevoTel}
+                    onChangeText={(text) =>
+                      setProvNuevoTel(
+                        Platform.OS === "web"
+                          ? text.replace(/[^0-9]/g, "")
+                          : text,
+                      )
+                    }
+                    placeholder="9 dígitos"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="phone-pad"
+                    maxLength={9}
+                  />
+                </View>
               </View>
             )}
 
@@ -991,7 +1055,11 @@ export default function CompraMultimarcaScreen() {
             <Text style={styles.sectionTitle}>Fecha</Text>
             {Platform.OS === "web" ? (
               <View style={styles.dateButton}>
-                <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
+                <Ionicons
+                  name="calendar-outline"
+                  size={18}
+                  color={isDark ? colors.textOnPrimary : colors.primary}
+                />
                 <input
                   type="date"
                   value={formatToYMD(fecha)}
@@ -1000,12 +1068,12 @@ export default function CompraMultimarcaScreen() {
                     setFecha(
                       new Date(
                         e.target.value +
-                          `T${String(now.getHours()).padStart(2, "0")}:${String(
-                            now.getMinutes(),
-                          ).padStart(
-                            2,
-                            "0",
-                          )}:${String(now.getSeconds()).padStart(2, "0")}`,
+                        `T${String(now.getHours()).padStart(2, "0")}:${String(
+                          now.getMinutes(),
+                        ).padStart(
+                          2,
+                          "0",
+                        )}:${String(now.getSeconds()).padStart(2, "0")}`,
                       ),
                     );
                   }}
@@ -1015,7 +1083,7 @@ export default function CompraMultimarcaScreen() {
                       border: "none",
                       outline: "none",
                       fontSize: 15,
-                      color: "#FFFFFF",
+                      color: isDark ? colors.textOnPrimary : colors.text,
                       backgroundColor: "transparent",
                     } as any
                   }
@@ -1027,14 +1095,18 @@ export default function CompraMultimarcaScreen() {
                   style={styles.dateButton}
                   onPress={() => setShowDatePicker(true)}
                 >
-                  <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
+                  <Ionicons
+                    name="calendar-outline"
+                    size={18}
+                    color={isDark ? colors.textOnPrimary : colors.primary}
+                  />
                   <Text style={styles.dateButtonText}>
                     {formatoFechaAmigable(fecha)}
                   </Text>
                   <Ionicons
                     name="chevron-down-outline"
                     size={16}
-                    color="#6B7280"
+                    color={isDark ? colors.textOnPrimary : colors.primary}
                   />
                 </TouchableOpacity>
                 {showDatePicker && (
@@ -1143,7 +1215,7 @@ export default function CompraMultimarcaScreen() {
                       <Ionicons
                         name="add-circle-outline"
                         size={20}
-                        color="#FFFFFF"
+                        color={colors.primary}
                       />
                     </TouchableOpacity>
                   ))}
@@ -1156,9 +1228,9 @@ export default function CompraMultimarcaScreen() {
                 {entregasVacio.map((e) => {
                   const cantidadCanjeAplicada = e.canjeActivo
                     ? Math.min(
-                        e.cantidadCanje,
-                        Math.min(e.cantidad, e.stockDisponible),
-                      )
+                      e.cantidadCanje,
+                      Math.min(e.cantidad, e.stockDisponible),
+                    )
                     : 0;
                   const cantidadSinCanje = Math.max(
                     0,
@@ -1229,14 +1301,14 @@ export default function CompraMultimarcaScreen() {
                               <Ionicons
                                 name="remove"
                                 size={18}
-                                color="#FFFFFF"
+                                color={colors.textOnPrimary}
                               />
                             </TouchableOpacity>
                             <TextInput
                               style={[styles.cantidadValor, noOutline]}
                               value={
                                 cantidadesEntregaTexto[e.productoId] !==
-                                undefined
+                                  undefined
                                   ? cantidadesEntregaTexto[e.productoId]
                                   : String(e.cantidad)
                               }
@@ -1256,15 +1328,15 @@ export default function CompraMultimarcaScreen() {
                                     prev.map((item) =>
                                       item.productoId === e.productoId
                                         ? {
-                                            ...item,
-                                            cantidad: 1,
-                                            cantidadCanje: item.canjeActivo
-                                              ? Math.min(
-                                                  1,
-                                                  item.stockDisponible,
-                                                )
-                                              : 0,
-                                          }
+                                          ...item,
+                                          cantidad: 1,
+                                          cantidadCanje: item.canjeActivo
+                                            ? Math.min(
+                                              1,
+                                              item.stockDisponible,
+                                            )
+                                            : 0,
+                                        }
                                         : item,
                                     ),
                                   );
@@ -1287,7 +1359,7 @@ export default function CompraMultimarcaScreen() {
                               }
                               disabled={guardando}
                             >
-                              <Ionicons name="add" size={18} color="#FFFFFF" />
+                              <Ionicons name="add" size={18} color={colors.textOnPrimary} />
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -1390,11 +1462,11 @@ export default function CompraMultimarcaScreen() {
                                   styles.envaseInput,
                                   noOutline,
                                   !(e.precioEnvase > 0) &&
-                                    styles.envaseInputError,
+                                  styles.envaseInputError,
                                 ]}
                                 value={
                                   preciosEnvaseEntregaTexto[e.productoId] !==
-                                  undefined
+                                    undefined
                                     ? preciosEnvaseEntregaTexto[e.productoId]
                                     : e.precioEnvase > 0
                                       ? String(e.precioEnvase)
@@ -1448,7 +1520,7 @@ export default function CompraMultimarcaScreen() {
                             <Ionicons
                               name="swap-horizontal-outline"
                               size={14}
-                              color="#6B7280"
+                              color={isDark ? colors.textOnPrimary : colors.primary}
                             />
                             <Text style={styles.envaseCardToggleText}>
                               Entrega envase vacío (canje)
@@ -1541,12 +1613,11 @@ export default function CompraMultimarcaScreen() {
               Productos Cargados (Marca a Recibir)
             </Text>
             <Text style={styles.emptyHintText}>
-              {carrito.length > 0
-                ? "Ya hay una marca seleccionada. Elimínala para buscar otra."
-                : "Selecciona una única marca a recibir del tipo elegido."}
+              Selecciona las marcas a recibir. La cantidad total debe coincidir
+              con los envases entregados.
             </Text>
             {loadingCatalogo ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.primary} />
             ) : (
               <>
                 <View
@@ -1560,21 +1631,17 @@ export default function CompraMultimarcaScreen() {
                     style={[styles.inputInline, noOutline]}
                     value={queryCatalogo}
                     onChangeText={(t) => {
-                      if (carrito.length > 0) return;
                       setQueryCatalogo(t);
                       setMostrarCatalogo(t.length > 0);
                     }}
                     placeholder={
-                      carrito.length > 0
-                        ? "Marca bloqueada. Elimina la actual para cambiarla"
-                        : totalEntregadoTipoSeleccionado <= 0
-                          ? "Primero agrega envases vacíos entregados"
-                          : "Buscar marca cargada a recibir..."
+                      totalEntregadoTipoSeleccionado <= 0
+                        ? "Primero agrega envases vacíos entregados"
+                        : "Buscar marca cargada a recibir..."
                     }
                     placeholderTextColor="#9CA3AF"
                     editable={
                       !isBlocked &&
-                      carrito.length === 0 &&
                       totalEntregadoTipoSeleccionado > 0
                     }
                     onFocus={() => {
@@ -1611,14 +1678,13 @@ export default function CompraMultimarcaScreen() {
                             <Text style={styles.dropdownText}>{p.nombre}</Text>
                             <Text style={styles.dropdownSub}>
                               Tipo:{" "}
-                              {p.tipo === "BIDON_AGUA" ? "Bidón" : "Balón"} ·
-                              Carga: {p.stockActual}
+                              {p.tipo === "BIDON_AGUA" ? "Bidón" : "Balón"}
                             </Text>
                           </View>
                           <Ionicons
                             name="add-circle-outline"
                             size={20}
-                            color="#FFFFFF"
+                            color={isDark ? colors.textOnPrimary : colors.primary}
                           />
                         </TouchableOpacity>
                       ))}
@@ -1634,17 +1700,25 @@ export default function CompraMultimarcaScreen() {
 
           {carrito.length > 0 && (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Carrito Multimarca</Text>
-
-              {carrito.map((item, idx) => {
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <Text style={styles.sectionTitle}>Carrito Multimarca</Text>
+                <Text style={{
+                  fontSize: 14,
+                  fontWeight: "800",
+                  color: totalRecibido === totalEntregado ? colors.success : colors.error
+                }}>
+                  Cant. {totalRecibido}/{totalEntregado}
+                </Text>
+              </View>
+              {(() => {
                 const resumenEntregas = entregasVacio
                   .filter((e) => e.cantidad > 0)
                   .map((e) => {
                     const cantidadCanjeAplicada = e.canjeActivo
                       ? Math.min(
-                          e.cantidadCanje,
-                          Math.min(e.cantidad, e.stockDisponible),
-                        )
+                        e.cantidadCanje,
+                        Math.min(e.cantidad, e.stockDisponible),
+                      )
                       : 0;
                     const cantidadSinCanje = Math.max(
                       0,
@@ -1662,14 +1736,6 @@ export default function CompraMultimarcaScreen() {
                     };
                   });
 
-                const totalCanjeUnidades = resumenEntregas.reduce(
-                  (acc, r) => acc + r.cantidadCanjeAplicada,
-                  0,
-                );
-                const totalSinCanjeUnidades = resumenEntregas.reduce(
-                  (acc, r) => acc + r.cantidadSinCanje,
-                  0,
-                );
                 const subtotalProductos = resumenEntregas.reduce(
                   (acc, r) => acc + r.subtotalProducto,
                   0,
@@ -1678,11 +1744,7 @@ export default function CompraMultimarcaScreen() {
                   (acc, r) => acc + r.subtotalDeposito,
                   0,
                 );
-                const totalItem = subtotalProductos + costoEnvaseTotal;
-                const esCanjeTotal =
-                  totalCanjeUnidades >= item.cantidad && item.cantidad > 0;
-                const esCanjeParcial =
-                  totalCanjeUnidades > 0 && totalCanjeUnidades < item.cantidad;
+                const totalGeneral = subtotalProductos + costoEnvaseTotal;
                 const resumenCanje = resumenEntregas.filter(
                   (r) => r.cantidadCanjeAplicada > 0,
                 );
@@ -1690,79 +1752,65 @@ export default function CompraMultimarcaScreen() {
                   (r) => r.cantidadSinCanje > 0,
                 );
 
-                const desglose = (
-                  entregasPorTipo[item.productoTipo]?.detalle ?? []
-                )
-                  .filter((d) => d.cantidadCanje > 0)
-                  .map((d) => `${limpiarNombre(d.nombre)}: ${d.cantidadCanje}`)
-                  .join(" · ");
-
                 return (
-                  <View
-                    key={item.productoId}
-                    style={[
-                      styles.carritoItem,
-                      idx === 0 && { borderTopWidth: 0 },
-                    ]}
-                  >
-                    <View style={styles.itemHeaderRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.carritoNombre}>
-                          {item.productoNombre}
-                        </Text>
-                        <Text style={styles.carritoSubText}>
-                          Cantidad a recibir: {item.cantidad} carga(s)
-                        </Text>
-                      </View>
-
-                      <TouchableOpacity
-                        style={styles.eliminarBtn}
-                        onPress={() => quitarDelCarrito(item.productoId)}
-                        disabled={isBlocked}
+                  <>
+                    {carrito.map((item, idx) => (
+                      <View
+                        key={item.productoId}
+                        style={[
+                          styles.carritoItem,
+                          idx === 0 && { borderTopWidth: 0 },
+                        ]}
                       >
-                        <Ionicons
-                          name="trash-outline"
-                          size={20}
-                          color="#EF4444"
-                        />
-                      </TouchableOpacity>
-                    </View>
+                        <View style={styles.itemHeaderRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.carritoNombre}>
+                              {item.productoNombre}
+                            </Text>
+                            <View style={[styles.cantidadRow, { marginTop: 8, width: 160 }]}>
+                              <TouchableOpacity
+                                style={[styles.cantidadBtn, isBlocked && { opacity: 0.5 }]}
+                                onPress={() => cambiarCantidadCarrito(item.productoId, String(item.cantidad - 1))}
+                                disabled={isBlocked}
+                              >
+                                <Ionicons name="remove" size={18} color={colors.textOnPrimary} />
+                              </TouchableOpacity>
+                              <TextInput
+                                style={[styles.cantidadValor, noOutline]}
+                                value={String(item.cantidad)}
+                                onChangeText={(v) => cambiarCantidadCarrito(item.productoId, v)}
+                                keyboardType="number-pad"
+                                editable={!isBlocked}
+                              />
+                              <TouchableOpacity
+                                style={[styles.cantidadBtn, isBlocked && { opacity: 0.5 }]}
+                                onPress={() => cambiarCantidadCarrito(item.productoId, String(item.cantidad + 1))}
+                                disabled={isBlocked}
+                              >
+                                <Ionicons name="add" size={18} color={colors.textOnPrimary} />
+                              </TouchableOpacity>
+                            </View>
+                          </View>
 
-                    <View
-                      style={[
-                        styles.canjeBox,
-                        esCanjeTotal && styles.canjeBoxFull,
-                        esCanjeParcial && styles.canjeBoxPartial,
-                      ]}
-                    >
-                      <Text style={styles.canjeTitle}>
-                        Canje aplicado automáticamente
-                      </Text>
-
-                      <View style={styles.canjeSummaryRow}>
-                        <Text style={styles.canjeSummaryLabel}>Canje:</Text>
-                        <Text style={styles.canjeSummaryVal}>
-                          {totalCanjeUnidades} u. (S/ 0.00)
-                        </Text>
+                          <TouchableOpacity
+                            style={styles.eliminarBtn}
+                            onPress={() => quitarDelCarrito(item.productoId)}
+                            disabled={isBlocked}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={20}
+                              color="#EF4444"
+                            />
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <View style={styles.canjeSummaryRow}>
-                        <Text style={styles.canjeSummaryLabel}>Sin canje:</Text>
-                        <Text style={styles.canjeSummaryValAmber}>
-                          {totalSinCanjeUnidades} u. (S/{" "}
-                          {costoEnvaseTotal.toFixed(2)})
-                        </Text>
-                      </View>
-                    </View>
+                    ))}
 
-                    <View style={styles.priceSummary}>
-                      <Text style={styles.priceSummarySectionTitle}>
-                        Contenido
-                      </Text>
+                    <View style={{ marginTop: 20, paddingTop: 15, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                      <Text style={styles.priceSummarySectionTitle}>Entregados</Text>
                       {resumenEntregas.map((r) => (
-                        <View
-                          key={`prod-${r.productoId}`}
-                          style={styles.priceSummaryRow}
-                        >
+                        <View key={`prod-${r.productoId}`} style={styles.priceSummaryRow}>
                           <Text style={styles.priceSummaryLabel}>
                             {`${limpiarNombre(r.productoNombre)} (S/ ${r.precioUnitario.toFixed(2)}) x ${r.cantidad}`}
                           </Text>
@@ -1773,34 +1821,22 @@ export default function CompraMultimarcaScreen() {
                       ))}
 
                       {resumenCanje.length > 0 && (
-                        <Text style={styles.priceSummarySectionTitle}>
-                          Envase (canje)
-                        </Text>
+                        <Text style={styles.priceSummarySectionTitle}>Envase (canje)</Text>
                       )}
                       {resumenCanje.map((r) => (
-                        <View
-                          key={`canje-${r.productoId}`}
-                          style={styles.priceSummaryRow}
-                        >
+                        <View key={`canje-${r.productoId}`} style={styles.priceSummaryRow}>
                           <Text style={styles.priceSummaryLabelCanje}>
                             {`${limpiarNombre(r.productoNombre)} envase canjeado x ${r.cantidadCanjeAplicada}`}
                           </Text>
-                          <Text style={styles.priceSummaryValueCanje}>
-                            S/ 0.00
-                          </Text>
+                          <Text style={styles.priceSummaryValueCanje}>S/ 0.00</Text>
                         </View>
                       ))}
 
                       {resumenSinCanje.length > 0 && (
-                        <Text style={styles.priceSummarySectionTitle}>
-                          Envase (sin canje)
-                        </Text>
+                        <Text style={styles.priceSummarySectionTitle}>Envase (sin canje)</Text>
                       )}
                       {resumenSinCanje.map((r) => (
-                        <View
-                          key={`sin-canje-${r.productoId}`}
-                          style={styles.priceSummaryRow}
-                        >
+                        <View key={`sin-canje-${r.productoId}`} style={styles.priceSummaryRow}>
                           <Text style={styles.priceSummaryLabelAmber}>
                             {`${limpiarNombre(r.productoNombre)} envase (S/ ${r.precioEnvase.toFixed(2)}) x ${r.cantidadSinCanje}`}
                           </Text>
@@ -1810,17 +1846,22 @@ export default function CompraMultimarcaScreen() {
                         </View>
                       ))}
 
+                      <Text style={styles.priceSummarySectionTitle}>Por recibir</Text>
+                      {carrito.map((c) => (
+                        <View key={`recibir-${c.productoId}`} style={styles.priceSummaryRow}>
+                          <Text style={styles.priceSummaryLabel}>{c.productoNombre} x {c.cantidad}</Text>
+                        </View>
+                      ))}
+
                       <View style={styles.priceSummaryDivider} />
                       <View style={styles.priceSummaryRow}>
-                        <Text style={styles.priceSummaryTotal}>Total ítem</Text>
-                        <Text style={styles.priceSummaryTotalVal}>
-                          S/ {totalItem.toFixed(2)}
-                        </Text>
+                        <Text style={styles.priceSummaryTotal}>Total General</Text>
+                        <Text style={styles.priceSummaryTotalVal}>S/ {totalGeneral.toFixed(2)}</Text>
                       </View>
                     </View>
-                  </View>
+                  </>
                 );
-              })}
+              })()}
 
               {errores.precios && (
                 <Text style={styles.errorText}>{errores.precios}</Text>
@@ -1857,7 +1898,7 @@ export default function CompraMultimarcaScreen() {
             disabled={!puedeGuardar || isBlocked}
           >
             {guardando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.btnGuardarText}>
                 Guardar Compra Multimarca
@@ -1879,7 +1920,7 @@ export default function CompraMultimarcaScreen() {
         <Animated.View
           style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
         >
-          <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+          <Ionicons name="checkmark-circle" size={24} color={colors.textOnPrimary} />
           <Text style={styles.toastText}>
             Compra multimarca registrada correctamente
           </Text>
@@ -1918,7 +1959,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   sectionTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.text,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -1947,7 +1988,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     color: colors.textMuted,
   },
   tipoSwitchTextActive: {
-    color: "#FFFFFF",
+    color: isDark ? "#FFFFFF" : colors.primary,
   },
   inputRow: {
     flexDirection: "row",
@@ -2033,7 +2074,9 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     marginTop: 2,
   },
   checkLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
-  nuevoProveedorBox: { gap: 8, marginTop: 2 },
+  fieldGroup: { gap: 4, marginBottom: 4 },
+  fieldLabel: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
+  nuevoProveedorBox: { gap: 10, marginTop: 8 },
   input: {
     borderWidth: 1,
     borderColor: colors.borderStrong,
@@ -2060,7 +2103,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     height: 44,
     backgroundColor: colors.surface,
   },
-  dateButtonText: { fontSize: 14, color: colors.text, flex: 1 },
+  dateButtonText: { fontSize: 14, color: isDark ? colors.textOnPrimary : colors.text, flex: 1 },
   carritoItem: {
     borderTopWidth: 1,
     borderTopColor: colors.divider,
@@ -2106,7 +2149,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
   },
   cantidadBtn: {
     padding: 10,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
     width: 40,
@@ -2129,7 +2172,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     paddingHorizontal: 8,
     height: 40,
     width: 110,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.surface,
     gap: 4,
     overflow: "hidden",
   },
@@ -2150,7 +2193,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.3,
   },
-  subtotalValor: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+  subtotalValor: { fontSize: 16, fontWeight: "700", color: colors.primary },
 
   envaseCard: {
     borderWidth: 1.5,
@@ -2312,7 +2355,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     marginVertical: 3,
   },
   priceSummaryTotal: { fontSize: 13, fontWeight: "700", color: colors.text },
-  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: "#FFFFFF" },
+  priceSummaryTotalVal: { fontSize: 15, fontWeight: "800", color: colors.text },
 
   inputsRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   inputColSmall: { minWidth: 170, flex: 1 },
@@ -2434,7 +2477,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     paddingTop: 8,
   },
   itemTotalLabel: { fontSize: 13, color: colors.textMuted, fontWeight: "700" },
-  itemTotalVal: { fontSize: 15, color: "#FFFFFF", fontWeight: "800" },
+  itemTotalVal: { fontSize: 15, color: colors.text, fontWeight: "800" },
   totalCard: {
     marginTop: 8,
     backgroundColor: colors.surface,
@@ -2447,7 +2490,7 @@ const createStyles = (colors: any, isDark: boolean) => StyleSheet.create({
     borderColor: colors.primary,
   },
   totalLabel: { fontSize: 14, fontWeight: "700", color: colors.textSecondary },
-  totalValor: { fontSize: 24, fontWeight: "bold", color: "#FFFFFF" },
+  totalValor: { fontSize: 24, fontWeight: "bold", color: colors.text },
   errorText: { color: colors.error, fontSize: 12, fontWeight: "600" },
   footer: {
     paddingTop: 16,

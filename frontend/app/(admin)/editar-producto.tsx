@@ -106,6 +106,23 @@ export default function EditarProductoScreen() {
     [nombre, descripcion, precio, cantidadCarga, cantidadVacio, editOriginal],
   );
 
+  const formValido = useMemo(() => {
+    const precioNum = parseFloat(precio);
+    const cantidadCargaNum = parseInt(cantidadCarga || "0", 10);
+    const cantidadVacioNum = parseInt(cantidadVacio || "0", 10);
+
+    return (
+      nombre.trim().length > 0 &&
+      !isNaN(precioNum) &&
+      precioNum > 0 &&
+      !isNaN(cantidadCargaNum) &&
+      cantidadCargaNum >= 0 &&
+      !isNaN(cantidadVacioNum) &&
+      cantidadVacioNum >= 0
+    );
+  }, [nombre, precio, cantidadCarga, cantidadVacio]);
+
+
   const handleGuardarEdicion = async () => {
     const errs: {
       nombre?: string;
@@ -325,12 +342,13 @@ export default function EditarProductoScreen() {
           <TouchableOpacity
             style={[
               styles.btnGuardar,
-              (isBlocked || !hayEdicionesPendientes) &&
+              (isBlocked || !hayEdicionesPendientes || !formValido) &&
                 styles.btnGuardarDisabled,
             ]}
             onPress={handleGuardarEdicion}
-            disabled={isBlocked || !hayEdicionesPendientes}
+            disabled={isBlocked || !hayEdicionesPendientes || !formValido}
           >
+
             {guardando ? (
               <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (

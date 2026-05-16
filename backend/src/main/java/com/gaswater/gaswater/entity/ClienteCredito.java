@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+
 
 @Entity
 @Table(name = "clientes_credito")
@@ -39,7 +41,8 @@ public class ClienteCredito {
     @PrePersist
     protected void onCreate() {
         if (fechaRegistro == null) {
-            fechaRegistro = LocalDateTime.now();
+            fechaRegistro = LocalDateTime.now(ZoneId.of("America/Lima"));
         }
+
     }
 }

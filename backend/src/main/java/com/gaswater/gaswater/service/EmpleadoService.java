@@ -84,6 +84,7 @@ public class EmpleadoService {
             throw new IllegalArgumentException("Ya existe un empleado con el email: " + request.getEmail());
         }
 
+        empleado.setDni(request.getDni());
         empleado.setNombres(request.getNombres());
         empleado.setApellidoPaterno(request.getApellidoPaterno());
         empleado.setApellidoMaterno(request.getApellidoMaterno());
