@@ -15,6 +15,9 @@ import {
   ActivityIndicator,
   Animated,
   useWindowDimensions,
+  KeyboardAvoidingView,
+  Platform,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -44,6 +47,12 @@ export default function NuevoProductoScreen() {
 
   const [showToast, setShowToast] = useState(false);
   const slideAnim = useRef(new Animated.Value(-100)).current;
+  const scrollRef = useRef<ScrollView>(null);
+  const nombreRef = useRef<TextInput>(null);
+  const descripcionRef = useRef<TextInput>(null);
+  const precioRef = useRef<TextInput>(null);
+  const stockActualRef = useRef<TextInput>(null);
+  const stockVacioRef = useRef<TextInput>(null);
 
   const { getError, setFieldError, clearFieldError, clearAllErrors } =
     useFormValidation();
@@ -60,7 +69,7 @@ export default function NuevoProductoScreen() {
         Animated.delay(2200),
       ]).start(() => {
         setShowToast(false);
-        router.replace("/(admin)/productos" as any);
+        router.back();
       });
     }
   }, [showToast]);
@@ -80,6 +89,7 @@ export default function NuevoProductoScreen() {
   useFocusEffect(
     useCallback(() => {
       limpiarFormulario();
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     }, []),
   );
 
@@ -164,11 +174,16 @@ export default function NuevoProductoScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+      >
+        <View style={styles.header}>
         <TouchableOpacity
           onPress={() => {
             limpiarFormulario();
-            router.replace("/(admin)/productos" as any);
+            router.back();
           }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
@@ -184,6 +199,7 @@ export default function NuevoProductoScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -257,6 +273,7 @@ export default function NuevoProductoScreen() {
           </View>
 
           <Input
+            ref={nombreRef}
             label="Marca / Nombre"
             placeholder="Ej: Progas, Primax, Limagas"
             value={nombre}
@@ -266,9 +283,12 @@ export default function NuevoProductoScreen() {
             }}
             error={getError("nombre")}
             editable={!isBlocked}
+            returnKeyType="next"
+            onSubmitEditing={() => descripcionRef.current?.focus()}
           />
 
           <Input
+            ref={descripcionRef}
             label="Descripción (Opcional)"
             placeholder="Observaciones adicionales"
             value={descripcion}
@@ -279,6 +299,7 @@ export default function NuevoProductoScreen() {
           />
 
           <Input
+            ref={precioRef}
             label="Precio Unitario (S/)"
             placeholder="0.00"
             value={precio}
@@ -295,9 +316,12 @@ export default function NuevoProductoScreen() {
             error={getError("precio")}
             keyboardType="decimal-pad"
             editable={!isBlocked}
+            returnKeyType="next"
+            onSubmitEditing={() => stockActualRef.current?.focus()}
           />
 
           <Input
+            ref={stockActualRef}
             label="Cantidad Inicial (CARGA)"
             placeholder="0"
             value={stockActual}
@@ -308,9 +332,12 @@ export default function NuevoProductoScreen() {
             error={getError("stockActual")}
             keyboardType="number-pad"
             editable={!isBlocked}
+            returnKeyType="next"
+            onSubmitEditing={() => stockVacioRef.current?.focus()}
           />
 
           <Input
+            ref={stockVacioRef}
             label="Cantidad Inicial (VACÍO)"
             placeholder="0"
             value={stockVacio}
@@ -321,6 +348,7 @@ export default function NuevoProductoScreen() {
             error={getError("stockVacio")}
             keyboardType="number-pad"
             editable={!isBlocked}
+            returnKeyType="done"
           />
         </View>
       </ScrollView>
@@ -331,7 +359,7 @@ export default function NuevoProductoScreen() {
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
             onPress={() => {
               limpiarFormulario();
-              router.replace("/(admin)/productos" as any);
+              router.back();
             }}
             disabled={isBlocked}
           >
@@ -365,6 +393,7 @@ export default function NuevoProductoScreen() {
           </Text>
         </Animated.View>
       )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

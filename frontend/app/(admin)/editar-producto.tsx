@@ -100,9 +100,9 @@ export default function EditarProductoScreen() {
       descripcion.trim() !== editOriginal.descripcion ||
       parseFloat(precio) !== parseFloat(editOriginal.precio) ||
       parseInt(cantidadCarga || "0", 10) !==
-        parseInt(editOriginal.cantidadCarga || "0", 10) ||
+      parseInt(editOriginal.cantidadCarga || "0", 10) ||
       parseInt(cantidadVacio || "0", 10) !==
-        parseInt(editOriginal.cantidadVacio || "0", 10),
+      parseInt(editOriginal.cantidadVacio || "0", 10),
     [nombre, descripcion, precio, cantidadCarga, cantidadVacio, editOriginal],
   );
 
@@ -172,7 +172,7 @@ export default function EditarProductoScreen() {
         Animated.delay(2200),
       ]).start();
       setTimeout(() => {
-        router.replace("/(admin)/productos" as any);
+        router.back();
       }, 1500);
     } catch (err: any) {
       Alert.alert("Error", err?.message || "Error al actualizar el producto");
@@ -187,14 +187,14 @@ export default function EditarProductoScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.replace("/(admin)/productos" as any)}
+          onPress={() => router.back()}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
         >
           <Ionicons
             name="arrow-back"
             size={24}
-            color={isBlocked ? colors.textMuted : colors.primary}
+            color={isBlocked ? colors.textMuted : colors.text}
           />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Editar Marca</Text>
@@ -334,7 +334,7 @@ export default function EditarProductoScreen() {
         <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
           <TouchableOpacity
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
-            onPress={() => router.replace("/(admin)/productos" as any)}
+            onPress={() => router.back()}
             disabled={isBlocked}
           >
             <Text style={styles.btnCancelarText}>Cancelar</Text>
@@ -343,7 +343,7 @@ export default function EditarProductoScreen() {
             style={[
               styles.btnGuardar,
               (isBlocked || !hayEdicionesPendientes || !formValido) &&
-                styles.btnGuardarDisabled,
+              styles.btnGuardarDisabled,
             ]}
             onPress={handleGuardarEdicion}
             disabled={isBlocked || !hayEdicionesPendientes || !formValido}

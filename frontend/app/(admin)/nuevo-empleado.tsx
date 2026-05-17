@@ -74,14 +74,14 @@ export default function NuevoEmpleadoScreen() {
       slideAnim.setValue(-100);
       Animated.sequence([
         Animated.timing(slideAnim, {
-          toValue: 0,
+          toValue: 60,
           duration: 400,
           useNativeDriver: true,
         }),
         Animated.delay(2200),
       ]).start(() => {
         setShowToast(false);
-        router.replace("/(admin)/personal" as any);
+        router.back();
       });
     }
   }, [showToast]);
@@ -90,7 +90,7 @@ export default function NuevoEmpleadoScreen() {
     try {
       const data = await apiClient<Empleado[]>(API_ENDPOINTS.EMPLEADOS);
       setEmpleados(data);
-    } catch {}
+    } catch { }
   };
 
   const empleadoNombreDuplicado = useMemo(() => {
@@ -184,7 +184,7 @@ export default function NuevoEmpleadoScreen() {
         <TouchableOpacity
           onPress={() => {
             limpiarFormularioEmpleado();
-            router.replace("/(admin)/personal" as any);
+            router.back();
           }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
@@ -302,7 +302,7 @@ export default function NuevoEmpleadoScreen() {
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
             onPress={() => {
               limpiarFormularioEmpleado();
-              router.replace("/(admin)/personal" as any);
+              router.back();
             }}
             disabled={isBlocked}
           >

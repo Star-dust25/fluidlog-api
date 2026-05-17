@@ -33,6 +33,7 @@ services:
       - DB_USER=postgres
       - DB_PASSWORD=${DB_PASSWORD}
       - JWT_SECRET=${JWT_SECRET}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - TZ=America/Lima
 

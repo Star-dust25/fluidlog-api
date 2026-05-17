@@ -17,6 +17,7 @@ import {
   ScrollView,
   useWindowDimensions,
   Animated,
+  StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -79,6 +80,12 @@ const limpiarNombreDisplay = (nombre: string): string =>
     .join(" ")
     .trim();
 
+const fMonto = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n || 0);
+
 const ItemMenuButton = ({
   onPress,
   size,
@@ -129,6 +136,8 @@ export default function PersonalScreen() {
   >("TODOS");
   const [currentPageClientes, setCurrentPageClientes] = useState(1);
   const CLIENTES_PAGE_SIZE = 10;
+  const [currentPageEmpleados, setCurrentPageEmpleados] = useState(1);
+  const EMPLEADOS_PAGE_SIZE = 10;
   const [filtroEstadoEmpleado, setFiltroEstadoEmpleado] = useState<
     "TODOS" | "ACTIVOS" | "INACTIVOS"
   >("TODOS");
@@ -161,6 +170,15 @@ export default function PersonalScreen() {
   useEffect(() => {
     setCurrentPageClientes(1);
   }, [searchQuery, filtroTipoCliente, filtroEstadoCliente]);
+
+  useEffect(() => {
+    setCurrentPageEmpleados(1);
+  }, [searchQuery, filtroEstadoEmpleado]);
+
+  useEffect(() => {
+    setCurrentPageClientes(1);
+    setCurrentPageEmpleados(1);
+  }, [activeTab]);
 
   const clientesFiltrados = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -211,7 +229,6 @@ export default function PersonalScreen() {
 
   const empleadosFiltrados = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const hayNumeros = q.length > 0 && /\d/.test(q);
     return empleados
       .filter((e) => {
         const matchEstado =
@@ -222,14 +239,21 @@ export default function PersonalScreen() {
         const tel = (e.telefono || "").toLowerCase();
         return matchEstado && (nombre.includes(q) || tel.includes(q));
       })
-      .sort((a, b) =>
-        hayNumeros
-          ? limpiarNombreDisplay(a.nombreCompleto).localeCompare(
-            limpiarNombreDisplay(b.nombreCompleto),
-          )
-          : 0,
-      );
+      .sort((a, b) => b.id - a.id);
   }, [empleados, filtroEstadoEmpleado, searchQuery]);
+
+  const totalPagesEmpleados = Math.ceil(
+    empleadosFiltrados.length / EMPLEADOS_PAGE_SIZE,
+  );
+
+  const empleadosPaginados = useMemo(
+    () =>
+      empleadosFiltrados.slice(
+        (currentPageEmpleados - 1) * EMPLEADOS_PAGE_SIZE,
+        currentPageEmpleados * EMPLEADOS_PAGE_SIZE,
+      ),
+    [empleadosFiltrados, currentPageEmpleados],
+  );
 
   const cargarClientes = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -298,7 +322,7 @@ export default function PersonalScreen() {
 
   const cerrarModalConfirm = () => {
     setModalConfirmClienteVisible(false);
-    setTimeout(() => setClienteParaConfirmar(null), 300);
+    setClienteParaConfirmar(null);
   };
 
   const ejecutarToggleEstadoCliente = async () => {
@@ -344,7 +368,7 @@ export default function PersonalScreen() {
 
   const cerrarModalConfirmEmpleado = () => {
     setModalConfirmEmpleadoVisible(false);
-    setTimeout(() => setEmpleadoParaConfirmar(null), 300);
+    setEmpleadoParaConfirmar(null);
   };
 
   const ejecutarToggleEstadoEmpleado = async () => {
@@ -547,7 +571,7 @@ export default function PersonalScreen() {
                 esPC && { fontSize: 14 },
               ]}
             >
-              S/ {item.sueldo.toFixed(2)}
+              S/ {fMonto(item.sueldo)}
             </Text>
           </View>
         </View>
@@ -701,7 +725,7 @@ export default function PersonalScreen() {
             <Text
               style={{ fontSize: 16, fontWeight: "700", color: item.activo ? colors.text : "#9CA3AF" }}
             >
-              S/ {item.sueldo.toFixed(2)}
+              S/ {fMonto(item.sueldo)}
             </Text>
           </View>
         </View>
@@ -710,7 +734,7 @@ export default function PersonalScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <SafeAreaView style={styles.container} edges={["left", "right", "bottom"]}>
       <View style={[styles.tabsContainer, esPC && styles.tabsContainerPC]}>
         <View style={[styles.tabsInner, esPC && styles.tabsInnerPC]}>
           <TouchableOpacity
@@ -890,7 +914,7 @@ export default function PersonalScreen() {
               </View>
             ) : (
               <View style={styles.pcGrid}>
-                {empleadosFiltrados.map((item) => (
+                {empleadosPaginados.map((item) => (
                   <View key={item.id.toString()} style={styles.pcGridItem}>
                     {renderEmpleadoItemPC(item)}
                   </View>
@@ -914,7 +938,11 @@ export default function PersonalScreen() {
                   <Ionicons
                     name="chevron-back"
                     size={16}
-                    color={currentPageClientes === 1 ? "#D1D5DB" : colors.primary}
+                    color={
+                      currentPageClientes === 1
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
+                    }
                   />
                   <Text
                     style={[
@@ -955,8 +983,77 @@ export default function PersonalScreen() {
                     size={16}
                     color={
                       currentPageClientes === totalPagesClientes
-                        ? "#D1D5DB"
-                        : colors.primary
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
+                    }
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+          {activeTab === "empleados" && totalPagesEmpleados > 1 && (
+            <View style={styles.paginationContainer}>
+              <View style={[styles.paginationInner, styles.paginationInnerPC]}>
+                <TouchableOpacity
+                  disabled={currentPageEmpleados === 1}
+                  onPress={() => setCurrentPageEmpleados((p) => p - 1)}
+                  style={[
+                    styles.pageBtn,
+                    currentPageEmpleados === 1
+                      ? styles.pageBtnDisabled
+                      : undefined,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={16}
+                    color={
+                      currentPageEmpleados === 1
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      currentPageEmpleados === 1
+                        ? styles.pageBtnTextDisabled
+                        : undefined,
+                    ]}
+                  >
+                    Anterior
+                  </Text>
+                </TouchableOpacity>
+                <Text style={styles.pageInfo}>
+                  Página {currentPageEmpleados} de {totalPagesEmpleados}
+                </Text>
+                <TouchableOpacity
+                  disabled={currentPageEmpleados === totalPagesEmpleados}
+                  onPress={() => setCurrentPageEmpleados((p) => p + 1)}
+                  style={[
+                    styles.pageBtn,
+                    currentPageEmpleados === totalPagesEmpleados
+                      ? styles.pageBtnDisabled
+                      : undefined,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      currentPageEmpleados === totalPagesEmpleados
+                        ? styles.pageBtnTextDisabled
+                        : undefined,
+                    ]}
+                  >
+                    Siguiente
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={
+                      currentPageEmpleados === totalPagesEmpleados
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
                     }
                   />
                 </TouchableOpacity>
@@ -1003,63 +1100,67 @@ export default function PersonalScreen() {
               }
               ListFooterComponent={
                 totalPagesClientes > 1 ? (
-                  <View style={styles.paginationRow}>
-                    <TouchableOpacity
-                      disabled={currentPageClientes === 1}
-                      onPress={() => setCurrentPageClientes((p) => p - 1)}
-                      style={[
-                        styles.pageBtn,
-                        currentPageClientes === 1 && styles.pageBtnDisabled,
-                      ]}
-                    >
-                      <Ionicons
-                        name="chevron-back"
-                        size={16}
-                        color={
-                          currentPageClientes === 1 ? "#D1D5DB" : colors.primary
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.pageBtnText,
-                          currentPageClientes === 1 &&
-                          styles.pageBtnTextDisabled,
-                        ]}
-                      >
-                        Anterior
-                      </Text>
-                    </TouchableOpacity>
+                  <View style={[styles.paginationRow, { flexDirection: "column", gap: 10, alignItems: "center" }]}>
                     <Text style={styles.pageInfo}>
                       Página {currentPageClientes} de {totalPagesClientes}
                     </Text>
-                    <TouchableOpacity
-                      disabled={currentPageClientes === totalPagesClientes}
-                      onPress={() => setCurrentPageClientes((p) => p + 1)}
-                      style={[
-                        styles.pageBtn,
-                        currentPageClientes === totalPagesClientes &&
-                        styles.pageBtnDisabled,
-                      ]}
-                    >
-                      <Text
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+                      <TouchableOpacity
+                        disabled={currentPageClientes === 1}
+                        onPress={() => setCurrentPageClientes((p) => p - 1)}
                         style={[
-                          styles.pageBtnText,
-                          currentPageClientes === totalPagesClientes &&
-                          styles.pageBtnTextDisabled,
+                          styles.pageBtn,
+                          currentPageClientes === 1 && styles.pageBtnDisabled,
                         ]}
                       >
-                        Siguiente
-                      </Text>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={
-                          currentPageClientes === totalPagesClientes
-                            ? "#D1D5DB"
-                            : colors.primary
-                        }
-                      />
-                    </TouchableOpacity>
+                        <Ionicons
+                          name="chevron-back"
+                          size={16}
+                          color={
+                            currentPageClientes === 1
+                              ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                              : (isDark ? "#FFFFFF" : "#000000")
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.pageBtnText,
+                            currentPageClientes === 1 &&
+                            styles.pageBtnTextDisabled,
+                          ]}
+                        >
+                          Anterior
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={currentPageClientes === totalPagesClientes}
+                        onPress={() => setCurrentPageClientes((p) => p + 1)}
+                        style={[
+                          styles.pageBtn,
+                          currentPageClientes === totalPagesClientes &&
+                          styles.pageBtnDisabled,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.pageBtnText,
+                            currentPageClientes === totalPagesClientes &&
+                            styles.pageBtnTextDisabled,
+                          ]}
+                        >
+                          Siguiente
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={16}
+                          color={
+                            currentPageClientes === totalPagesClientes
+                              ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                              : (isDark ? "#FFFFFF" : "#000000")
+                          }
+                        />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ) : null
               }
@@ -1067,7 +1168,7 @@ export default function PersonalScreen() {
           ) : (
             activeTab === "empleados" && (
               <FlatList
-                data={empleadosFiltrados}
+                data={empleadosPaginados}
                 keyExtractor={(item) => item.id.toString()}
                 renderItem={renderEmpleadoItem}
                 contentContainerStyle={styles.listContent}
@@ -1100,6 +1201,72 @@ export default function PersonalScreen() {
                     </Text>
                   </View>
                 }
+                ListFooterComponent={
+                  totalPagesEmpleados > 1 ? (
+                    <View style={[styles.paginationRow, { flexDirection: "column", gap: 10, alignItems: "center" }]}>
+                      <Text style={styles.pageInfo}>
+                        Página {currentPageEmpleados} de {totalPagesEmpleados}
+                      </Text>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+                        <TouchableOpacity
+                          disabled={currentPageEmpleados === 1}
+                          onPress={() => setCurrentPageEmpleados((p) => p - 1)}
+                          style={[
+                            styles.pageBtn,
+                            currentPageEmpleados === 1 && styles.pageBtnDisabled,
+                          ]}
+                        >
+                          <Ionicons
+                            name="chevron-back"
+                            size={16}
+                            color={
+                              currentPageEmpleados === 1
+                                ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                                : (isDark ? "#FFFFFF" : "#000000")
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.pageBtnText,
+                              currentPageEmpleados === 1 &&
+                              styles.pageBtnTextDisabled,
+                            ]}
+                          >
+                            Anterior
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          disabled={currentPageEmpleados === totalPagesEmpleados}
+                          onPress={() => setCurrentPageEmpleados((p) => p + 1)}
+                          style={[
+                            styles.pageBtn,
+                            currentPageEmpleados === totalPagesEmpleados &&
+                            styles.pageBtnDisabled,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.pageBtnText,
+                              currentPageEmpleados === totalPagesEmpleados &&
+                              styles.pageBtnTextDisabled,
+                            ]}
+                          >
+                            Siguiente
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={16}
+                            color={
+                              currentPageEmpleados === totalPagesEmpleados
+                                ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                                : (isDark ? "#FFFFFF" : "#000000")
+                            }
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : null
+                }
               />
             )
           )}
@@ -1109,7 +1276,7 @@ export default function PersonalScreen() {
       <Modal
         visible={modalConfirmClienteVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={cerrarModalConfirm}
       >
         <View style={styles.modalOverlay}>
@@ -1170,7 +1337,7 @@ export default function PersonalScreen() {
       <Modal
         visible={modalConfirmEmpleadoVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={cerrarModalConfirmEmpleado}
       >
         <View style={styles.modalOverlay}>
@@ -1360,7 +1527,7 @@ export default function PersonalScreen() {
       <Modal
         visible={modalOpcionesVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setModalOpcionesVisible(false)}
       >
         <Pressable
@@ -1368,7 +1535,9 @@ export default function PersonalScreen() {
           onPress={() => setModalOpcionesVisible(false)}
         >
           <Pressable style={[styles.opcionesDropdown, {
-            top: Platform.OS === 'web' ? Math.min(opcionesPos.y, height - 120) : Math.min(opcionesPos.y, height - 120),
+            top: Platform.OS === 'web'
+              ? Math.min(opcionesPos.y, height - 120)
+              : Math.min(opcionesPos.y - (StatusBar.currentHeight || 30), height - 120),
             left: Platform.OS === 'web' ? Math.min(opcionesPos.x - 140, width - 160) : Math.max(20, opcionesPos.x - 140)
           }]}>
             <TouchableOpacity
@@ -1410,9 +1579,9 @@ export default function PersonalScreen() {
               onPress={() => {
                 setModalOpcionesVisible(false);
                 if (opcionSeleccionada?.tipo === "CLIENTE") {
-                  setTimeout(() => toggleEstadoCliente(opcionSeleccionada.item as ClienteDisplay), 300);
+                  toggleEstadoCliente(opcionSeleccionada.item as ClienteDisplay);
                 } else if (opcionSeleccionada?.tipo === "EMPLEADO") {
-                  setTimeout(() => toggleEstadoEmpleado(opcionSeleccionada.item as Empleado), 300);
+                  toggleEstadoEmpleado(opcionSeleccionada.item as Empleado);
                 }
               }}
             >
@@ -1449,7 +1618,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
   const actionText = isDark ? colors.textOnPrimary : colors.primary;
 
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: c.background },
+    container: { flex: 1, backgroundColor: c.surfaceAlt },
     tabsContainer: {
       flexDirection: "row",
       backgroundColor: c.surface,
@@ -1472,6 +1641,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       alignItems: "center",
       marginHorizontal: 16,
       marginTop: 12,
+      marginBottom: 12,
       gap: 8,
     },
     searchContainer: {
@@ -1512,6 +1682,8 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       padding: 11,
       marginBottom: 8,
       overflow: "hidden" as const,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.15,
@@ -1521,8 +1693,8 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     cardPCBorder: {
       borderRadius: 14,
       padding: 14,
-      borderWidth: 1,
-      borderColor: c.border,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       marginBottom: 6,
       overflow: "hidden" as const,
     },
@@ -1621,13 +1793,25 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       paddingVertical: 10,
       paddingHorizontal: 26,
       borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    pageBtnDisabled: { borderColor: c.divider },
-    pageBtnText: { fontSize: 13, fontWeight: "600" as const, color: textPrimary },
-    pageBtnTextDisabled: { color: c.textMuted },
-    pageInfo: { fontSize: 13, fontWeight: "500" as const, color: textSecondary },
+    pageBtnDisabled: {
+      borderColor: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageBtnText: {
+      fontSize: 13,
+      fontWeight: "600" as const,
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
+    pageBtnTextDisabled: {
+      color: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageInfo: {
+      fontSize: 13,
+      fontWeight: "500" as const,
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
     filtrosBtnCompacto: {
       flexDirection: "row",
       alignItems: "center",

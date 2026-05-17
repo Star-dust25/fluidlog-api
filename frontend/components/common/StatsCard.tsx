@@ -27,7 +27,7 @@ export default function StatsCard({
   valueSize,
   titleSize,
 }: StatsCardProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const getIconBg = () => {
     switch (color) {
@@ -47,7 +47,7 @@ export default function StatsCard({
   };
 
   return (
-    <Card style={styles.container}>
+    <Card style={[styles.container, { borderColor: isDark ? '#FFFFFF' : '#000000', borderWidth: 1.5 }]}>
       <View style={styles.content}>
         <View style={styles.textContainer}>
           <Text
@@ -65,6 +65,8 @@ export default function StatsCard({
               { color: colors.text },
               valueSize ? { fontSize: valueSize } : undefined,
             ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
             {value}
           </Text>

@@ -72,14 +72,14 @@ export default function NuevoClienteScreen() {
       slideAnim.setValue(-100);
       Animated.sequence([
         Animated.timing(slideAnim, {
-          toValue: 0,
+          toValue: 60,
           duration: 400,
           useNativeDriver: true,
         }),
         Animated.delay(2200),
       ]).start(() => {
         setShowToast(false);
-        router.replace("/(admin)/personal" as any);
+        router.back();
       });
     }
   }, [showToast]);
@@ -101,7 +101,7 @@ export default function NuevoClienteScreen() {
         })),
       ];
       setClientes(todos);
-    } catch {}
+    } catch { }
   };
 
   const nombreDuplicado = useMemo(() => {
@@ -215,7 +215,7 @@ export default function NuevoClienteScreen() {
         <TouchableOpacity
           onPress={() => {
             limpiarFormularioCliente();
-            router.replace("/(admin)/personal" as any);
+            router.back();
           }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
@@ -243,20 +243,21 @@ export default function NuevoClienteScreen() {
                 style={[
                   styles.tipoClienteButton,
                   tipoClienteNuevo === "CONTADO" &&
-                    styles.tipoClienteButtonActive,
+                  styles.tipoClienteButtonActive,
                 ]}
                 onPress={() => setTipoClienteNuevo("CONTADO")}
                 disabled={isBlocked}
               >
                 <AlContadoIcon
                   size={18}
-                  color={tipoClienteNuevo === "CONTADO" ? (isDark ? "#000" : "#fff") : colors.primary}
+                  color="#FFFFFF"
                 />
                 <Text
                   style={[
                     styles.tipoClienteButtonText,
-                    tipoClienteNuevo === "CONTADO" &&
-                      styles.tipoClienteButtonTextActive,
+                    tipoClienteNuevo === "CONTADO"
+                      ? styles.tipoClienteButtonTextActive
+                      : isDark && { color: "#FFFFFF" },
                   ]}
                 >
                   Al Contado
@@ -266,20 +267,21 @@ export default function NuevoClienteScreen() {
                 style={[
                   styles.tipoClienteButton,
                   tipoClienteNuevo === "CREDITO" &&
-                    styles.tipoClienteButtonActive,
+                  styles.tipoClienteButtonActive,
                 ]}
                 onPress={() => setTipoClienteNuevo("CREDITO")}
                 disabled={isBlocked}
               >
                 <ACreditoIcon
                   size={18}
-                  color={tipoClienteNuevo === "CREDITO" ? (isDark ? "#000" : "#fff") : colors.primary}
+                  color="#FFFFFF"
                 />
                 <Text
                   style={[
                     styles.tipoClienteButtonText,
-                    tipoClienteNuevo === "CREDITO" &&
-                      styles.tipoClienteButtonTextActive,
+                    tipoClienteNuevo === "CREDITO"
+                      ? styles.tipoClienteButtonTextActive
+                      : isDark && { color: "#FFFFFF" },
                   ]}
                 >
                   A Crédito
@@ -388,7 +390,7 @@ export default function NuevoClienteScreen() {
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
             onPress={() => {
               limpiarFormularioCliente();
-              router.replace("/(admin)/personal" as any);
+              router.back();
             }}
             disabled={isBlocked}
           >
@@ -469,11 +471,14 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       gap: 6,
       paddingVertical: 12,
       borderRadius: 12,
-      borderWidth: 2,
-      borderColor: highlightColor,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(156, 163, 175, 0.3)",
       backgroundColor: "transparent",
     },
-    tipoClienteButtonActive: { backgroundColor: highlightColor },
+    tipoClienteButtonActive: {
+      backgroundColor: highlightColor,
+      borderColor: highlightColor,
+    },
     tipoClienteButtonText: { fontSize: 14, fontWeight: "600", color: highlightColor },
     tipoClienteButtonTextActive: { color: c.textOnPrimary },
     formContainer: { marginBottom: 20 },

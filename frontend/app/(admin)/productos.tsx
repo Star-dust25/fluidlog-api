@@ -20,6 +20,7 @@ import {
   Alert,
   Platform,
   useWindowDimensions,
+  StatusBar,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -91,6 +92,36 @@ function agruparPorMarca(productos: Producto[]): MarcaAgrupada[] {
   );
 }
 
+const formatInteligente = (num: number): string => {
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 10000) return `${(num / 1000).toFixed(1)}K`;
+  return num.toLocaleString("es-PE");
+};
+
+const formatNumero = (num: number): string => {
+  return num.toLocaleString("es-PE");
+};
+
+const formatMontoInteligente = (monto: number): string => {
+  if (monto >= 1000000) {
+    return `S/ ${(monto / 1000000).toFixed(1)}M`;
+  }
+  if (monto >= 10000) {
+    return `S/ ${(monto / 1000).toFixed(1)}K`;
+  }
+  return `S/ ${monto.toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const formatMonto = (num: number): string => {
+  return `S/ ${num.toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
 export default function ProductosScreen() {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
@@ -99,7 +130,7 @@ export default function ProductosScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
   const [acordeonAbierto, setAcordeonAbierto] = useState(false);
   const router = useRouter();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,7 +143,6 @@ export default function ProductosScreen() {
   const PAGE_SIZE = 10;
   const [marcaSeleccionada, setMarcaSeleccionada] =
     useState<MarcaAgrupada | null>(null);
-  const [detalleModalVisible, setDetalleModalVisible] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [menuProductoVisible, setMenuProductoVisible] = useState(false);
   const [menuProductoPos, setMenuProductoPos] = useState({ x: 0, y: 0 });
@@ -123,9 +153,6 @@ export default function ProductosScreen() {
     useCallback(() => {
       setIsNavigating(false);
       cargarProductos();
-      return () => {
-        setDetalleModalVisible(false);
-      };
     }, []),
   );
 
@@ -267,10 +294,9 @@ export default function ProductosScreen() {
                 esPC && { fontSize: 20 },
               ]}
             >
-              {item.stockCarga}
+              {formatInteligente(item.stockCarga)}
             </Text>
           </View>
-          <View style={styles.stockSeparator} />
           <View
             style={[
               styles.stockPill,
@@ -295,7 +321,7 @@ export default function ProductosScreen() {
                 esPC && { fontSize: 20 },
               ]}
             >
-              {item.stockVacio}
+              {formatInteligente(item.stockVacio)}
             </Text>
           </View>
         </View>
@@ -304,7 +330,7 @@ export default function ProductosScreen() {
             Precio de venta:
           </Text>
           <Text style={[styles.marcaCardPrecio, esPC && { fontSize: 22 }]}>
-            S/ {item.precio.toFixed(2)}
+            {formatMontoInteligente(item.precio)}
           </Text>
         </View>
       </View>
@@ -394,7 +420,7 @@ export default function ProductosScreen() {
               <Ionicons
                 name="chevron-forward"
                 size={20}
-                color={colors.primary}
+                color={isDark ? "#FFFFFF" : colors.primary}
               />
             </TouchableOpacity>
           )}
@@ -420,8 +446,10 @@ export default function ProductosScreen() {
                 </Text>
                 <Text
                   style={[styles.resumenCardValue, esPC && { fontSize: 36 }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  {totalCarga}
+                  {formatInteligente(totalCarga)}
                 </Text>
               </View>
               <View
@@ -438,8 +466,10 @@ export default function ProductosScreen() {
                 </Text>
                 <Text
                   style={[styles.resumenCardValue, esPC && { fontSize: 36 }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  {totalVacio}
+                  {formatInteligente(totalVacio)}
                 </Text>
               </View>
             </View>
@@ -569,64 +599,75 @@ export default function ProductosScreen() {
                       />
                     )}
                     {totalPages > 1 && (
-                      <View style={styles.paginationRow}>
-                        <TouchableOpacity
-                          disabled={currentPage === 1}
-                          onPress={() => setCurrentPage((p) => p - 1)}
-                          style={[
-                            styles.pageBtn,
-                            currentPage === 1 && styles.pageBtnDisabled,
-                          ]}
-                        >
-                          <Ionicons
-                            name="chevron-back"
-                            size={16}
-                            color={
-                              currentPage === 1
-                                ? colors.borderStrong
-                                : colors.primary
-                            }
-                          />
-                          <Text
+                      <View style={[styles.paginationRow, !esPC && { flexDirection: "column", gap: 10, alignItems: "center" }]}>
+                        {!esPC && (
+                          <Text style={styles.pageInfo}>
+                            Página {currentPage} de {totalPages}
+                          </Text>
+                        )}
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+                          <TouchableOpacity
+                            disabled={currentPage === 1}
+                            onPress={() => setCurrentPage((p) => p - 1)}
                             style={[
-                              styles.pageBtnText,
-                              currentPage === 1 && styles.pageBtnTextDisabled,
+                              styles.pageBtn,
+                              currentPage === 1 && styles.pageBtnDisabled,
                             ]}
                           >
-                            Anterior
-                          </Text>
-                        </TouchableOpacity>
-                        <Text style={styles.pageInfo}>
-                          Página {currentPage} de {totalPages}
-                        </Text>
-                        <TouchableOpacity
-                          disabled={currentPage === totalPages}
-                          onPress={() => setCurrentPage((p) => p + 1)}
-                          style={[
-                            styles.pageBtn,
-                            currentPage === totalPages &&
-                            styles.pageBtnDisabled,
-                          ]}
-                        >
-                          <Text
+                            <Ionicons
+                              name="chevron-back"
+                              size={16}
+                              color={
+                                currentPage === 1
+                                  ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                                  : (isDark ? "#FFFFFF" : "#000000")
+                              }
+                            />
+                            <Text
+                              style={[
+                                styles.pageBtnText,
+                                currentPage === 1 && styles.pageBtnTextDisabled,
+                              ]}
+                            >
+                              Anterior
+                            </Text>
+                          </TouchableOpacity>
+
+                          {esPC && (
+                            <Text style={styles.pageInfo}>
+                              Página {currentPage} de {totalPages}
+                            </Text>
+                          )}
+
+                          <TouchableOpacity
+                            disabled={currentPage === totalPages}
+                            onPress={() => setCurrentPage((p) => p + 1)}
                             style={[
-                              styles.pageBtnText,
+                              styles.pageBtn,
                               currentPage === totalPages &&
-                              styles.pageBtnTextDisabled,
+                              styles.pageBtnDisabled,
                             ]}
                           >
-                            Siguiente
-                          </Text>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={16}
-                            color={
-                              currentPage === totalPages
-                                ? colors.borderStrong
-                                : colors.primary
-                            }
-                          />
-                        </TouchableOpacity>
+                            <Text
+                              style={[
+                                styles.pageBtnText,
+                                currentPage === totalPages &&
+                                styles.pageBtnTextDisabled,
+                              ]}
+                            >
+                              Siguiente
+                            </Text>
+                            <Ionicons
+                              name="chevron-forward"
+                              size={16}
+                              color={
+                                currentPage === totalPages
+                                  ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                                  : (isDark ? "#FFFFFF" : "#000000")
+                              }
+                            />
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     )}
                   </>
@@ -642,7 +683,7 @@ export default function ProductosScreen() {
       <Modal
         visible={menuProductoVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setMenuProductoVisible(false)}
       >
         <Pressable
@@ -651,7 +692,9 @@ export default function ProductosScreen() {
         >
           <Pressable
             style={[styles.productoMenuDropdown, {
-              top: Math.min(menuProductoPos.y, height - 140),
+              top: Platform.OS === 'web'
+                ? Math.min(menuProductoPos.y, height - 140)
+                : Math.min(menuProductoPos.y - (StatusBar.currentHeight || 30), height - 140),
               left: Math.min(menuProductoPos.x - 140, width - 180),
             }]}
             onPress={() => {}}
@@ -660,10 +703,21 @@ export default function ProductosScreen() {
               style={styles.productoMenuDropdownItem}
               onPress={() => {
                 setMenuProductoVisible(false);
-                if (menuProductoItem) setTimeout(() => {
-                  setMarcaSeleccionada(menuProductoItem);
-                  setDetalleModalVisible(true);
-                }, 100);
+                if (menuProductoItem) {
+                  const item = menuProductoItem;
+                  router.push({
+                    pathname: "/(admin)/detalle-producto" as any,
+                    params: {
+                      idCarga: item.idCarga ? String(item.idCarga) : "",
+                      nombre: item.nombre,
+                      descripcion: item.descripcion ?? "",
+                      precio: item.precio.toFixed(2),
+                      stockCarga: String(item.stockCarga),
+                      stockVacio: String(item.stockVacio),
+                      tipo: item.tipo,
+                    },
+                  });
+                }
               }}
             >
               <Ionicons name="eye-outline" size={20} color={colors.text} />
@@ -676,20 +730,18 @@ export default function ProductosScreen() {
                   setMenuProductoVisible(false);
                   if (!menuProductoItem) return;
                   const item = menuProductoItem;
-                  setTimeout(() => {
-                    setIsNavigating(true);
-                    router.push({
-                      pathname: "/(admin)/editar-producto" as any,
-                      params: {
-                        idCarga: item.idCarga,
-                        nombre: item.nombre,
-                        descripcion: item.descripcion ?? "",
-                        precio: item.precio.toFixed(2),
-                        cantidadCarga: String(item.stockCarga),
-                        cantidadVacio: String(item.stockVacio),
-                      },
-                    });
-                  }, 100);
+                  setIsNavigating(true);
+                  router.push({
+                    pathname: "/(admin)/editar-producto" as any,
+                    params: {
+                      idCarga: item.idCarga,
+                      nombre: item.nombre,
+                      descripcion: item.descripcion ?? "",
+                      precio: item.precio.toFixed(2),
+                      cantidadCarga: String(item.stockCarga),
+                      cantidadVacio: String(item.stockVacio),
+                    },
+                  });
                 }}
               >
                 <Ionicons name="create-outline" size={20} color={colors.text} />
@@ -699,94 +751,11 @@ export default function ProductosScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-
-      {/* Modal Detalle Marca */}
-      <Modal
-        visible={detalleModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setDetalleModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setDetalleModalVisible(false)}
-        >
-          <View
-            style={styles.detalleModalContainer}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.detalleModalHeader}>
-              <Text style={styles.detalleModalTitle}>Detalle de Marca</Text>
-              <TouchableOpacity onPress={() => setDetalleModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            {marcaSeleccionada && (
-              <ScrollView style={styles.detalleModalContent}>
-                <View style={styles.detalleRow}>
-                  <Text style={styles.detalleLabel}>Marca</Text>
-                  <Text style={styles.detalleValue}>
-                    {marcaSeleccionada.nombre}
-                  </Text>
-                </View>
-                <View style={styles.detalleRow}>
-                  <Text style={styles.detalleLabel}>Descripción</Text>
-                  <Text style={styles.detalleValue}>
-                    {marcaSeleccionada.descripcion ?? "Sin descripción"}
-                  </Text>
-                </View>
-                <View style={styles.detalleRow}>
-                  <Text style={styles.detalleLabel}>Tipo</Text>
-                  <View style={styles.detalleBadgeContainer}>
-                    <View
-                      style={[
-                        styles.badge,
-                        marcaSeleccionada.tipo === "BALON_GAS"
-                          ? styles.badgeGas
-                          : styles.badgeAgua,
-                      ]}
-                    >
-                      <Text style={styles.badgeText}>
-                        {marcaSeleccionada.tipo === "BALON_GAS"
-                          ? "Balón de Gas"
-                          : "Bidón de Agua"}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-                <View style={styles.detalleRow}>
-                  <Text style={styles.detalleLabel}>Precio</Text>
-                  <Text style={styles.detallePrecio}>
-                    S/ {marcaSeleccionada.precio.toFixed(2)}
-                  </Text>
-                </View>
-                <View style={styles.detalleStockBlock}>
-                  <View style={styles.detalleStockItem}>
-                    <View style={[styles.stockDot, styles.stockDotCarga]} />
-                    <Text style={styles.detalleStockLabel}>Carga</Text>
-                    <Text style={styles.detalleStockValue}>
-                      {marcaSeleccionada.stockCarga} uds.
-                    </Text>
-                  </View>
-                  <View style={styles.detalleStockItem}>
-                    <View style={[styles.stockDot, styles.stockDotVacio]} />
-                    <Text style={styles.detalleStockLabel}>Vacíos</Text>
-                    <Text style={styles.detalleStockValue}>
-                      {marcaSeleccionada.stockVacio} uds.
-                    </Text>
-                  </View>
-                </View>
-              </ScrollView>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Modal>
     </View>
   );
 }
 
-const createStyles = (c: ThemePalette) =>
+const createStyles = (c: ThemePalette, isDark: boolean) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: c.surfaceAlt },
     scrollView: { flex: 1 },
@@ -835,9 +804,10 @@ const createStyles = (c: ThemePalette) =>
       shadowRadius: 2,
       elevation: 1,
       borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    resumenCardCarga: { borderColor: c.primary },
-    resumenCardVacio: { borderColor: c.primary },
+    resumenCardCarga: {},
+    resumenCardVacio: {},
     resumenCardValue: {
       fontSize: 24,
       fontWeight: "bold",
@@ -879,7 +849,7 @@ const createStyles = (c: ThemePalette) =>
     busquedaContainer: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: c.surface,
+      backgroundColor: c.surfaceAlt,
       borderWidth: 1,
       borderColor: c.border,
       borderRadius: 12,
@@ -906,17 +876,20 @@ const createStyles = (c: ThemePalette) =>
       paddingHorizontal: 12,
       backgroundColor: c.surface,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.border,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    chipPequenoActivo: { backgroundColor: c.primary, borderColor: c.primary },
+    chipPequenoActivo: {
+      backgroundColor: c.primary,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
+    },
     chipPequenoText: { fontSize: 12, fontWeight: "600", color: c.textMuted },
     chipPequenoTextActivo: { color: c.textOnPrimary },
     marcaCard: {
       backgroundColor: c.surface,
       borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.borderStrong,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.04,
@@ -930,8 +903,6 @@ const createStyles = (c: ThemePalette) =>
       alignItems: "center",
       padding: 14,
       paddingBottom: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: c.divider,
     },
     marcaCardTitleRow: {
       flexDirection: "row",
@@ -1005,9 +976,9 @@ const createStyles = (c: ThemePalette) =>
       marginLeft: 4,
     },
     stockSeparator: {
-      width: 1,
+      width: 1.5,
       height: 24,
-      backgroundColor: c.border,
+      backgroundColor: isDark ? "#FFFFFF" : "#000000",
       marginHorizontal: 12,
     },
     marcaCardFooter: {
@@ -1016,8 +987,8 @@ const createStyles = (c: ThemePalette) =>
       alignItems: "center",
       padding: 14,
       paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: c.divider,
+      borderTopWidth: 1.5,
+      borderTopColor: isDark ? "#FFFFFF" : "#000000",
     },
     marcaCardPrecioLabel: {
       fontSize: 13,
@@ -1161,13 +1132,25 @@ const createStyles = (c: ThemePalette) =>
       paddingVertical: 6,
       paddingHorizontal: 12,
       borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.primary,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    pageBtnDisabled: { borderColor: c.borderStrong },
-    pageBtnText: { fontSize: 13, fontWeight: "600", color: c.primary },
-    pageBtnTextDisabled: { color: c.borderStrong },
-    pageInfo: { fontSize: 13, fontWeight: "500", color: c.textMuted },
+    pageBtnDisabled: {
+      borderColor: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageBtnText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
+    pageBtnTextDisabled: {
+      color: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageInfo: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
     gatewayBtn: {
       flexDirection: "row",
       alignItems: "center",
@@ -1179,8 +1162,8 @@ const createStyles = (c: ThemePalette) =>
       borderRadius: 12,
       paddingHorizontal: 16,
       paddingVertical: 14,
-      borderWidth: 1,
-      borderColor: c.border,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       elevation: 1,
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },

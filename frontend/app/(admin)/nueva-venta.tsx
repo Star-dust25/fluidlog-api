@@ -19,6 +19,8 @@ import {
   BackHandler,
   Switch,
   useWindowDimensions,
+  KeyboardAvoidingView,
+  Keyboard,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -113,6 +115,15 @@ const formatearFechaAmigable = (yyyymmdd: string): string => {
   return `${d} de ${meses[m - 1]}, ${y}`;
 };
 
+// Formateadores locales
+const fMonto = (num: number) =>
+  new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+
+const fCant = (num: number) => new Intl.NumberFormat("en-US").format(num);
+
 export default function NuevaVentaScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -159,6 +170,8 @@ export default function NuevaVentaScreen() {
   const { width } = useWindowDimensions();
   const esPC = width > 768;
   const tabWasHiddenRef = useRef(false);
+  const clienteNuevoNombreRef = useRef<TextInput>(null);
+  const clienteNuevoTelefonoRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -181,6 +194,7 @@ export default function NuevaVentaScreen() {
   useFocusEffect(
     useCallback(() => {
       limpiarFormulario();
+      scrollViewRef.current?.scrollTo({ y: 0, animated: false });
     }, []),
   );
 
@@ -189,7 +203,7 @@ export default function NuevaVentaScreen() {
       const onBack = () => {
         if (!isSavingRef.current && !ventaExitosaRef.current) {
           limpiarFormulario();
-          router.replace(ventasRoute);
+          router.back();
         }
         return true;
       };
@@ -250,7 +264,7 @@ export default function NuevaVentaScreen() {
     try {
       const data = await apiClient<Cliente[]>(API_ENDPOINTS.CLIENTES_ACTIVOS);
       setClientes(data);
-    } catch {}
+    } catch { }
   };
 
   const cargarClientesCredito = async () => {
@@ -259,7 +273,7 @@ export default function NuevaVentaScreen() {
         API_ENDPOINTS.CLIENTES_CREDITO_ACTIVOS,
       );
       setClientesCredito(data);
-    } catch {}
+    } catch { }
   };
 
   const cargarProductos = async () => {
@@ -268,7 +282,7 @@ export default function NuevaVentaScreen() {
       setProductos(
         data.filter((p) => p.estado === "CARGA" && p.stockActual > 0),
       );
-    } catch {}
+    } catch { }
   };
 
   const resetCliente = () => {
@@ -310,6 +324,9 @@ export default function NuevaVentaScreen() {
     p.precioEnvase ?? (p.tipo?.toUpperCase().includes("GAS") ? 50.0 : 20.0);
 
   const agregarAlCarrito = (producto: Producto) => {
+    // Cerrar teclado al seleccionar producto en móvil
+    if (!esPC) Keyboard.dismiss();
+
     if (carrito.find((i) => i.productoId === producto.id)) {
       Alert.alert(
         "Ya agregado",
@@ -364,13 +381,13 @@ export default function NuevaVentaScreen() {
     const parsed = parseInt(soloDigitos, 10);
     const nuevaCantidad = isNaN(parsed) || parsed < 1 ? 1 : parsed;
     const producto = productos.find((p) => p.id === productoId);
-    
+
     if (producto && nuevaCantidad > producto.stockActual) {
       setStockToastMsg(`Stock insuficiente. Máximo: ${producto.stockActual}`);
       setShowStockToast(true);
       // Actualizamos el carrito de todas formas para que puedeGuardar detecte el error
     }
-    
+
     setCarrito((prev) =>
       prev.map((i) =>
         i.productoId === productoId ? { ...i, cantidad: nuevaCantidad } : i,
@@ -469,21 +486,14 @@ export default function NuevaVentaScreen() {
 
   const catalogoFiltrado = useMemo(() => {
     const q = busquedaProducto.toLowerCase();
-    return productos.filter((p) => p.nombre.toLowerCase().includes(q));
-  }, [busquedaProducto, productos]);
+    return productos.filter(
+      (p) =>
+        p.nombre.toLowerCase().includes(q) &&
+        !carrito.some((item) => item.productoId === p.id)
+    );
+  }, [busquedaProducto, productos, carrito]);
 
-  useEffect(() => {
-    if (
-      mostrarCatalogo &&
-      catalogoFiltrado.length > 0 &&
-      carrito.length === 0
-    ) {
-      setTimeout(
-        () => scrollViewRef.current?.scrollToEnd({ animated: true }),
-        100,
-      );
-    }
-  }, [mostrarCatalogo, catalogoFiltrado.length, carrito.length]);
+
 
   const total = useMemo(
     () =>
@@ -632,7 +642,7 @@ export default function NuevaVentaScreen() {
 
         setVentaExitosa(true);
         setShowSuccessToast(true);
-        setTimeout(() => router.replace(ventasRoute), 2800);
+        setTimeout(() => router.back(), 2800);
         return;
       }
 
@@ -691,7 +701,7 @@ export default function NuevaVentaScreen() {
 
       setVentaExitosa(true);
       setShowSuccessToast(true);
-      setTimeout(() => router.replace(ventasRoute), 2800);
+      setTimeout(() => router.back(), 2800);
     } catch (error: any) {
       Alert.alert(
         "Error",
@@ -704,99 +714,440 @@ export default function NuevaVentaScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => {
-            limpiarFormulario();
-            router.replace(ventasRoute);
-          }}
-          style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
-          disabled={isBlocked}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={isBlocked ? colors.tabInactive : colors.primary}
-          />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Nueva Venta</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="always"
-        nestedScrollEnabled
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
       >
-        <View style={[styles.formInner, esPC && styles.formInnerPC]}>
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Tipo de Venta</Text>
-            <View style={styles.tipoRow}>
-              {(["CONTADO", "CREDITO"] as const).map((tipo) => (
-                <TouchableOpacity
-                  key={tipo}
-                  style={[
-                    styles.tipoBtn,
-                    tipoVenta === tipo && styles.tipoBtnActive,
-                    isBlocked && { opacity: 0.6 },
-                  ]}
-                  onPress={() => setTipoVenta(tipo)}
-                  disabled={isBlocked}
-                >
-                  {tipo === "CONTADO" ? (
-                    <AlContadoIcon
-                      size={18}
-                      color={
-                        tipoVenta === tipo
-                          ? colors.textOnPrimary
-                          : colors.primary
-                      }
-                    />
-                  ) : (
-                    <ACreditoIcon
-                      size={18}
-                      color={
-                        tipoVenta === tipo
-                          ? colors.textOnPrimary
-                          : colors.primary
-                      }
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.tipoBtnText,
-                      tipoVenta === tipo && styles.tipoBtnTextActive,
-                    ]}
-                  >
-                    {tipo === "CONTADO" ? "Al Contado" : "A Crédito"}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          <View
-            style={[
-              styles.card,
-              { zIndex: 100 },
-              isBlocked && { opacity: 0.55 },
-            ]}
-            pointerEvents={isBlocked ? "none" : "auto"}
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={() => {
+              limpiarFormulario();
+              router.back();
+            }}
+            style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
+            disabled={isBlocked}
           >
-            <Text style={styles.sectionTitle}>Cliente</Text>
+            <Ionicons
+              name="arrow-back"
+              size={24}
+              color={isBlocked ? colors.tabInactive : colors.text}
+            />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Nueva Venta</Text>
+          <View style={{ width: 40 }} />
+        </View>
+
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="always"
+          nestedScrollEnabled
+        >
+          <View style={[styles.formInner, esPC && styles.formInnerPC]}>
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Tipo de Venta</Text>
+              <View style={styles.tipoRow}>
+                {(["CONTADO", "CREDITO"] as const).map((tipo) => (
+                  <TouchableOpacity
+                    key={tipo}
+                    style={[
+                      styles.tipoBtn,
+                      tipoVenta === tipo && styles.tipoBtnActive,
+                      isBlocked && { opacity: 0.6 },
+                    ]}
+                    onPress={() => setTipoVenta(tipo)}
+                    disabled={isBlocked}
+                  >
+                    {tipo === "CONTADO" ? (
+                      <AlContadoIcon
+                        size={18}
+                        color={
+                          tipoVenta === tipo
+                            ? colors.textOnPrimary
+                            : colors.text
+                        }
+                      />
+                    ) : (
+                      <ACreditoIcon
+                        size={18}
+                        color={
+                          tipoVenta === tipo
+                            ? colors.textOnPrimary
+                            : colors.text
+                        }
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.tipoBtnText,
+                        tipoVenta === tipo && styles.tipoBtnTextActive,
+                      ]}
+                    >
+                      {tipo === "CONTADO" ? "Al Contado" : "A Crédito"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
             <View
               style={[
-                styles.autocompleteWrapper,
-                esClienteNuevo && { opacity: 0.45 },
+                styles.card,
+                { zIndex: 100 },
+                isBlocked && { opacity: 0.55 },
               ]}
+              pointerEvents={isBlocked ? "none" : "auto"}
             >
+              <Text style={styles.sectionTitle}>Cliente</Text>
+              <View
+                style={[
+                  styles.autocompleteWrapper,
+                  esClienteNuevo && { opacity: 0.45 },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.inputRow,
+                    errores.cliente ? styles.inputRowError : null,
+                    esClienteNuevo && { backgroundColor: colors.surfaceAlt },
+                  ]}
+                >
+                  <Ionicons
+                    name="search-outline"
+                    size={16}
+                    color={colors.tabInactive}
+                  />
+                  <TextInput
+                    style={[styles.inputInline, noOutline]}
+                    value={busquedaCliente}
+                    onChangeText={(t) => {
+                      if (esClienteNuevo) return;
+                      setBusquedaCliente(t);
+                      setMostrarClientes(t.length > 0);
+                      if (!t) setClienteSeleccionadoId(null);
+                      limpiarError("cliente");
+                    }}
+                    placeholder="Buscar cliente..."
+                    placeholderTextColor={colors.tabInactive}
+                    editable={!isBlocked && !esClienteNuevo}
+                  />
+                  {busquedaCliente.length > 0 &&
+                    !isBlocked &&
+                    !esClienteNuevo && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setBusquedaCliente("");
+                          setClienteSeleccionadoId(null);
+                          setMostrarClientes(false);
+                        }}
+                      >
+                        <Ionicons
+                          name="close-circle"
+                          size={16}
+                          color={colors.tabInactive}
+                        />
+                      </TouchableOpacity>
+                    )}
+                </View>
+                {errores.cliente && (
+                  <Text style={styles.errorText}>{errores.cliente}</Text>
+                )}
+
+                {!esClienteNuevo &&
+                  mostrarClientes &&
+                  clientesFiltrados.length > 0 &&
+                  !isBlocked && (
+                    <View style={styles.dropdown}>
+                      <ScrollView
+                        nestedScrollEnabled
+                        keyboardShouldPersistTaps="always"
+                        style={{ maxHeight: 180 }}
+                      >
+                        {clientesFiltrados.slice(0, 20).map((c) => {
+                          const nombre =
+                            tipoVenta === "CONTADO"
+                              ? limpiarNombre((c as Cliente).nombreCompleto)
+                              : (c as ClienteCredito).nombre;
+                          const telefono =
+                            tipoVenta === "CREDITO"
+                              ? (c as ClienteCredito).telefono
+                              : (c as Cliente).telefono;
+                          const telefonoLimpio = telefono?.trim();
+                          const mostrarTelefono =
+                            !!telefonoLimpio && telefonoLimpio !== "000000000";
+                          return (
+                            <TouchableOpacity
+                              key={c.id}
+                              style={styles.dropdownItem}
+                              onPress={() => seleccionarCliente(c.id, nombre)}
+                            >
+                              <Ionicons
+                                name="person-outline"
+                                size={14}
+                                color={colors.textMuted}
+                              />
+                              <Text style={[styles.dropdownText, { flex: 1 }]}>
+                                {nombre}
+                              </Text>
+                              {mostrarTelefono ? (
+                                <Text
+                                  style={[styles.dropdownSub, { marginLeft: 8 }]}
+                                >
+                                  {telefonoLimpio}
+                                </Text>
+                              ) : null}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  )}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.checkRow, isBlocked && { opacity: 0.6 }]}
+                onPress={toggleClienteNuevo}
+                disabled={isBlocked}
+              >
+                <View
+                  style={[
+                    styles.customCheck,
+                    esClienteNuevo && {
+                      backgroundColor: colors.primary,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                >
+                  {esClienteNuevo && (
+                    <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                  )}
+                </View>
+                <Text style={styles.checkLabel}>Registrar cliente nuevo</Text>
+              </TouchableOpacity>
+
+              {esClienteNuevo && (
+                <View style={styles.nuevoClienteForm}>
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>
+                      {tipoVenta === "CREDITO"
+                        ? "Nombre completo o Negocio *"
+                        : "Nombre completo *"}
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        errores.clienteNuevoNombre ? styles.inputError : null,
+                        noOutline,
+                      ]}
+                      ref={clienteNuevoNombreRef}
+                      value={clienteNuevoNombre}
+                      onChangeText={(t) => {
+                        setClienteNuevoNombre(t);
+                        limpiarError("clienteNuevoNombre");
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() => clienteNuevoTelefonoRef.current?.focus()}
+                      onFocus={() => {
+                        if (!esPC) {
+                          setTimeout(() => {
+                            scrollViewRef.current?.scrollTo({
+                              y: 235,
+                              animated: true,
+                            });
+                          }, 250);
+                        }
+                      }}
+                      placeholder={
+                        tipoVenta === "CREDITO"
+                          ? "Ej: Bodega El Sol"
+                          : "Ej: Bruce Wayne"
+                      }
+                      placeholderTextColor={colors.tabInactive}
+                      editable={!isBlocked}
+                    />
+                    {errores.clienteNuevoNombre && (
+                      <Text style={styles.errorText}>
+                        {errores.clienteNuevoNombre}
+                      </Text>
+                    )}
+                    {clienteYaExiste && (
+                      <Text style={styles.errorText}>
+                        Este cliente ya está registrado. Búscalo en la lista
+                        superior.
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>
+                      {tipoVenta === "CREDITO"
+                        ? "Teléfono WhatsApp *"
+                        : "Teléfono (opcional)"}
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        errores.clienteNuevoTelefono ? styles.inputError : null,
+                        noOutline,
+                      ]}
+                      ref={clienteNuevoTelefonoRef}
+                      value={clienteNuevoTelefono}
+                      onChangeText={(t) => {
+                        setClienteNuevoTelefono(t.replace(/[^0-9]/g, ""));
+                        limpiarError("clienteNuevoTelefono");
+                      }}
+                      placeholder="9 dígitos"
+                      placeholderTextColor={colors.tabInactive}
+                      keyboardType="number-pad"
+                      maxLength={9}
+                      returnKeyType="done"
+                      editable={!isBlocked}
+                    />
+                    {errores.clienteNuevoTelefono && (
+                      <Text style={styles.errorText}>
+                        {errores.clienteNuevoTelefono}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {tipoVenta === "CREDITO" && (
+              <View
+                style={[styles.card, isBlocked && { opacity: 0.55 }]}
+                pointerEvents={isBlocked ? "none" : "auto"}
+              >
+                <Text style={styles.sectionTitle}>Fecha de Vencimiento</Text>
+                {Platform.OS === "web" ? (
+                  <View
+                    style={[
+                      styles.dateButton,
+                      errores.fechaVencimiento ? styles.inputError : null,
+                    ]}
+                  >
+                    <Ionicons
+                      name="calendar-outline"
+                      size={18}
+                      color={isDark ? "#FFFFFF" : colors.primary}
+                    />
+                    <input
+                      type="date"
+                      value={fechaVencimiento}
+                      min={formatToYMD(new Date())}
+                      disabled={isBlocked}
+                      onChange={(e: any) => {
+                        setFechaVencimiento(e.target.value);
+                        limpiarError("fechaVencimiento");
+                      }}
+                      style={
+                        {
+                          flex: 1,
+                          border: "none",
+                          outline: "none",
+                          fontSize: 15,
+                          color: fechaVencimiento
+                            ? (isDark ? "#FFFFFF" : colors.text)
+                            : colors.tabInactive,
+                          colorScheme: isDark ? "dark" : "light",
+                          backgroundColor: "transparent",
+                          cursor: isBlocked ? "not-allowed" : "pointer",
+                        } as any
+                      }
+                    />
+                    {/* Estilo para que solo el icono nativo sea blanco en Web */}
+                    <style>
+                      {`
+                        input[type="date"]::-webkit-calendar-picker-indicator {
+                          filter: ${isDark ? "invert(1)" : "none"};
+                        }
+                      `}
+                    </style>
+                  </View>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={[
+                        styles.dateButton,
+                        errores.fechaVencimiento ? styles.inputError : null,
+                      ]}
+                      onPress={() => {
+                        if (!isBlocked) setShowDatePicker(true);
+                      }}
+                      disabled={isBlocked}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name="calendar-outline"
+                        size={18}
+                        color={isDark ? "#FFFFFF" : colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.dateButtonText,
+                          !fechaVencimiento && { color: colors.tabInactive },
+                        ]}
+                      >
+                        {fechaVencimiento
+                          ? formatearFechaAmigable(fechaVencimiento)
+                          : "Seleccionar fecha"}
+                      </Text>
+                      <Ionicons
+                        name="chevron-down-outline"
+                        size={16}
+                        color={isDark ? "#FFFFFF" : colors.textMuted}
+                      />
+                    </TouchableOpacity>
+                    {showDatePicker && (
+                      <DateTimePicker
+                        value={
+                          fechaVencimiento
+                            ? new Date(`${fechaVencimiento}T12:00:00`)
+                            : new Date()
+                        }
+                        mode="date"
+                        display="default"
+                        minimumDate={new Date()}
+                        onChange={(_: any, date?: Date) => {
+                          setShowDatePicker(false);
+                          if (date) {
+                            setFechaVencimiento(formatToYMD(date));
+                            limpiarError("fechaVencimiento");
+                          }
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+                {!isBlocked && (
+                  <View style={styles.quickDaysRow}>
+                    {[3, 5, 10].map((dias) => (
+                      <TouchableOpacity
+                        key={dias}
+                        style={styles.quickDayBtn}
+                        onPress={() => {
+                          setFechaVencimiento(sumarDiasLocal(dias));
+                          limpiarError("fechaVencimiento");
+                        }}
+                      >
+                        <Text style={styles.quickDayText}>+{dias} Días</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+                {errores.fechaVencimiento && (
+                  <Text style={styles.errorText}>{errores.fechaVencimiento}</Text>
+                )}
+              </View>
+            )}
+
+            <View style={[styles.card, { zIndex: 50 }]}>
+              <Text style={styles.sectionTitle}>Agregar Productos</Text>
               <View
                 style={[
                   styles.inputRow,
-                  errores.cliente ? styles.inputRowError : null,
-                  esClienteNuevo && { backgroundColor: colors.surfaceAlt },
+                  errores.carrito ? styles.inputRowError : null,
                 ]}
               >
                 <Ionicons
@@ -806,637 +1157,172 @@ export default function NuevaVentaScreen() {
                 />
                 <TextInput
                   style={[styles.inputInline, noOutline]}
-                  value={busquedaCliente}
+                  value={busquedaProducto}
                   onChangeText={(t) => {
-                    if (esClienteNuevo) return;
-                    setBusquedaCliente(t);
-                    setMostrarClientes(t.length > 0);
-                    if (!t) setClienteSeleccionadoId(null);
-                    limpiarError("cliente");
+                    setBusquedaProducto(t);
+                    setMostrarCatalogo(t.length > 0);
                   }}
-                  placeholder="Buscar cliente..."
+                  placeholder="Buscar producto del catalogo..."
                   placeholderTextColor={colors.tabInactive}
-                  editable={!isBlocked && !esClienteNuevo}
+                  editable={!isBlocked}
+                  onFocus={() => {
+                    if (tabWasHiddenRef.current) {
+                      tabWasHiddenRef.current = false;
+                      return;
+                    }
+                    if (carrito.length === 0) {
+                      setTimeout(
+                        () =>
+                          scrollViewRef.current?.scrollTo({
+                            y: tipoVenta === "CREDITO" ? 640 : 452,
+                            animated: true,
+                          }),
+                        250,
+                      );
+                    }
+                  }}
                 />
-                {busquedaCliente.length > 0 &&
-                  !isBlocked &&
-                  !esClienteNuevo && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        setBusquedaCliente("");
-                        setClienteSeleccionadoId(null);
-                        setMostrarClientes(false);
-                      }}
-                    >
-                      <Ionicons
-                        name="close-circle"
-                        size={16}
-                        color={colors.tabInactive}
-                      />
-                    </TouchableOpacity>
-                  )}
+                {busquedaProducto.length > 0 && !isBlocked && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setBusquedaProducto("");
+                      setMostrarCatalogo(false);
+                    }}
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={16}
+                      color={colors.tabInactive}
+                    />
+                  </TouchableOpacity>
+                )}
               </View>
-              {errores.cliente && (
-                <Text style={styles.errorText}>{errores.cliente}</Text>
+              {errores.carrito && (
+                <Text style={styles.errorText}>{errores.carrito}</Text>
               )}
-
-              {!esClienteNuevo &&
-                mostrarClientes &&
-                clientesFiltrados.length > 0 &&
-                !isBlocked && (
-                  <View style={styles.dropdown}>
-                    <ScrollView
-                      nestedScrollEnabled
-                      keyboardShouldPersistTaps="always"
-                      style={{ maxHeight: 180 }}
-                    >
-                      {clientesFiltrados.slice(0, 20).map((c) => {
-                        const nombre =
-                          tipoVenta === "CONTADO"
-                            ? limpiarNombre((c as Cliente).nombreCompleto)
-                            : (c as ClienteCredito).nombre;
-                        const telefono =
-                          tipoVenta === "CREDITO"
-                            ? (c as ClienteCredito).telefono
-                            : (c as Cliente).telefono;
-                        const telefonoLimpio = telefono?.trim();
-                        const mostrarTelefono =
-                          !!telefonoLimpio && telefonoLimpio !== "000000000";
-                        return (
-                          <TouchableOpacity
-                            key={c.id}
-                            style={styles.dropdownItem}
-                            onPress={() => seleccionarCliente(c.id, nombre)}
-                          >
-                            <Ionicons
-                              name="person-outline"
-                              size={14}
-                              color={colors.textMuted}
-                            />
-                            <Text style={[styles.dropdownText, { flex: 1 }]}>
-                              {nombre}
-                            </Text>
-                            {mostrarTelefono ? (
-                              <Text
-                                style={[styles.dropdownSub, { marginLeft: 8 }]}
-                              >
-                                {telefonoLimpio}
-                              </Text>
-                            ) : null}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
+              {mostrarCatalogo && catalogoFiltrado.length > 0 && !isBlocked && (
+                <View style={styles.dropdown}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    keyboardShouldPersistTaps="always"
+                    style={{ maxHeight: 242 }}
+                  >
+                    {catalogoFiltrado.slice(0, 20).map((p) => (
+                      <TouchableOpacity
+                        key={p.id}
+                        style={styles.dropdownItem}
+                        onPress={() => agregarAlCarrito(p)}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.dropdownText}>{p.nombre}</Text>
+                          <Text style={styles.dropdownSub}>
+                            Carga: {fCant(p.stockActual)} · S/ {fMonto(p.precio)}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name="add-circle"
+                          size={22}
+                          color={colors.primary}
+                        />
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+              {mostrarCatalogo &&
+                catalogoFiltrado.length === 0 &&
+                busquedaProducto.length > 1 && (
+                  <Text style={styles.emptyHint}>
+                    Sin resultados para "{busquedaProducto}"
+                  </Text>
                 )}
             </View>
 
-            <TouchableOpacity
-              style={[styles.checkRow, isBlocked && { opacity: 0.6 }]}
-              onPress={toggleClienteNuevo}
-              disabled={isBlocked}
-            >
-              <Ionicons
-                name={esClienteNuevo ? "checkbox" : "square-outline"}
-                size={22}
-                color={esClienteNuevo ? colors.primary : colors.tabInactive}
-              />
-              <Text style={styles.checkLabel}>Registrar cliente nuevo</Text>
-            </TouchableOpacity>
-
-            {esClienteNuevo && (
-              <View style={styles.nuevoClienteForm}>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    {tipoVenta === "CREDITO"
-                      ? "Nombre completo o Negocio *"
-                      : "Nombre completo *"}
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      errores.clienteNuevoNombre ? styles.inputError : null,
-                      noOutline,
-                    ]}
-                    value={clienteNuevoNombre}
-                    onChangeText={(t) => {
-                      setClienteNuevoNombre(t);
-                      limpiarError("clienteNuevoNombre");
-                    }}
-                    placeholder={
-                      tipoVenta === "CREDITO"
-                        ? "Ej: Bodega El Sol"
-                        : "Ej: Bruce Wayne"
-                    }
-                    placeholderTextColor={colors.tabInactive}
-                    editable={!isBlocked}
-                  />
-                  {errores.clienteNuevoNombre && (
-                    <Text style={styles.errorText}>
-                      {errores.clienteNuevoNombre}
-                    </Text>
-                  )}
-                  {clienteYaExiste && (
-                    <Text style={styles.errorText}>
-                      Este cliente ya está registrado. Búscalo en la lista
-                      superior.
-                    </Text>
-                  )}
-                </View>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    {tipoVenta === "CREDITO"
-                      ? "Teléfono WhatsApp *"
-                      : "Teléfono (opcional)"}
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      errores.clienteNuevoTelefono ? styles.inputError : null,
-                      noOutline,
-                    ]}
-                    value={clienteNuevoTelefono}
-                    onChangeText={(t) => {
-                      setClienteNuevoTelefono(t.replace(/[^0-9]/g, ""));
-                      limpiarError("clienteNuevoTelefono");
-                    }}
-                    placeholder="9 dígitos"
-                    placeholderTextColor={colors.tabInactive}
-                    keyboardType="number-pad"
-                    maxLength={9}
-                    editable={!isBlocked}
-                  />
-                  {errores.clienteNuevoTelefono && (
-                    <Text style={styles.errorText}>
-                      {errores.clienteNuevoTelefono}
-                    </Text>
-                  )}
-                </View>
-              </View>
-            )}
-          </View>
-
-          {tipoVenta === "CREDITO" && (
-            <View
-              style={[styles.card, isBlocked && { opacity: 0.55 }]}
-              pointerEvents={isBlocked ? "none" : "auto"}
-            >
-              <Text style={styles.sectionTitle}>Fecha de Vencimiento</Text>
-              {Platform.OS === "web" ? (
-                <View
-                  style={[
-                    styles.dateButton,
-                    errores.fechaVencimiento ? styles.inputError : null,
-                  ]}
-                >
-                  <Ionicons
-                    name="calendar-outline"
-                    size={18}
-                    color={colors.primary}
-                  />
-                  <input
-                    type="date"
-                    value={fechaVencimiento}
-                    min={formatToYMD(new Date())}
-                    disabled={isBlocked}
-                    onChange={(e: any) => {
-                      setFechaVencimiento(e.target.value);
-                      limpiarError("fechaVencimiento");
-                    }}
-                    style={
-                      {
-                        flex: 1,
-                        border: "none",
-                        outline: "none",
-                        fontSize: 15,
-                        color: fechaVencimiento
-                          ? colors.text
-                          : colors.tabInactive,
-                        backgroundColor: "transparent",
-                        cursor: isBlocked ? "not-allowed" : "pointer",
-                      } as any
-                    }
-                  />
-                </View>
-              ) : (
-                <>
-                  <TouchableOpacity
-                    style={[
-                      styles.dateButton,
-                      errores.fechaVencimiento ? styles.inputError : null,
-                    ]}
-                    onPress={() => {
-                      if (!isBlocked) setShowDatePicker(true);
-                    }}
-                    disabled={isBlocked}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name="calendar-outline"
-                      size={18}
-                      color={colors.primary}
-                    />
-                    <Text
-                      style={[
-                        styles.dateButtonText,
-                        !fechaVencimiento && { color: colors.tabInactive },
-                      ]}
-                    >
-                      {fechaVencimiento
-                        ? formatearFechaAmigable(fechaVencimiento)
-                        : "Seleccionar fecha"}
-                    </Text>
-                    <Ionicons
-                      name="chevron-down-outline"
-                      size={16}
-                      color={colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                  {showDatePicker && (
-                    <DateTimePicker
-                      value={
-                        fechaVencimiento
-                          ? new Date(`${fechaVencimiento}T12:00:00`)
-                          : new Date()
-                      }
-                      mode="date"
-                      display="default"
-                      minimumDate={new Date()}
-                      onChange={(_: any, date?: Date) => {
-                        setShowDatePicker(false);
-                        if (date) {
-                          setFechaVencimiento(formatToYMD(date));
-                          limpiarError("fechaVencimiento");
-                        }
-                      }}
-                    />
-                  )}
-                </>
-              )}
-              {!isBlocked && (
-                <View style={styles.quickDaysRow}>
-                  {[3, 5, 10].map((dias) => (
-                    <TouchableOpacity
-                      key={dias}
-                      style={styles.quickDayBtn}
-                      onPress={() => {
-                        setFechaVencimiento(sumarDiasLocal(dias));
-                        limpiarError("fechaVencimiento");
-                      }}
-                    >
-                      <Text style={styles.quickDayText}>+{dias} Días</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-              {errores.fechaVencimiento && (
-                <Text style={styles.errorText}>{errores.fechaVencimiento}</Text>
-              )}
-            </View>
-          )}
-
-          <View style={[styles.card, { zIndex: 50 }]}>
-            <Text style={styles.sectionTitle}>Agregar Productos</Text>
-            <View
-              style={[
-                styles.inputRow,
-                errores.carrito ? styles.inputRowError : null,
-              ]}
-            >
-              <Ionicons
-                name="search-outline"
-                size={16}
-                color={colors.tabInactive}
-              />
-              <TextInput
-                style={[styles.inputInline, noOutline]}
-                value={busquedaProducto}
-                onChangeText={(t) => {
-                  setBusquedaProducto(t);
-                  setMostrarCatalogo(t.length > 0);
-                }}
-                placeholder="Buscar producto del catalogo..."
-                placeholderTextColor={colors.tabInactive}
-                editable={!isBlocked}
-                onFocus={() => {
-                  if (tabWasHiddenRef.current) {
-                    tabWasHiddenRef.current = false;
-                    return;
-                  }
-                  if (carrito.length === 0)
-                    setTimeout(
-                      () =>
-                        scrollViewRef.current?.scrollTo({
-                          y: 350,
-                          animated: true,
-                        }),
-                      150,
-                    );
-                }}
-              />
-              {busquedaProducto.length > 0 && !isBlocked && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setBusquedaProducto("");
-                    setMostrarCatalogo(false);
-                  }}
-                >
-                  <Ionicons
-                    name="close-circle"
-                    size={16}
-                    color={colors.tabInactive}
-                  />
-                </TouchableOpacity>
-              )}
-            </View>
-            {errores.carrito && (
-              <Text style={styles.errorText}>{errores.carrito}</Text>
-            )}
-            {mostrarCatalogo && catalogoFiltrado.length > 0 && !isBlocked && (
-              <View style={styles.dropdown}>
-                <ScrollView
-                  nestedScrollEnabled
-                  keyboardShouldPersistTaps="always"
-                  style={{ maxHeight: 242 }}
-                >
-                  {catalogoFiltrado.slice(0, 20).map((p) => (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={styles.dropdownItem}
-                      onPress={() => agregarAlCarrito(p)}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.dropdownText}>{p.nombre}</Text>
-                        <Text style={styles.dropdownSub}>
-                          Carga: {p.stockActual} · S/ {p.precio.toFixed(2)}
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name="add-circle"
-                        size={22}
-                        color={colors.primary}
-                      />
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-            {mostrarCatalogo &&
-              catalogoFiltrado.length === 0 &&
-              busquedaProducto.length > 1 && (
-                <Text style={styles.emptyHint}>
-                  Sin resultados para "{busquedaProducto}"
+            {carrito.length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  Carrito · {carrito.length} producto
+                  {carrito.length > 1 ? "s" : ""}
                 </Text>
-              )}
-          </View>
-
-          {carrito.length > 0 && (
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>
-                Carrito · {carrito.length} producto
-                {carrito.length > 1 ? "s" : ""}
-              </Text>
-              {carrito.map((item, idx) => (
-                <View
-                  key={item.productoId}
-                  style={[
-                    styles.carritoItem,
-                    idx === 0 && { borderTopWidth: 0 },
-                    esPC && { paddingTop: 18, gap: 14 },
-                  ]}
-                >
-                  <View style={styles.carritoItemHeader}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text
-                        style={[styles.carritoNombre, esPC && { fontSize: 17 }]}
-                        numberOfLines={2}
-                      >
-                        {item.productoNombre}
-                        <Text style={styles.carritoNombreBase}>
-                          {` (Base S/ ${item.precioInventario.toFixed(2)})`}
-                        </Text>
-                      </Text>
-                      <Text
-                        style={[styles.precioUnit, esPC && { fontSize: 15 }]}
-                      >
-                        Carga disponible: {item.stockActual}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => eliminarDelCarrito(item.productoId)}
-                      style={[
-                        styles.eliminarBtn,
-                        isBlocked && { opacity: 0.4 },
-                      ]}
-                      disabled={isBlocked}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={20}
-                        color="#EF4444"
-                      />
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.qtyPriceRow}>
-                    <View style={styles.precioEditableCol}>
-                      <View style={styles.precioEditableHeader}>
-                        <Text style={styles.precioEditableLabel}>
-                          Precio Unitario
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.precioInputWrapper,
-                          esPC && styles.precioInputWrapperPC,
-                          item.precioUnitario <= 0 &&
-                            styles.precioInputWrapperError,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.precioInputPrefixWrap,
-                            esPC && styles.precioInputPrefixWrapPC,
-                          ]}
-                        >
-                          <Text style={styles.precioInputPrefix}>S/</Text>
-                        </View>
-                        <TextInput
-                          style={[
-                            styles.precioInput,
-                            noOutline,
-                            esPC && styles.precioInputPC,
-                          ]}
-                          value={
-                            preciosUnitarioTexto[item.productoId] !== undefined
-                              ? preciosUnitarioTexto[item.productoId]
-                              : item.precioUnitario > 0
-                                ? String(item.precioUnitario)
-                                : ""
-                          }
-                          onChangeText={(t) =>
-                            actualizarPrecioUnitario(item.productoId, t)
-                          }
-                          keyboardType="decimal-pad"
-                          placeholder="0.00"
-                          placeholderTextColor={colors.tabInactive}
-                          editable={!isBlocked}
-                        />
-                      </View>
-                    </View>
-
-                    <View style={styles.vntaQtyCol}>
-                      <Text style={styles.vntaQtyLabel}>Cant.</Text>
-                      <View style={styles.cantidadRow}>
-                        <TouchableOpacity
-                          style={[
-                            styles.cantidadBtn,
-                            isBlocked && { opacity: 0.5 },
-                            esPC && { width: 50, height: 50 },
-                          ]}
-                          onPress={() => cambiarCantidad(item.productoId, -1)}
-                          disabled={isBlocked}
-                        >
-                          <Ionicons
-                            name="remove"
-                            size={esPC ? 22 : 18}
-                            color={colors.text}
-                          />
-                        </TouchableOpacity>
-                        <TextInput
-                          style={[
-                            styles.cantidadValor,
-                            noOutline,
-                            esPC && { fontSize: 18 },
-                          ]}
-                          value={
-                            cantidadesTexto[item.productoId] !== undefined
-                              ? cantidadesTexto[item.productoId]
-                              : String(item.cantidad)
-                          }
-                          onChangeText={(v) =>
-                            cambiarCantidadTexto(item.productoId, v)
-                          }
-                          onBlur={() => {
-                            if (cantidadesTexto[item.productoId] === "") {
-                              setCantidadesTexto((prev) => {
-                                const next = { ...prev };
-                                delete next[item.productoId];
-                                return next;
-                              });
-                              setCarrito((prev) =>
-                                prev.map((i) =>
-                                  i.productoId === item.productoId
-                                    ? { ...i, cantidad: 1 }
-                                    : i,
-                                ),
-                              );
-                            }
-                          }}
-                          keyboardType="number-pad"
-                          editable={!isBlocked}
-                          selectTextOnFocus
-                        />
-                        <TouchableOpacity
-                          style={[
-                            styles.cantidadBtn,
-                            isBlocked && { opacity: 0.5 },
-                            esPC && { width: 50, height: 50 },
-                          ]}
-                          onPress={() => cambiarCantidad(item.productoId, +1)}
-                          disabled={isBlocked}
-                        >
-                          <Ionicons
-                            name="add"
-                            size={esPC ? 22 : 18}
-                            color={colors.text}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                    <View style={styles.subtotalBox}>
-                      <Text style={styles.subtotalLabel}>Subtotal prod.</Text>
-                      <Text
-                        style={[styles.subtotalValor, esPC && { fontSize: 18 }]}
-                      >
-                        S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-
+                {carrito.map((item, idx) => (
                   <View
+                    key={item.productoId}
                     style={[
-                      styles.envaseCard,
-                      item.entregaEnvaseVacio && styles.envaseCardCanje,
-                      isBlocked && { opacity: 0.6 },
+                      styles.carritoItem,
+                      esPC && { padding: 18, gap: 14 },
                     ]}
                   >
-                    <View style={styles.envaseCardHeader}>
-                      <View style={styles.envaseCardTitleRow}>
+                    <View style={styles.carritoItemHeader}>
+                      <View style={{ flex: 1, gap: 2 }}>
                         <Text
-                          style={[
-                            styles.envaseCardTitle,
-                            item.entregaEnvaseVacio &&
-                              styles.envaseCardTitleCanje,
-                          ]}
+                          style={[styles.carritoNombre, esPC && { fontSize: 17 }]}
+                          numberOfLines={2}
                         >
-                          Depósito de envase
+                          {item.productoNombre}
+                          <Text style={styles.carritoNombreBase}>
+                            {` (Base S/ ${fMonto(item.precioInventario)})`}
+                          </Text>
+                        </Text>
+                        <Text
+                          style={[styles.precioUnit, esPC && { fontSize: 15 }]}
+                        >
+                          Carga disponible: {fCant(item.stockActual)}
                         </Text>
                       </View>
-                      {item.entregaEnvaseVacio && (
-                        <View style={styles.canjeBadge}>
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={12}
-                            color={colors.success}
-                          />
-                          <Text style={styles.canjeBadgeText}>
-                            Canje activo
+                      <TouchableOpacity
+                        onPress={() => eliminarDelCarrito(item.productoId)}
+                        style={[
+                          styles.eliminarBtn,
+                          isBlocked && { opacity: 0.4 },
+                        ]}
+                        disabled={isBlocked}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={20}
+                          color="#EF4444"
+                        />
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.qtyPriceRow}>
+                      <View style={styles.precioEditableCol}>
+                        <View style={styles.precioEditableHeader}>
+                          <Text style={styles.precioEditableLabel}>
+                            Precio Unitario
                           </Text>
                         </View>
-                      )}
-                    </View>
-                    <View style={styles.envaseCardPrecioRow}>
-                      <Text
-                        style={[
-                          styles.envaseCardLabel,
-                          item.entregaEnvaseVacio &&
-                            styles.envaseCardLabelCanje,
-                        ]}
-                      >
-                        Precio del envase:
-                      </Text>
-                      {item.entregaEnvaseVacio ? (
-                        <Text style={styles.envasePrecioTachado}>
-                          S/{" "}
-                          {item.precioEnvase > 0
-                            ? item.precioEnvase.toFixed(2)
-                            : "0.00"}
-                        </Text>
-                      ) : (
                         <View
                           style={[
-                            styles.envaseInputWrapper,
-                            item.precioEnvase === 0 &&
-                              styles.envaseInputWrapperError,
+                            styles.precioInputWrapper,
+                            esPC && styles.precioInputWrapperPC,
+                            item.precioUnitario <= 0 &&
+                            styles.precioInputWrapperError,
                           ]}
                         >
-                          <Text style={styles.envasePrefix}>S/</Text>
+                          <View
+                            style={[
+                              styles.precioInputPrefixWrap,
+                              esPC && styles.precioInputPrefixWrapPC,
+                            ]}
+                          >
+                            <Text style={styles.precioInputPrefix}>S/</Text>
+                          </View>
                           <TextInput
                             style={[
-                              styles.envaseInput,
+                              styles.precioInput,
                               noOutline,
-                              esPC && { fontSize: 16, width: 80 },
+                              esPC && styles.precioInputPC,
                             ]}
                             value={
-                              preciosEnvaseTexto[item.productoId] !== undefined
-                                ? preciosEnvaseTexto[item.productoId]
-                                : item.precioEnvase > 0
-                                  ? String(item.precioEnvase)
+                              preciosUnitarioTexto[item.productoId] !== undefined
+                                ? preciosUnitarioTexto[item.productoId]
+                                : item.precioUnitario > 0
+                                  ? String(item.precioUnitario)
                                   : ""
                             }
                             onChangeText={(t) =>
-                              actualizarPrecioEnvase(item.productoId, t)
+                              actualizarPrecioUnitario(item.productoId, t)
                             }
                             keyboardType="decimal-pad"
                             placeholder="0.00"
@@ -1444,167 +1330,330 @@ export default function NuevaVentaScreen() {
                             editable={!isBlocked}
                           />
                         </View>
+                      </View>
+
+                      <View style={styles.vntaQtyCol}>
+                        <Text style={styles.vntaQtyLabel}>Cant.</Text>
+                        <View style={styles.cantidadRow}>
+                          <TouchableOpacity
+                            style={[
+                              styles.cantidadBtn,
+                              isBlocked && { opacity: 0.5 },
+                              esPC && { width: 50, height: 50 },
+                            ]}
+                            onPress={() => cambiarCantidad(item.productoId, -1)}
+                            disabled={isBlocked}
+                          >
+                            <Ionicons
+                              name="remove"
+                              size={esPC ? 22 : 18}
+                              color={colors.text}
+                            />
+                          </TouchableOpacity>
+                          <TextInput
+                            style={[
+                              styles.cantidadValor,
+                              noOutline,
+                              esPC && { fontSize: 18 },
+                            ]}
+                            value={
+                              cantidadesTexto[item.productoId] !== undefined
+                                ? cantidadesTexto[item.productoId]
+                                : String(item.cantidad)
+                            }
+                            onChangeText={(v) =>
+                              cambiarCantidadTexto(item.productoId, v)
+                            }
+                            onBlur={() => {
+                              if (cantidadesTexto[item.productoId] === "") {
+                                setCantidadesTexto((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.productoId];
+                                  return next;
+                                });
+                                setCarrito((prev) =>
+                                  prev.map((i) =>
+                                    i.productoId === item.productoId
+                                      ? { ...i, cantidad: 1 }
+                                      : i,
+                                  ),
+                                );
+                              }
+                            }}
+                            keyboardType="number-pad"
+                            editable={!isBlocked}
+                            selectTextOnFocus
+                          />
+                          <TouchableOpacity
+                            style={[
+                              styles.cantidadBtn,
+                              isBlocked && { opacity: 0.5 },
+                              esPC && { width: 50, height: 50 },
+                            ]}
+                            onPress={() => cambiarCantidad(item.productoId, +1)}
+                            disabled={isBlocked}
+                          >
+                            <Ionicons
+                              name="add"
+                              size={esPC ? 22 : 18}
+                              color={colors.text}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                      <View style={styles.subtotalBox}>
+                        <Text style={styles.subtotalLabel}>Subtotal prod.</Text>
+                        <Text
+                          style={[styles.subtotalValor, esPC && { fontSize: 18 }]}
+                        >
+                          S/ {fMonto(item.precioUnitario * item.cantidad)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.envaseCard,
+                        item.entregaEnvaseVacio && styles.envaseCardCanje,
+                        isBlocked && { opacity: 0.6 },
+                      ]}
+                    >
+                      <View style={styles.envaseCardHeader}>
+                        <View style={styles.envaseCardTitleRow}>
+                          <Text
+                            style={[
+                              styles.envaseCardTitle,
+                              item.entregaEnvaseVacio &&
+                              styles.envaseCardTitleCanje,
+                            ]}
+                          >
+                            Depósito de envase
+                          </Text>
+                        </View>
+                        {item.entregaEnvaseVacio && (
+                          <View style={styles.canjeBadge}>
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={12}
+                              color={colors.success}
+                            />
+                            <Text style={styles.canjeBadgeText}>
+                              Canje activo
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.envaseCardPrecioRow}>
+                        <Text
+                          style={[
+                            styles.envaseCardLabel,
+                            item.entregaEnvaseVacio &&
+                            styles.envaseCardLabelCanje,
+                          ]}
+                        >
+                          Precio del envase:
+                        </Text>
+                        {item.entregaEnvaseVacio ? (
+                          <Text style={styles.envasePrecioTachado}>
+                            S/ {item.precioEnvase > 0 ? fMonto(item.precioEnvase) : "0.00"}
+                          </Text>
+                        ) : (
+                          <View
+                            style={[
+                              styles.envaseInputWrapper,
+                              item.precioEnvase === 0 &&
+                              styles.envaseInputWrapperError,
+                            ]}
+                          >
+                            <Text style={styles.envasePrefix}>S/</Text>
+                            <TextInput
+                              style={[
+                                styles.envaseInput,
+                                noOutline,
+                                esPC && { fontSize: 16, width: 80 },
+                              ]}
+                              value={
+                                preciosEnvaseTexto[item.productoId] !== undefined
+                                  ? preciosEnvaseTexto[item.productoId]
+                                  : item.precioEnvase > 0
+                                    ? String(item.precioEnvase)
+                                    : ""
+                              }
+                              onChangeText={(t) =>
+                                actualizarPrecioEnvase(item.productoId, t)
+                              }
+                              keyboardType="decimal-pad"
+                              placeholder="0.00"
+                              placeholderTextColor={colors.tabInactive}
+                              editable={!isBlocked}
+                            />
+                          </View>
+                        )}
+                      </View>
+                      {!item.entregaEnvaseVacio && item.precioEnvase === 0 && (
+                        <Text style={styles.envaseErrorText}>
+                          Debe ingresar el precio del envase
+                        </Text>
                       )}
-                    </View>
-                    {!item.entregaEnvaseVacio && item.precioEnvase === 0 && (
-                      <Text style={styles.envaseErrorText}>
-                        Debe ingresar el precio del envase
-                      </Text>
-                    )}
-                    <View style={styles.envaseCardToggleRow}>
-                      <View style={styles.envaseCardToggleLabel}>
-                        <Ionicons
-                          name="swap-horizontal-outline"
-                          size={14}
-                          color={colors.textMuted}
+                      <View style={styles.envaseCardToggleRow}>
+                        <View style={styles.envaseCardToggleLabel}>
+                          <Ionicons
+                            name="swap-horizontal-outline"
+                            size={14}
+                            color={colors.textMuted}
+                          />
+                          <Text style={styles.envaseCardToggleText}>
+                            Entrega envase vacío (canje)
+                          </Text>
+                        </View>
+                        <Switch
+                          value={item.entregaEnvaseVacio}
+                          onValueChange={() => {
+                            if (!isBlocked) toggleCanje(item.productoId);
+                          }}
+                          disabled={isBlocked}
+                          trackColor={{
+                            false: colors.border,
+                            true: colors.success,
+                          }}
+                          thumbColor={
+                            item.entregaEnvaseVacio
+                              ? colors.success
+                              : colors.tabInactive
+                          }
+                          ios_backgroundColor={colors.border}
                         />
-                        <Text style={styles.envaseCardToggleText}>
-                          Entrega envase vacío (canje)
+                      </View>
+                    </View>
+
+                    <View style={styles.priceSummary}>
+                      <View style={styles.priceSummaryRow}>
+                        <Text style={styles.priceSummaryLabel}>
+                          Producto × {fCant(item.cantidad)}
+                        </Text>
+                        <Text style={styles.priceSummaryValue}>
+                          S/ {fMonto(item.precioUnitario * item.cantidad)}
                         </Text>
                       </View>
-                      <Switch
-                        value={item.entregaEnvaseVacio}
-                        onValueChange={() => {
-                          if (!isBlocked) toggleCanje(item.productoId);
-                        }}
-                        disabled={isBlocked}
-                        trackColor={{
-                          false: colors.border,
-                          true: colors.success,
-                        }}
-                        thumbColor={
-                          item.entregaEnvaseVacio
-                            ? colors.success
-                            : colors.tabInactive
-                        }
-                        ios_backgroundColor={colors.border}
-                      />
+                      {item.entregaEnvaseVacio ? (
+                        <View style={styles.priceSummaryRow}>
+                          <Text style={styles.priceSummaryLabelCanje}>
+                            Depósito de envase (canjeado)
+                          </Text>
+                          <Text style={styles.priceSummaryValueCanje}>
+                            S/ 0.00
+                          </Text>
+                        </View>
+                      ) : item.precioEnvase > 0 ? (
+                        <View style={styles.priceSummaryRow}>
+                          <Text style={styles.priceSummaryLabelAmber}>
+                            + Depósito × {fCant(item.cantidad)}
+                          </Text>
+                          <Text style={styles.priceSummaryValueAmber}>
+                            S/ {fMonto(item.precioEnvase * item.cantidad)}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.priceSummaryDivider} />
+                      <View style={styles.priceSummaryRow}>
+                        <Text style={styles.priceSummaryTotal}>Total ítem</Text>
+                        <Text style={styles.priceSummaryTotalVal}>
+                          S/{" "}
+                          {fMonto(
+                            (item.entregaEnvaseVacio
+                              ? item.precioUnitario
+                              : item.precioUnitario + item.precioEnvase) *
+                            item.cantidad
+                          )}
+                        </Text>
+                      </View>
                     </View>
                   </View>
-
-                  <View style={styles.priceSummary}>
-                    <View style={styles.priceSummaryRow}>
-                      <Text style={styles.priceSummaryLabel}>
-                        Producto × {item.cantidad}
-                      </Text>
-                      <Text style={styles.priceSummaryValue}>
-                        S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
-                      </Text>
-                    </View>
-                    {item.entregaEnvaseVacio ? (
-                      <View style={styles.priceSummaryRow}>
-                        <Text style={styles.priceSummaryLabelCanje}>
-                          Depósito de envase (canjeado)
-                        </Text>
-                        <Text style={styles.priceSummaryValueCanje}>
-                          S/ 0.00
-                        </Text>
-                      </View>
-                    ) : item.precioEnvase > 0 ? (
-                      <View style={styles.priceSummaryRow}>
-                        <Text style={styles.priceSummaryLabelAmber}>
-                          + Depósito × {item.cantidad}
-                        </Text>
-                        <Text style={styles.priceSummaryValueAmber}>
-                          S/ {(item.precioEnvase * item.cantidad).toFixed(2)}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <View style={styles.priceSummaryDivider} />
-                    <View style={styles.priceSummaryRow}>
-                      <Text style={styles.priceSummaryTotal}>Total ítem</Text>
-                      <Text style={styles.priceSummaryTotalVal}>
-                        S/{" "}
-                        {(
-                          (item.entregaEnvaseVacio
-                            ? item.precioUnitario
-                            : item.precioUnitario + item.precioEnvase) *
-                          item.cantidad
-                        ).toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {carrito.length > 0 && (
-            <View style={styles.totalCard}>
-              <View style={styles.totalRow}>
-                <Ionicons
-                  name="cash"
-                  size={22}
-                  color={isDark ? colors.text : colors.primary}
-                />
-                <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
+                ))}
               </View>
-              <Text style={styles.totalValor}>S/ {total.toFixed(2)}</Text>
-            </View>
-          )}
-
-          <View style={{ height: 120 }} />
-        </View>
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
-          <TouchableOpacity
-            style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
-            onPress={() => {
-              limpiarFormulario();
-              router.replace(ventasRoute);
-            }}
-            disabled={isBlocked}
-          >
-            <Text style={styles.btnCancelarText}>Cancelar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.btnGuardar,
-              !puedeGuardar && styles.btnGuardarDisabled,
-            ]}
-            onPress={guardarVenta}
-            disabled={!puedeGuardar}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={colors.textOnPrimary} />
-            ) : (
-              <Text style={styles.btnGuardarText}>Guardar Venta</Text>
             )}
-          </TouchableOpacity>
+
+            {carrito.length > 0 && (
+              <View style={[styles.totalCard, !esPC && styles.totalCardMobile]}>
+                <View style={[styles.totalRow, !esPC && styles.totalRowMobile]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Ionicons
+                      name="cash"
+                      size={esPC ? 22 : 20}
+                      color={isDark ? colors.text : colors.primary}
+                    />
+                    <Text style={styles.totalLabel}>TOTAL A PAGAR</Text>
+                  </View>
+                  <Text style={[styles.totalValor, !esPC && styles.totalValorMobile]}>
+                    S/ {fMonto(total)}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            <View style={{ height: 200 }} />
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
+            <TouchableOpacity
+              style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
+              onPress={() => {
+                limpiarFormulario();
+                router.back();
+              }}
+              disabled={isBlocked}
+            >
+              <Text style={styles.btnCancelarText}>Cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.btnGuardar,
+                !puedeGuardar && styles.btnGuardarDisabled,
+              ]}
+              onPress={guardarVenta}
+              disabled={!puedeGuardar}
+            >
+              {isSaving ? (
+                <ActivityIndicator size="small" color={colors.textOnPrimary} />
+              ) : (
+                <Text style={styles.btnGuardarText}>Guardar Venta</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
 
-      {showSuccessToast && (
-        <Animated.View
-          style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
-        >
-          <Ionicons
-            name="checkmark-circle"
-            size={24}
-            color={colors.textOnPrimary}
-          />
-          <Text style={styles.toastText}>Venta registrada correctamente</Text>
-        </Animated.View>
-      )}
+        {showSuccessToast && (
+          <Animated.View
+            style={[styles.toast, { transform: [{ translateY: slideAnim }] }]}
+          >
+            <Ionicons
+              name="checkmark-circle"
+              size={22}
+              color={colors.textOnPrimary}
+            />
+            <Text style={styles.toastText}>Venta registrada</Text>
+          </Animated.View>
+        )}
 
-      {showStockToast && (
-        <Animated.View
-          style={[
-            styles.toast,
-            styles.toastError,
-            { transform: [{ translateY: stockSlideAnim }] },
-          ]}
-        >
-          <Ionicons
-            name="warning-outline"
-            size={22}
-            color={colors.textOnPrimary}
-          />
-          <Text style={styles.toastText}>{stockToastMsg}</Text>
-        </Animated.View>
-      )}
+        {showStockToast && (
+          <Animated.View
+            style={[
+              styles.toast,
+              styles.toastError,
+              { transform: [{ translateY: stockSlideAnim }] },
+            ]}
+          >
+            <Ionicons
+              name="warning-outline"
+              size={22}
+              color={colors.textOnPrimary}
+            />
+            <Text style={styles.toastText}>{stockToastMsg}</Text>
+          </Animated.View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1653,11 +1702,11 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       paddingVertical: 12,
       borderRadius: 8,
       borderWidth: 2,
-      borderColor: colors.primary,
+      borderColor: colors.border,
       backgroundColor: colors.surface,
     },
-    tipoBtnActive: { backgroundColor: colors.primary },
-    tipoBtnText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
+    tipoBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    tipoBtnText: { fontSize: 14, fontWeight: "600", color: colors.text },
     tipoBtnTextActive: { color: colors.textOnPrimary },
     autocompleteWrapper: { gap: 4 },
     inputRow: {
@@ -1703,8 +1752,18 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
     checkRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      paddingVertical: 4,
+      gap: 10,
+      paddingVertical: 10,
+    },
+    customCheck: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.tabInactive,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "transparent",
     },
     checkLabel: {
       fontSize: 14,
@@ -1754,10 +1813,13 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
     },
     quickDayText: { fontSize: 13, fontWeight: "600", color: colors.text },
     carritoItem: {
-      borderTopWidth: 1,
-      borderTopColor: colors.divider,
-      paddingTop: 14,
-      gap: 10,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 16,
+      padding: 14,
+      marginBottom: 14,
+      gap: 12,
     },
     carritoItemHeader: {
       flexDirection: "row",
@@ -2030,26 +2092,44 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       color: colors.text,
     },
     totalCard: {
-      backgroundColor: colors.surface,
-      borderRadius: 12,
-      padding: 16,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      borderWidth: 2,
-      borderColor: isDark ? colors.text : colors.primary,
+      backgroundColor: colors.primary,
+      borderRadius: 16,
+      padding: 20,
+      marginTop: 8,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.3,
+      shadowRadius: 12,
+      elevation: 8,
     },
-    totalRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    totalCardMobile: {
+      paddingVertical: 16,
+      paddingHorizontal: 16,
+    },
+    totalRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    totalRowMobile: {
+      flexDirection: "column",
+      alignItems: "flex-start",
+      gap: 10,
+    },
     totalLabel: {
-      fontSize: 15,
-      fontWeight: "700",
-      color: colors.textSecondary,
-      letterSpacing: 0.5,
+      fontSize: 14,
+      fontWeight: "800",
+      color: "#FFFFFF",
+      letterSpacing: 1,
     },
     totalValor: {
-      fontSize: 26,
-      fontWeight: "bold",
-      color: isDark ? colors.text : colors.primary,
+      fontSize: 28,
+      fontWeight: "900",
+      color: "#FFFFFF",
+    },
+    totalValorMobile: {
+      fontSize: 32,
+      alignSelf: "flex-end",
     },
     footer: {
       borderTopWidth: 1,

@@ -10,13 +10,13 @@ interface InputProps extends TextInputProps {
   leftIcon?: keyof typeof Ionicons.glyphMap;
 }
 
-export default function Input({
+export default React.forwardRef<TextInput, InputProps>(function Input({
   label,
   error,
   isPassword = false,
   leftIcon,
   ...props
-}: InputProps) {
+}, ref) {
   const [showPassword, setShowPassword] = useState(false);
   const { colors } = useTheme();
 
@@ -53,6 +53,7 @@ export default function Input({
           // @ts-ignore
           outlineStyle="none"
           {...props}
+          ref={ref}
         />
         {isPassword && (
           <TouchableOpacity
@@ -72,7 +73,7 @@ export default function Input({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

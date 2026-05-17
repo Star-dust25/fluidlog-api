@@ -19,11 +19,4 @@ public class EntregaVacioRequest {
     @NotNull(message = "La cantidad de vacios entregados es obligatoria")
     @Min(value = 1, message = "La cantidad de vacios entregados debe ser al menos 1")
     private Integer cantidad;
-
-    @Min(value = 0, message = "La cantidad de canje no puede ser negativa")
-    private Integer cantidadCanje;
-
-    private java.math.BigDecimal precioUnitario;
-
-    private java.math.BigDecimal precioEnvase;
 }

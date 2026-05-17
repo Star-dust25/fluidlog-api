@@ -77,7 +77,7 @@ export default function NuevoPrestamoScreen() {
   const [searchProducto, setSearchProducto] = useState("");
   const [productoSeleccionado, setProductoSeleccionado] =
     useState<Producto | null>(null);
-  const [cargandoProductos, setCargandoProductos] = useState(false);
+
   const [allPrestamos, setAllPrestamos] = useState<PrestamoEnvase[]>([]);
 
   const [showToast, setShowToast] = useState(false);
@@ -98,7 +98,7 @@ export default function NuevoPrestamoScreen() {
         Animated.delay(2200),
       ]).start(() => {
         setShowToast(false);
-        router.replace("/(admin)/prestamos-envases" as any);
+        router.back();
       });
     }
   }, [showToast]);
@@ -121,18 +121,16 @@ export default function NuevoPrestamoScreen() {
       limpiarFormulario();
       cargarProductos();
       cargarPrestamos();
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     }, []),
   );
 
   const cargarProductos = async () => {
-    setCargandoProductos(true);
     try {
       const data = await apiClient<Producto[]>(API_ENDPOINTS.PRODUCTOS_ACTIVOS);
       setProductos(data);
     } catch {
       Alert.alert("Error", "No se pudo cargar los productos");
-    } finally {
-      setCargandoProductos(false);
     }
   };
 
@@ -254,10 +252,10 @@ export default function NuevoPrestamoScreen() {
     stockExcedido;
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.replace("/(admin)/prestamos-envases" as any)}
+          onPress={() => router.back()}
           style={styles.backButton}
           disabled={isBlocked}
         >
@@ -421,7 +419,7 @@ export default function NuevoPrestamoScreen() {
                   style={[
                     styles.toggleBtn,
                     tipoMovimiento === "RECIBIMOS_PRESTADO" &&
-                      styles.toggleBtnGreen,
+                    styles.toggleBtnGreen,
                   ]}
                   onPress={() => setTipoMovimiento("RECIBIMOS_PRESTADO")}
                   disabled={isBlocked}
@@ -474,34 +472,20 @@ export default function NuevoPrestamoScreen() {
                     />
                   </TouchableOpacity>
                 </View>
-              ) : cargandoProductos ? (
-                <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.loadingText}>Cargando...</Text>
-                </View>
               ) : (
                 <>
                   <TextInput
                     style={[
                       styles.input,
                       Platform.OS === "web" &&
-                        ({ outlineStyle: "none" } as any),
+                      ({ outlineStyle: "none" } as any),
                     ]}
                     placeholder="Buscar producto..."
                     placeholderTextColor={colors.tabInactive}
                     value={searchProducto}
                     onChangeText={setSearchProducto}
                     editable={!isBlocked}
-                    onFocus={() =>
-                      setTimeout(
-                        () =>
-                          scrollRef.current?.scrollTo({
-                            y: 450,
-                            animated: true,
-                          }),
-                        100,
-                      )
-                    }
+                    onFocus={() => { }}
                   />
                   {searchProducto.trim().length > 0 && (
                     <View style={styles.productDropdown}>
@@ -597,7 +581,7 @@ export default function NuevoPrestamoScreen() {
         <View style={[styles.footerInner, esPC && styles.footerInnerPC]}>
           <TouchableOpacity
             style={styles.btnCancelar}
-            onPress={() => router.replace("/(admin)/prestamos-envases" as any)}
+            onPress={() => router.back()}
             disabled={isBlocked}
           >
             <Text style={styles.btnCancelarText}>Cancelar</Text>
@@ -655,7 +639,7 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
   const actionText = isDark ? c.textOnPrimary : c.primary;
 
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: c.background },
+    container: { flex: 1, backgroundColor: c.surfaceAlt },
     header: {
       flexDirection: "row",
       alignItems: "center",

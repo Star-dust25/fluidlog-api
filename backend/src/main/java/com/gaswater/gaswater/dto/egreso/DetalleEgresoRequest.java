@@ -18,8 +18,7 @@ public class DetalleEgresoRequest {
     @NotNull(message = "El producto es obligatorio")
     private Long productoId;
 
-    // En compra multimarca identifica la marca VACIO origen de esta linea.
-    private Long productoOrigenId;
+
 
     @NotNull(message = "La cantidad es obligatoria")
     @Min(value = 1, message = "La cantidad debe ser al menos 1")

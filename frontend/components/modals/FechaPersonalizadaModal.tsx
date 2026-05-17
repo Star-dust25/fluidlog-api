@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -7,10 +7,13 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
+  Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Button from "@/components/common/Button";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { ThemePalette } from "@/constants/colors";
 
 interface FechaPersonalizadaModalProps {
   visible: boolean;
@@ -23,6 +26,9 @@ export default function FechaPersonalizadaModal({
   onClose,
   onAplicar,
 }: FechaPersonalizadaModalProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
   const [fechaInicio, setFechaInicio] = useState(new Date());
   const [fechaFin, setFechaFin] = useState(new Date());
   const [showInicio, setShowInicio] = useState(false);
@@ -54,15 +60,22 @@ export default function FechaPersonalizadaModal({
       transparent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable
+          style={styles.modalContent}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <Ionicons name="calendar-number" size={24} color="#315762" />
+              <Ionicons
+                name="calendar-number"
+                size={24}
+                color={isDark ? colors.text : colors.primary}
+              />
               <Text style={styles.headerTitle}>Fecha Personalizada</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -81,9 +94,13 @@ export default function FechaPersonalizadaModal({
                     width: "100%",
                     padding: 12,
                     borderRadius: 8,
-                    border: "1px solid #D1D5DB",
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: colors.surfaceAlt,
+                    color: colors.text,
                     fontSize: 16,
                     fontFamily: "inherit",
+                    outline: "none",
+                    colorScheme: isDark ? "dark" : "light",
                   }}
                 />
               ) : (
@@ -95,7 +112,7 @@ export default function FechaPersonalizadaModal({
                     <Ionicons
                       name="calendar-outline"
                       size={20}
-                      color="#315762"
+                      color={isDark ? colors.text : colors.primary}
                     />
                     <Text style={styles.dateButtonText}>
                       {formatearFechaDisplay(fechaInicio)}
@@ -130,9 +147,13 @@ export default function FechaPersonalizadaModal({
                     width: "100%",
                     padding: 12,
                     borderRadius: 8,
-                    border: "1px solid #D1D5DB",
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: colors.surfaceAlt,
+                    color: colors.text,
                     fontSize: 16,
                     fontFamily: "inherit",
+                    outline: "none",
+                    colorScheme: isDark ? "dark" : "light",
                   }}
                 />
               ) : (
@@ -144,7 +165,7 @@ export default function FechaPersonalizadaModal({
                     <Ionicons
                       name="calendar-outline"
                       size={20}
-                      color="#315762"
+                      color={isDark ? colors.text : colors.primary}
                     />
                     <Text style={styles.dateButtonText}>
                       {formatearFechaDisplay(fechaFin)}
@@ -184,85 +205,93 @@ export default function FechaPersonalizadaModal({
               </View>
             </View>
           </View>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "60%",
-    maxWidth: 700,
-    alignSelf: "center",
-    width: "100%",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#111827",
-  },
-  closeButton: {
-    padding: 4,
-  },
-  body: {
-    padding: 16,
-  },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 8,
-  },
-  dateButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 12,
-    backgroundColor: "#F9FAFB",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-  },
-  dateButtonText: {
-    fontSize: 16,
-    color: "#111827",
-    fontWeight: "500",
-  },
-  footer: {
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  buttonRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  buttonWrapper: {
-    flex: 1,
-  },
-});
+const createStyles = (c: ThemePalette, isDark: boolean) =>
+  StyleSheet.create({
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: c.overlay,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 16,
+    },
+    modalContent: {
+      backgroundColor: c.surface,
+      borderRadius: 24,
+      maxHeight: "80%",
+      maxWidth: 450,
+      width: "100%",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.25,
+      shadowRadius: 15,
+      elevation: 10,
+      overflow: "hidden",
+    },
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      padding: 20,
+      borderBottomWidth: 1,
+      borderBottomColor: c.divider,
+    },
+    headerLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "bold",
+      color: c.text,
+    },
+    closeButton: {
+      padding: 4,
+    },
+    body: {
+      padding: 20,
+    },
+    inputGroup: {
+      marginBottom: 24,
+    },
+    label: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: c.textSecondary,
+      marginBottom: 10,
+    },
+    dateButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      borderRadius: 12,
+    },
+    dateButtonText: {
+      fontSize: 16,
+      color: c.text,
+      fontWeight: "500",
+    },
+    footer: {
+      padding: 20,
+      backgroundColor: isDark ? c.surfaceAlt : c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.divider,
+    },
+    buttonRow: {
+      flexDirection: "row",
+      gap: 12,
+    },
+    buttonWrapper: {
+      flex: 1,
+    },
+  });

@@ -110,7 +110,7 @@ export default function EditarEmpleadoScreen() {
     try {
       const data = await apiClient<Empleado[]>(API_ENDPOINTS.EMPLEADOS);
       setEmpleados(data);
-    } catch {}
+    } catch { }
   };
 
   const empleadoNombreDuplicado = useMemo(() => {
@@ -196,7 +196,7 @@ export default function EditarEmpleadoScreen() {
         }),
         Animated.delay(2200),
       ]).start(() => {
-        router.replace("/(admin)/personal" as any);
+        router.back();
       });
     } catch (e: any) {
       Alert.alert("Error", e.message || "No se pudo actualizar el empleado");
@@ -212,7 +212,7 @@ export default function EditarEmpleadoScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => {
-            router.replace("/(admin)/personal" as any);
+            router.back();
           }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
@@ -329,7 +329,7 @@ export default function EditarEmpleadoScreen() {
           <TouchableOpacity
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
             onPress={() => {
-              router.replace("/(admin)/personal" as any);
+              router.back();
             }}
             disabled={isBlocked}
           >

@@ -224,7 +224,7 @@ export default function EditarClienteScreen() {
         }),
         Animated.delay(2200),
       ]).start(() => {
-        router.replace("/(admin)/personal" as any);
+        router.back();
       });
     }
   }, [showToast]);
@@ -236,7 +236,7 @@ export default function EditarClienteScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => {
-            router.replace("/(admin)/personal" as any);
+            router.back();
           }}
           style={[styles.backButton, isBlocked && { opacity: 0.6 }]}
           disabled={isBlocked}
@@ -311,7 +311,7 @@ export default function EditarClienteScreen() {
           <TouchableOpacity
             style={[styles.btnCancelar, isBlocked && { opacity: 0.5 }]}
             onPress={() => {
-              router.replace("/(admin)/personal" as any);
+              router.back();
             }}
             disabled={isBlocked}
           >

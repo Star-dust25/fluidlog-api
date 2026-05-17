@@ -31,6 +31,25 @@ interface DashboardData {
   stockVacio: number;
 }
 
+const formatMontoInteligente = (monto: number): string => {
+  if (monto >= 1000000) {
+    return `S/ ${(monto / 1000000).toFixed(1)}M`;
+  }
+  if (monto >= 10000) {
+    return `S/ ${(monto / 1000).toFixed(1)}K`;
+  }
+  return `S/ ${monto.toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const formatInteligente = (num: number): string => {
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 10000) return `${(num / 1000).toFixed(1)}K`;
+  return num.toLocaleString("es-PE");
+};
+
 export default function AdminDashboard() {
   const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -84,7 +103,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Ingresos Hoy"
-                value={`S/ ${(data?.totalVentasHoy || 0).toFixed(2)}`}
+                value={formatMontoInteligente(data?.totalVentasHoy || 0)}
                 customIcon={<IngresosHoyIcon size={iconSize} color="#FFFFFF" />}
                 color="primary"
                 subtitle="Ventas del día"
@@ -96,7 +115,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Egresos Hoy"
-                value={`S/ ${(data?.totalEgresosHoy || 0).toFixed(2)}`}
+                value={formatMontoInteligente(data?.totalEgresosHoy || 0)}
                 customIcon={<EgresosHoyIcon size={iconSize} color="#FFFFFF" />}
                 color="primary"
                 subtitle="Gastos del día"
@@ -108,7 +127,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Balance del Día"
-                value={`S/ ${(data?.gananciaHoy || 0).toFixed(2)}`}
+                value={formatMontoInteligente(data?.gananciaHoy || 0)}
                 customIcon={<BalanceDiaIcon size={iconSize} color="#FFFFFF" />}
                 color="primary"
                 subtitle="Ingresos − Egresos"
@@ -120,7 +139,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Envases cargados"
-                value={`${data?.stockListoParaVenta || 0}`}
+                value={formatInteligente(data?.stockListoParaVenta || 0)}
                 customIcon={<StockVentaIcon size={iconSize} color="#FFFFFF" />}
                 color="primary"
                 subtitle="Envases llenos"
@@ -132,7 +151,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Envases Vacíos"
-                value={`${data?.stockVacio || 0}`}
+                value={formatInteligente(data?.stockVacio || 0)}
                 customIcon={<PhEmpty size={iconSize} color="#FFFFFF" />}
                 color="primary"
                 subtitle="Envases vacíos en stock"
@@ -144,7 +163,7 @@ export default function AdminDashboard() {
             <View style={esPC ? styles.cardHalf : styles.cardFull}>
               <StatsCard
                 title="Prestamos Pendientes"
-                value={`${data?.envasesPrestados || 0}`}
+                value={formatInteligente(data?.envasesPrestados || 0)}
                 customIcon={
                   <EnvasesPrestadosIcon size={iconSize} color="#FFFFFF" />
                 }

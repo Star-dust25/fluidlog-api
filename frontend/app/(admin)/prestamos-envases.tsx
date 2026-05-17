@@ -20,6 +20,7 @@ import {
   Pressable,
   Animated,
   useWindowDimensions,
+  StatusBar,
 } from "react-native";
 import {
   SafeAreaView,
@@ -343,10 +344,10 @@ export default function PrestamosEnvasesScreen() {
   const totalPaginas = Math.max(1, Math.ceil(prestamosFiltrados.length / 10));
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <SafeAreaView style={styles.container}>
       <View style={styles.screenHeader}>
         <TouchableOpacity
-          onPress={() => router.navigate("/(admin)/productos" as any)}
+          onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -452,62 +453,76 @@ export default function PrestamosEnvasesScreen() {
             style={[
               styles.paginationRowInner,
               esPC && styles.paginationRowInnerPC,
+              !esPC && { flexDirection: "column", gap: 10, alignItems: "center" }
             ]}
           >
-            <TouchableOpacity
-              disabled={paginaPrestamos === 1}
-              onPress={() => setPaginaPrestamos((p) => p - 1)}
-              style={[
-                styles.pageBtn,
-                paginaPrestamos === 1 && styles.pageBtnDisabled,
-              ]}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={16}
-                color={
-                  paginaPrestamos === 1 ? colors.borderStrong : colors.primary
-                }
-              />
-              <Text
+            {!esPC && (
+              <Text style={styles.pageInfo}>
+                Página {paginaPrestamos} de {totalPaginas}
+              </Text>
+            )}
+            <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+              <TouchableOpacity
+                disabled={paginaPrestamos === 1}
+                onPress={() => setPaginaPrestamos((p) => p - 1)}
                 style={[
-                  styles.pageBtnText,
-                  paginaPrestamos === 1 && styles.pageBtnTextDisabled,
+                  styles.pageBtn,
+                  paginaPrestamos === 1 && styles.pageBtnDisabled,
                 ]}
               >
-                Anterior
-              </Text>
-            </TouchableOpacity>
-            <Text style={styles.pageInfo}>
-              Página {paginaPrestamos} de {totalPaginas}
-            </Text>
-            <TouchableOpacity
-              disabled={paginaPrestamos === totalPaginas}
-              onPress={() => setPaginaPrestamos((p) => p + 1)}
-              style={[
-                styles.pageBtn,
-                paginaPrestamos === totalPaginas && styles.pageBtnDisabled,
-              ]}
-            >
-              <Text
+                <Ionicons
+                  name="chevron-back"
+                  size={16}
+                  color={
+                    paginaPrestamos === 1
+                      ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                      : (isDark ? "#FFFFFF" : "#000000")
+                  }
+                />
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    paginaPrestamos === 1 && styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Anterior
+                </Text>
+              </TouchableOpacity>
+
+              {esPC && (
+                <Text style={styles.pageInfo}>
+                  Página {paginaPrestamos} de {totalPaginas}
+                </Text>
+              )}
+
+              <TouchableOpacity
+                disabled={paginaPrestamos === totalPaginas}
+                onPress={() => setPaginaPrestamos((p) => p + 1)}
                 style={[
-                  styles.pageBtnText,
-                  paginaPrestamos === totalPaginas &&
-                  styles.pageBtnTextDisabled,
+                  styles.pageBtn,
+                  paginaPrestamos === totalPaginas && styles.pageBtnDisabled,
                 ]}
               >
-                Siguiente
-              </Text>
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={
-                  paginaPrestamos === totalPaginas
-                    ? colors.borderStrong
-                    : colors.primary
-                }
-              />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    paginaPrestamos === totalPaginas &&
+                    styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Siguiente
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={
+                    paginaPrestamos === totalPaginas
+                      ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                      : (isDark ? "#FFFFFF" : "#000000")
+                  }
+                />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       )}
@@ -516,7 +531,7 @@ export default function PrestamosEnvasesScreen() {
       <Modal
         visible={menuPrestamoVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setMenuPrestamoVisible(false)}
       >
         <Pressable
@@ -525,7 +540,9 @@ export default function PrestamosEnvasesScreen() {
         >
           <Pressable
             style={[styles.prestamoMenuDropdown, {
-              top: Math.min(menuPrestamoPos.y, height - 100),
+              top: Platform.OS === 'web'
+                ? Math.min(menuPrestamoPos.y, height - 100)
+                : Math.min(menuPrestamoPos.y - (StatusBar.currentHeight || 30), height - 100),
               left: Math.min(menuPrestamoPos.x - 160, width - 200),
             }]}
             onPress={() => { }}
@@ -534,7 +551,7 @@ export default function PrestamosEnvasesScreen() {
               style={styles.prestamoMenuDropdownItem}
               onPress={() => {
                 setMenuPrestamoVisible(false);
-                if (menuPrestamoItem) setTimeout(() => marcarDevuelto(menuPrestamoItem), 100);
+                if (menuPrestamoItem) marcarDevuelto(menuPrestamoItem);
               }}
             >
               <Ionicons name="checkmark-circle-outline" size={20} color={colors.success} />
@@ -626,6 +643,7 @@ export default function PrestamosEnvasesScreen() {
                 onPress={() => {
                   setFiltroTab("TODOS");
                   setFiltroMovimiento("AMBOS");
+                  setModalFiltrosVisible(false);
                 }}
               >
                 <Text style={styles.limpiarFiltrosBtnText}>
@@ -710,7 +728,7 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
   const warningText = isDark ? c.textOnPrimary : c.warning;
 
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: c.background },
+    container: { flex: 1, backgroundColor: c.surfaceAlt },
     screenHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -718,6 +736,8 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       paddingHorizontal: 16,
       paddingVertical: 14,
       backgroundColor: c.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
     },
     backButton: { padding: 4 },
     screenHeaderTitle: {
@@ -885,6 +905,8 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       overflow: "hidden",
       padding: 16,
       gap: 10,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.06,
@@ -1049,13 +1071,25 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       paddingVertical: 6,
       paddingHorizontal: 12,
       borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.primary,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    pageBtnDisabled: { borderColor: c.borderStrong },
-    pageBtnText: { fontSize: 13, fontWeight: "600", color: actionText },
-    pageBtnTextDisabled: { color: c.borderStrong },
-    pageInfo: { fontSize: 13, fontWeight: "500", color: textMuted },
+    pageBtnDisabled: {
+      borderColor: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageBtnText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
+    pageBtnTextDisabled: {
+      color: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageInfo: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
     searchRowInner: {
       flexDirection: "row" as const,
       alignItems: "center" as const,

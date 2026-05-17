@@ -12,6 +12,7 @@ import {
   Pressable,
   Platform,
   useWindowDimensions,
+  StatusBar,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { TotalGeneralIcon } from "@/components/ui/custom-icons";
@@ -62,6 +63,23 @@ const limpiarNombre = (nombre: string): string =>
     .join(" ")
     .trim();
 
+const formatMontoInteligente = (monto: number): string => {
+  if (monto >= 1000000) {
+    return `S/ ${(monto / 1000000).toFixed(1)}M`;
+  }
+  if (monto >= 10000) {
+    return `S/ ${(monto / 1000).toFixed(1)}K`;
+  }
+  return `S/ ${monto.toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const formatNumero = (num: number): string => {
+  return num.toLocaleString("es-PE");
+};
+
 const formatearFechaAmigable = (fechaStr: string): string => {
   const meses = [
     "Enero",
@@ -105,7 +123,6 @@ export default function VentasScreen() {
   const [ventaSeleccionada, setVentaSeleccionada] = useState<Venta | null>(
     null,
   );
-  const [detalleModalVisible, setDetalleModalVisible] = useState(false);
   const [isMarcandoPagado, setIsMarcandoPagado] = useState(false);
   const [confirmPagoVisible, setConfirmPagoVisible] = useState(false);
   const [ventaPendientePago, setVentaPendientePago] = useState<Venta | null>(
@@ -143,10 +160,17 @@ export default function VentasScreen() {
     }, []),
   );
 
-  const obtenerFechaLocal = () => {
-    return new Date(
-      new Date().toLocaleString("en-US", { timeZone: "America/Lima" }),
-    );
+  const obtenerFechaStringLima = (offsetDias = 0) => {
+    const now = new Date();
+    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const limaDate = new Date(utcMs - (5 * 3600000));
+    if (offsetDias !== 0) {
+      limaDate.setDate(limaDate.getDate() + offsetDias);
+    }
+    const y = limaDate.getFullYear();
+    const m = String(limaDate.getMonth() + 1).padStart(2, '0');
+    const d = String(limaDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   };
 
   const fetchVentas = async (silencioso = false) => {
@@ -208,8 +232,10 @@ export default function VentasScreen() {
   };
 
   const verDetalleVenta = (venta: Venta) => {
-    setVentaSeleccionada(venta);
-    setDetalleModalVisible(true);
+    router.push({
+      pathname: "/(admin)/detalle-venta",
+      params: { id: venta.id.toString(), tipo: venta.tipoVenta }
+    });
   };
 
   const confirmarPago = (venta: Venta) => {
@@ -253,7 +279,6 @@ export default function VentasScreen() {
       });
       resultTimerRef.current = setTimeout(() => {
         setResultModal((r) => ({ ...r, visible: false }));
-        setDetalleModalVisible(false);
       }, 2000);
     } catch (error: any) {
       setResultModal({
@@ -268,7 +293,6 @@ export default function VentasScreen() {
 
   const confirmarEliminarVenta = (venta: Venta) => {
     setVentaPendienteEliminar(venta);
-    setDetalleModalVisible(false);
     setConfirmDeleteVisible(true);
   };
 
@@ -334,56 +358,34 @@ export default function VentasScreen() {
       setIsEliminandoVenta(false);
     }
   };
-
   const ventasFiltradas = useMemo(() => {
-    const fechaLocal = obtenerFechaLocal();
     return ventas.filter((v) => {
-      const matchCliente = v.clienteNombre
+      const matchCliente = (v.clienteNombre || "")
         .toLowerCase()
         .includes(busqueda.toLowerCase().trim());
       const matchTipo = filtroTipo === "TODAS" || v.tipoVenta === filtroTipo;
       let matchFecha = true;
+
       if (filtroActivo !== "total" && v.fechaVenta) {
-        const fechaVenta = new Date(
-          new Date(v.fechaVenta).toLocaleString("en-US", {
-            timeZone: "America/Lima",
-          }),
-        );
+        const fechaVentaStr = v.fechaVenta.split("T")[0];
+
         if (filtroActivo === "hoy") {
-          const hoy = new Date(
-            fechaLocal.getFullYear(),
-            fechaLocal.getMonth(),
-            fechaLocal.getDate(),
-          );
-          const manana = new Date(hoy);
-          manana.setDate(hoy.getDate() + 1);
-          matchFecha = fechaVenta >= hoy && fechaVenta < manana;
+          matchFecha = fechaVentaStr === obtenerFechaStringLima();
         } else if (filtroActivo === "ayer") {
-          const ayer = new Date(
-            fechaLocal.getFullYear(),
-            fechaLocal.getMonth(),
-            fechaLocal.getDate() - 1,
-          );
-          const hoy = new Date(
-            fechaLocal.getFullYear(),
-            fechaLocal.getMonth(),
-            fechaLocal.getDate(),
-          );
-          matchFecha = fechaVenta >= ayer && fechaVenta < hoy;
+          matchFecha = fechaVentaStr === obtenerFechaStringLima(-1);
         } else if (
           filtroActivo === "personalizado" &&
           fechaPersonalizada.inicio &&
           fechaPersonalizada.fin
         ) {
-          const inicio = new Date(fechaPersonalizada.inicio + "T00:00:00");
-          const fin = new Date(fechaPersonalizada.fin + "T23:59:59");
-          matchFecha = fechaVenta >= inicio && fechaVenta <= fin;
+          matchFecha =
+            fechaVentaStr >= fechaPersonalizada.inicio &&
+            fechaVentaStr <= fechaPersonalizada.fin;
         }
       }
       return matchCliente && matchTipo && matchFecha;
     });
   }, [ventas, busqueda, filtroTipo, filtroActivo, fechaPersonalizada]);
-
   const totalFiltrado = useMemo(
     () =>
       ventasFiltradas.reduce(
@@ -392,7 +394,6 @@ export default function VentasScreen() {
       ),
     [ventasFiltradas],
   );
-
   const totalPages = Math.ceil(ventasFiltradas.length / PAGE_SIZE);
   const ventasPaginadas = useMemo(
     () =>
@@ -501,7 +502,7 @@ export default function VentasScreen() {
         }
       >
         <ResponsiveWrapper maxWidth={1000}>
-          <View style={styles.totalGeneralContainer}>
+          <View style={[styles.totalGeneralContainer, !esPC && styles.totalGeneralContainerMovil]}>
             <View style={styles.totalGeneralContent}>
               <TotalGeneralIcon size={22} color={highlightColor} />
               <Text
@@ -514,8 +515,12 @@ export default function VentasScreen() {
                 CONTABILIZADO
               </Text>
             </View>
-            <Text style={[styles.totalGeneralValor, esPC && { fontSize: 32 }]}>
-              S/ {totalFiltrado.toFixed(2)}
+            <Text
+              style={[styles.totalGeneralValor, esPC && { fontSize: 32 }, !esPC && styles.totalGeneralValorMovil]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {formatMontoInteligente(totalFiltrado)}
             </Text>
           </View>
 
@@ -610,7 +615,7 @@ export default function VentasScreen() {
                         <Text
                           style={[styles.cardTotal, esPC && { fontSize: 22 }]}
                         >
-                          S/ {venta.total.toFixed(2)}
+                          {formatMontoInteligente(venta.total)}
                         </Text>
                       </View>
                     </View>
@@ -624,67 +629,78 @@ export default function VentasScreen() {
         {totalPages > 1 && (
           <View style={styles.paginationContainer}>
             <View
-              style={[styles.paginationInner, esPC && styles.paginationInnerPC]}
+              style={[
+                styles.paginationInner,
+                esPC && styles.paginationInnerPC,
+                !esPC && { flexDirection: "column", gap: 10, alignItems: "center" }
+              ]}
             >
-              <TouchableOpacity
-                disabled={currentPage === 1}
-                onPress={() => setCurrentPage((p) => p - 1)}
-                style={[
-                  styles.pageBtn,
-                  currentPage === 1 && styles.pageBtnDisabled,
-                ]}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={16}
-                  color={
-                    currentPage === 1
-                      ? colors.borderStrong
-                      : isDark
-                        ? colors.textOnPrimary
-                        : colors.primary
-                  }
-                />
-                <Text
+              {!esPC && (
+                <Text style={styles.pageInfo}>
+                  Página {currentPage} de {totalPages}
+                </Text>
+              )}
+              <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+                <TouchableOpacity
+                  disabled={currentPage === 1}
+                  onPress={() => setCurrentPage((p) => p - 1)}
                   style={[
-                    styles.pageBtnText,
-                    currentPage === 1 && styles.pageBtnTextDisabled,
+                    styles.pageBtn,
+                    currentPage === 1 && styles.pageBtnDisabled,
                   ]}
                 >
-                  Anterior
-                </Text>
-              </TouchableOpacity>
-              <Text style={styles.pageInfo}>
-                Página {currentPage} de {totalPages}
-              </Text>
-              <TouchableOpacity
-                disabled={currentPage === totalPages}
-                onPress={() => setCurrentPage((p) => p + 1)}
-                style={[
-                  styles.pageBtn,
-                  currentPage === totalPages && styles.pageBtnDisabled,
-                ]}
-              >
-                <Text
+                  <Ionicons
+                    name="chevron-back"
+                    size={16}
+                    color={
+                      currentPage === 1
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      currentPage === 1 && styles.pageBtnTextDisabled,
+                    ]}
+                  >
+                    Anterior
+                  </Text>
+                </TouchableOpacity>
+
+                {esPC && (
+                  <Text style={styles.pageInfo}>
+                    Página {currentPage} de {totalPages}
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  disabled={currentPage === totalPages}
+                  onPress={() => setCurrentPage((p) => p + 1)}
                   style={[
-                    styles.pageBtnText,
-                    currentPage === totalPages && styles.pageBtnTextDisabled,
+                    styles.pageBtn,
+                    currentPage === totalPages && styles.pageBtnDisabled,
                   ]}
                 >
-                  Siguiente
-                </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={
-                    currentPage === totalPages
-                      ? colors.borderStrong
-                      : isDark
-                        ? colors.textOnPrimary
-                        : colors.primary
-                  }
-                />
-              </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      currentPage === totalPages && styles.pageBtnTextDisabled,
+                    ]}
+                  >
+                    Siguiente
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={
+                      currentPage === totalPages
+                        ? (isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)")
+                        : (isDark ? "#FFFFFF" : "#000000")
+                    }
+                  />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
@@ -707,7 +723,7 @@ export default function VentasScreen() {
       <Modal
         visible={menuVentaVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setMenuVentaVisible(false)}
       >
         <Pressable
@@ -716,7 +732,9 @@ export default function VentasScreen() {
         >
           <Pressable
             style={[styles.ventaMenuDropdown, {
-              top: Math.min(menuVentaPos.y, height - 140),
+              top: Platform.OS === 'web'
+                ? Math.min(menuVentaPos.y, height - 140)
+                : Math.min(menuVentaPos.y - (StatusBar.currentHeight || 30), height - 140),
               left: Math.min(menuVentaPos.x - 140, width - 180),
             }]}
             onPress={() => {}}
@@ -725,7 +743,7 @@ export default function VentasScreen() {
               style={styles.ventaMenuDropdownItem}
               onPress={() => {
                 setMenuVentaVisible(false);
-                if (menuVentaItem) setTimeout(() => verDetalleVenta(menuVentaItem), 100);
+                if (menuVentaItem) verDetalleVenta(menuVentaItem);
               }}
             >
               <Ionicons name="eye-outline" size={20} color={colors.text} />
@@ -735,239 +753,12 @@ export default function VentasScreen() {
               style={styles.ventaMenuDropdownItem}
               onPress={() => {
                 setMenuVentaVisible(false);
-                if (menuVentaItem) setTimeout(() => confirmarEliminarVenta(menuVentaItem), 100);
+                if (menuVentaItem) confirmarEliminarVenta(menuVentaItem);
               }}
             >
               <Ionicons name="trash-outline" size={20} color={colors.error} />
               <Text style={[styles.ventaMenuDropdownText, { color: colors.error }]}>Eliminar</Text>
             </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* Modal Detalle Venta */}
-      <Modal
-        visible={detalleModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setDetalleModalVisible(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setDetalleModalVisible(false)}
-        >
-          <Pressable onPress={() => { }} style={styles.detalleModalContainer}>
-            <View style={styles.detalleHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.detalleClienteNombre} numberOfLines={1}>
-                  {ventaSeleccionada
-                    ? limpiarNombre(ventaSeleccionada.clienteNombre)
-                    : ""}
-                </Text>
-                <Text style={styles.detalleMetaText}>
-                  {ventaSeleccionada
-                    ? new Date(ventaSeleccionada.fechaVenta).toLocaleString(
-                      "es-PE",
-                      {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      },
-                    )
-                    : ""}
-                </Text>
-                {ventaSeleccionada?.usuarioNombre ? (
-                  <Text style={styles.detalleMetaText}>
-                    Vendedor: {ventaSeleccionada.usuarioNombre}
-                  </Text>
-                ) : null}
-              </View>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-              >
-                {ventaSeleccionada && (
-                  <View
-                    style={[
-                      styles.detalleTipoBadge,
-                      ventaSeleccionada.tipoVenta === "CONTADO"
-                        ? styles.detalleTipoBadgeContado
-                        : styles.detalleTipoBadgeCredito,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.detalleTipoBadgeText,
-                        ventaSeleccionada.tipoVenta === "CONTADO"
-                          ? styles.detalleTipoBadgeTextContado
-                          : styles.detalleTipoBadgeTextCredito,
-                      ]}
-                    >
-                      {ventaSeleccionada.tipoVenta === "CONTADO"
-                        ? "Contado"
-                        : "Crédito"}
-                    </Text>
-                  </View>
-                )}
-                <TouchableOpacity onPress={() => setDetalleModalVisible(false)}>
-                  <Ionicons name="close" size={26} color={colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {ventaSeleccionada && (
-              <ScrollView
-                style={styles.detalleScrollView}
-                contentContainerStyle={styles.detalleScrollContent}
-                showsVerticalScrollIndicator={false}
-              >
-                <Text style={styles.detalleSeccionLabel}>PRODUCTOS</Text>
-                {ventaSeleccionada.detalles.map((detalle, index) => {
-                  const precioEnvaseUnit = detalle.precioEnvaseAplicado ?? 0;
-                  const envaseGratis =
-                    detalle.canje === true || precioEnvaseUnit === 0;
-                  const costoGas = detalle.precioUnitario * detalle.cantidad;
-                  const costoEnvase = envaseGratis
-                    ? 0
-                    : precioEnvaseUnit * detalle.cantidad;
-                  return (
-                    <View key={detalle.id} style={styles.ticketItem}>
-                      <Text style={styles.ticketProductoNombre}>
-                        {detalle.productoNombre}
-                      </Text>
-                      <View style={styles.ticketPrecioRow}>
-                        <Text style={styles.ticketQtyPrecio}>
-                          {detalle.cantidad} × S/{" "}
-                          {detalle.precioUnitario.toFixed(2)}
-                        </Text>
-                        <Text style={styles.ticketSubtotal}>
-                          S/ {costoGas.toFixed(2)}
-                        </Text>
-                      </View>
-                      {!envaseGratis && costoEnvase > 0 && (
-                        <View style={styles.ticketPrecioRow}>
-                          <Text
-                            style={[
-                              styles.ticketQtyPrecio,
-                              { color: colors.warning },
-                            ]}
-                          >
-                            Sin envase (+S/ {precioEnvaseUnit.toFixed(2)} ×{" "}
-                            {detalle.cantidad})
-                          </Text>
-                          <Text
-                            style={[
-                              styles.ticketSubtotal,
-                              { color: colors.warning },
-                            ]}
-                          >
-                            +S/ {costoEnvase.toFixed(2)}
-                          </Text>
-                        </View>
-                      )}
-                      {detalle.canje ? (
-                        <View style={styles.envaseEntregadoRow}>
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={14}
-                            color={colors.success}
-                          />
-                          <Text style={styles.envaseEntregadoText}>
-                            Envase entregado
-                          </Text>
-                        </View>
-                      ) : (
-                        <View style={styles.envaseNoRow}>
-                          <Ionicons
-                            name="alert-circle"
-                            size={14}
-                            color={colors.warning}
-                          />
-                          <Text style={styles.envaseNoText}>Sin envase</Text>
-                        </View>
-                      )}
-                      {index < ventaSeleccionada.detalles.length - 1 && (
-                        <View style={styles.ticketItemSeparator} />
-                      )}
-                    </View>
-                  );
-                })}
-                {ventaSeleccionada.tipoVenta === "CREDITO" &&
-                  ventaSeleccionada.fechaVencimiento && (
-                    <View style={styles.vencimientoRow}>
-                      <Ionicons
-                        name="calendar-outline"
-                        size={14}
-                        color={
-                          ventaSeleccionada.estado === "PAGADO"
-                            ? colors.success
-                            : colors.error
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.vencimientoText,
-                          ventaSeleccionada.estado === "PAGADO"
-                            ? styles.vencimientoPagado
-                            : styles.vencimientoVencido,
-                        ]}
-                      >
-                        Vence:{" "}
-                        {formatearFechaAmigable(
-                          ventaSeleccionada.fechaVencimiento,
-                        )}
-                      </Text>
-                    </View>
-                  )}
-              </ScrollView>
-            )}
-
-            {ventaSeleccionada && (
-              <View style={styles.ticketTotalStickyFooter}>
-                <View style={styles.ticketTotalRow}>
-                  <Text style={styles.ticketTotalLabel}>TOTAL</Text>
-                  <Text style={styles.ticketTotalValor}>
-                    S/ {ventaSeleccionada.total.toFixed(2)}
-                  </Text>
-                </View>
-              </View>
-            )}
-
-            <View style={styles.detalleFooter}>
-              {ventaSeleccionada?.tipoVenta === "CREDITO" &&
-                (ventaSeleccionada.estado === "PENDIENTE" ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.detallePagarBtn,
-                      isMarcandoPagado && { opacity: 0.7 },
-                    ]}
-                    onPress={() => confirmarPago(ventaSeleccionada)}
-                    disabled={isMarcandoPagado}
-                    activeOpacity={0.8}
-                  >
-                    {isMarcandoPagado ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={colors.textOnPrimary}
-                      />
-                    ) : (
-                      <Text style={styles.detallePagarText}>
-                        Marcar como Pagado
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                ) : ventaSeleccionada.estado === "PAGADO" ? (
-                  <View style={styles.pagadoBadge}>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={18}
-                      color={colors.success}
-                    />
-                    <Text style={styles.pagadoBadgeText}>Pago Completado</Text>
-                  </View>
-                ) : null)}
-            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -979,7 +770,6 @@ export default function VentasScreen() {
         animationType="none"
         onRequestClose={() => {
           if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
-          if (resultModal.tipo === "success") setDetalleModalVisible(false);
           setResultModal((r) => ({ ...r, visible: false }));
         }}
       >
@@ -1002,8 +792,6 @@ export default function VentasScreen() {
               onPress={() => {
                 if (resultTimerRef.current)
                   clearTimeout(resultTimerRef.current);
-                if (resultModal.tipo === "success")
-                  setDetalleModalVisible(false);
                 setResultModal((r) => ({ ...r, visible: false }));
               }}
               activeOpacity={0.8}
@@ -1349,21 +1137,37 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       borderWidth: 2,
       borderColor: highlightColor,
     },
+    totalGeneralContainerMovil: {
+      flexDirection: "column",
+      alignItems: "flex-start",
+      gap: 12,
+    },
     totalGeneralContent: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
+      flex: 1,
     },
     totalGeneralLabel: {
       fontSize: 13,
       fontWeight: "bold",
       color: highlightColor,
       letterSpacing: 0.5,
+      flexShrink: 1,
     },
     totalGeneralValor: {
       fontSize: 22,
       fontWeight: "bold",
       color: highlightColor,
+      marginLeft: 8,
+      textAlign: "right",
+      minWidth: 80,
+    },
+    totalGeneralValorMovil: {
+      textAlign: "left",
+      marginLeft: 32,
+      fontSize: 30,
+      marginTop: -4,
     },
     listaContainer: {
       paddingHorizontal: 16,
@@ -1383,8 +1187,8 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       borderRadius: 14,
       padding: 14,
       marginBottom: 2,
-      borderWidth: 1,
-      borderColor: c.borderStrong,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.06,
@@ -1617,16 +1421,28 @@ const createStyles = (c: ThemePalette, isDark: boolean) => {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      paddingVertical: 10,
-      paddingHorizontal: 26,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
       borderRadius: 8,
-      borderWidth: 1,
-      borderColor: actionText,
+      borderWidth: 1.5,
+      borderColor: isDark ? "#FFFFFF" : "#000000",
     },
-    pageBtnDisabled: { borderColor: c.borderStrong },
-    pageBtnText: { fontSize: 13, fontWeight: "600", color: actionText },
-    pageBtnTextDisabled: { color: c.borderStrong },
-    pageInfo: { fontSize: 13, fontWeight: "500", color: textMuted },
+    pageBtnDisabled: {
+      borderColor: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageBtnText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
+    pageBtnTextDisabled: {
+      color: isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(0, 0, 0, 0.3)",
+    },
+    pageInfo: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: isDark ? "#FFFFFF" : "#000000",
+    },
     confirmOverlay: {
       flex: 1,
       backgroundColor: c.overlay,
