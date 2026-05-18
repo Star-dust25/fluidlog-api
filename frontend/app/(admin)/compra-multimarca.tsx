@@ -75,6 +75,19 @@ const TIPO_OPTIONS: Array<{ value: TipoCompra; label: string }> = [
   { value: "BALON_GAS", label: "Balones de Gas" },
 ];
 
+const formatNumero = (num: number): string => {
+  if (isNaN(num)) return "0";
+  return num.toLocaleString("en-US");
+};
+
+const formatMonto = (monto: number): string => {
+  if (isNaN(monto)) return "0.00";
+  return monto.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+};
+
 const limpiarNombre = (nombre: string): string =>
   nombre
     .split(" ")
@@ -1074,7 +1087,7 @@ export default function CompraMultimarcaScreen() {
                         <Text style={styles.dropdownText}>{p.nombre}</Text>
                         <Text style={styles.dropdownSub}>
                           Tipo: {p.tipo === "BIDON_AGUA" ? "Bidón" : "Balón"} ·
-                          Vacíos: {p.stockActual}
+                          Vacíos: {formatNumero(p.stockActual)}
                         </Text>
                       </View>
                       <Ionicons
@@ -1099,7 +1112,7 @@ export default function CompraMultimarcaScreen() {
                         </Text>
                         <Text style={styles.carritoStock}>
                           {e.productoTipo === "BIDON_AGUA" ? "Bidón" : "Balón"}{" "}
-                          · Stock vacíos: {e.stockDisponible}
+                          · Stock vacíos: {formatNumero(e.stockDisponible)}
                         </Text>
                       </View>
                       <TouchableOpacity
@@ -1165,7 +1178,7 @@ export default function CompraMultimarcaScreen() {
                       <View style={styles.subtotalBox}>
                         <Text style={styles.subtotalLabel}>Máx. disponible</Text>
                         <Text style={[styles.subtotalValor, { color: e.cantidad > e.stockDisponible ? colors.error : (isDark ? "#FFFFFF" : colors.success) }]}>
-                          {e.cantidad}/{e.stockDisponible}
+                          {formatNumero(e.cantidad)}/{formatNumero(e.stockDisponible)}
                         </Text>
                       </View>
                     </View>
@@ -1280,7 +1293,7 @@ export default function CompraMultimarcaScreen() {
                     fontWeight: "800",
                     color: totalCanjeado <= totalEntregado ? (isDark ? "#FFFFFF" : colors.success) : "#F59E0B",
                   }}>
-                    {totalCanjeado}/{totalEntregado}
+                    {formatNumero(totalCanjeado)}/{formatNumero(totalEntregado)}
                   </Text>
                 </View>
               </View>
@@ -1299,7 +1312,7 @@ export default function CompraMultimarcaScreen() {
                               {limpiarNombre(item.productoNombre)}
                             </Text>
                             <Text style={styles.carritoStock}>
-                              Carga disponible: {item.stockCarga}
+                              Carga disponible: {formatNumero(item.stockCarga)}
                             </Text>
                           </View>
                           <TouchableOpacity
@@ -1392,7 +1405,7 @@ export default function CompraMultimarcaScreen() {
                           <View style={styles.subtotalBox}>
                             <Text style={styles.subtotalLabel}>Subtotal prod.</Text>
                             <Text style={styles.subtotalValor}>
-                              S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
+                              S/ {formatMonto(item.precioUnitario * item.cantidad)}
                             </Text>
                           </View>
                         </View>
@@ -1445,7 +1458,7 @@ export default function CompraMultimarcaScreen() {
                             </Text>
                             {item.usarCanje && item.cantidadSinCanje === 0 ? (
                               <Text style={styles.envasePrecioTachado}>
-                                S/ {item.precioEnvase > 0 ? item.precioEnvase.toFixed(2) : "0.00"}
+                                S/ {formatMonto(item.precioEnvase)}
                               </Text>
                             ) : (
                               <View style={[
@@ -1503,37 +1516,41 @@ export default function CompraMultimarcaScreen() {
 
                           {item.usarCanje && (
                             <View style={styles.canjeSelectorRow}>
-                              <Text style={styles.canjeSelectorLabel}>Balones a canjear:</Text>
-                              <View style={styles.cantidadRowCompact}>
-                                <TouchableOpacity
-                                  style={[
-                                    styles.cantidadBtnCompact,
-                                    (isBlocked || item.cantidadCanje <= 1) && { opacity: 0.4 }
-                                  ]}
-                                  onPress={() => cambiarCantidadCanje(item.productoId, -1)}
-                                  disabled={isBlocked || item.cantidadCanje <= 1}
-                                >
-                                  <Ionicons name="remove" size={14} color={colors.text} />
-                                </TouchableOpacity>
-                                <Text style={styles.cantidadValorCompact}>{item.cantidadCanje}</Text>
-                                <TouchableOpacity
-                                  style={[
-                                    styles.cantidadBtnCompact,
-                                    (isBlocked || item.cantidadCanje >= item.cantidad || creditosDisponiblesPorTipo(item.productoTipo, item.productoId) <= 0) && { opacity: 0.4 }
-                                  ]}
-                                  onPress={() => cambiarCantidadCanje(item.productoId, 1)}
-                                  disabled={
-                                    isBlocked ||
-                                    item.cantidadCanje >= item.cantidad ||
-                                    creditosDisponiblesPorTipo(item.productoTipo, item.productoId) <= 0
-                                  }
-                                >
-                                  <Ionicons name="add" size={14} color={colors.text} />
-                                </TouchableOpacity>
-                              </View>
-                              <Text style={styles.canjeSelectorRestante}>
-                                (Disponibles: {creditosDisponiblesPorTipo(item.productoTipo, item.productoId)})
+                              <Text style={styles.canjeSelectorLabel}>
+                                {item.productoTipo === "BIDON_AGUA" ? "Bidones" : "Balones"} a canjear:
                               </Text>
+                              <View style={{ alignItems: "flex-end", gap: 2 }}>
+                                <View style={styles.cantidadRowCompact}>
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.cantidadBtnCompact,
+                                      (isBlocked || item.cantidadCanje <= 1) && { opacity: 0.4 }
+                                    ]}
+                                    onPress={() => cambiarCantidadCanje(item.productoId, -1)}
+                                    disabled={isBlocked || item.cantidadCanje <= 1}
+                                  >
+                                    <Ionicons name="remove" size={14} color={colors.text} />
+                                  </TouchableOpacity>
+                                  <Text style={styles.cantidadValorCompact}>{formatNumero(item.cantidadCanje)}</Text>
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.cantidadBtnCompact,
+                                      (isBlocked || item.cantidadCanje >= item.cantidad || creditosDisponiblesPorTipo(item.productoTipo, item.productoId) <= 0) && { opacity: 0.4 }
+                                    ]}
+                                    onPress={() => cambiarCantidadCanje(item.productoId, 1)}
+                                    disabled={
+                                      isBlocked ||
+                                      item.cantidadCanje >= item.cantidad ||
+                                      creditosDisponiblesPorTipo(item.productoTipo, item.productoId) <= 0
+                                    }
+                                  >
+                                    <Ionicons name="add" size={14} color={colors.text} />
+                                  </TouchableOpacity>
+                                </View>
+                                <Text style={styles.canjeSelectorRestante}>
+                                  (Disponibles: {formatNumero(creditosDisponiblesPorTipo(item.productoTipo, item.productoId))})
+                                </Text>
+                              </View>
                             </View>
                           )}
                         </View>
@@ -1542,16 +1559,16 @@ export default function CompraMultimarcaScreen() {
                         <View style={styles.priceSummary}>
                           <View style={styles.priceSummaryRow}>
                             <Text style={styles.priceSummaryLabel}>
-                              Producto × {item.cantidad}
+                              Producto × {formatNumero(item.cantidad)}
                             </Text>
                             <Text style={styles.priceSummaryValue}>
-                              S/ {(item.precioUnitario * item.cantidad).toFixed(2)}
+                              S/ {formatMonto(item.precioUnitario * item.cantidad)}
                             </Text>
                           </View>
                           {item.cantidadCanje > 0 ? (
                             <View style={styles.priceSummaryRow}>
                               <Text style={styles.priceSummaryLabelCanje}>
-                                Depósito de envase (canjeado × {item.cantidadCanje})
+                                Depósito de envase (canjeado × {formatNumero(item.cantidadCanje)})
                               </Text>
                               <Text style={styles.priceSummaryValueCanje}>S/ 0.00</Text>
                             </View>
@@ -1559,10 +1576,10 @@ export default function CompraMultimarcaScreen() {
                           {item.cantidadSinCanje > 0 && item.precioEnvase > 0 ? (
                             <View style={styles.priceSummaryRow}>
                               <Text style={styles.priceSummaryLabelAmber}>
-                                + Depósito × {item.cantidadSinCanje}
+                                + Depósito × {formatNumero(item.cantidadSinCanje)}
                               </Text>
                               <Text style={styles.priceSummaryValueAmber}>
-                                S/ {(item.precioEnvase * item.cantidadSinCanje).toFixed(2)}
+                                S/ {formatMonto(item.precioEnvase * item.cantidadSinCanje)}
                               </Text>
                             </View>
                           ) : null}
@@ -1570,7 +1587,7 @@ export default function CompraMultimarcaScreen() {
                           <View style={styles.priceSummaryRow}>
                             <Text style={styles.priceSummaryTotal}>Total ítem</Text>
                             <Text style={styles.priceSummaryTotalVal}>
-                              S/ {(item.precioUnitario * item.cantidad + item.precioEnvase * item.cantidadSinCanje).toFixed(2)}
+                              S/ {formatMonto(item.precioUnitario * item.cantidad + item.precioEnvase * item.cantidadSinCanje)}
                             </Text>
                           </View>
                         </View>
@@ -1581,15 +1598,15 @@ export default function CompraMultimarcaScreen() {
                       <Text style={styles.priceSummarySectionTitle}>Resumen por recibir</Text>
                       {carrito.map((c) => (
                         <View key={`recibir-${c.productoId}`} style={styles.priceSummaryRow}>
-                          <Text style={styles.priceSummaryLabel}>{limpiarNombre(c.productoNombre)} × {c.cantidad}</Text>
+                          <Text style={styles.priceSummaryLabel}>{limpiarNombre(c.productoNombre)} × {formatNumero(c.cantidad)}</Text>
                           <Text style={styles.priceSummaryValue}>
-                            S/ {(c.precioUnitario * c.cantidad + c.precioEnvase * c.cantidadSinCanje).toFixed(2)}
+                            S/ {formatMonto(c.precioUnitario * c.cantidad + c.precioEnvase * c.cantidadSinCanje)}
                           </Text>
                         </View>
                       ))}
                       {totalRecibido > totalEntregado && (
                         <Text style={{ fontSize: 11, color: "#F59E0B", fontWeight: "600", marginTop: 4 }}>
-                          ⚠ {totalRecibido - totalEntregado} unidad(es) extra sin canje — se cobrará el envase.
+                          ⚠ {formatNumero(totalRecibido - totalEntregado)} unidad(es) extra sin canje — se cobrará el envase.
                         </Text>
                       )}
                     </View>
@@ -1604,7 +1621,7 @@ export default function CompraMultimarcaScreen() {
               <View style={styles.totalCard}>
                 <Text style={styles.totalLabel}>TOTAL COMPRA</Text>
                 <Text style={styles.totalValor}>
-                  S/ {totalCompra.toFixed(2)}
+                  S/ {formatMonto(totalCompra)}
                 </Text>
               </View>
             </View>
