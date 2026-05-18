@@ -4,10 +4,12 @@ import com.gaswater.gaswater.dto.auth.AuthResponse;
 import com.gaswater.gaswater.dto.auth.LoginRequest;
 import com.gaswater.gaswater.dto.auth.RegisterRequest;
 import com.gaswater.gaswater.entity.Admin;
+import com.gaswater.gaswater.entity.Empresa;
 import com.gaswater.gaswater.entity.Empleado;
 import com.gaswater.gaswater.entity.Persona;
 import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.entity.enums.Rol;
+import com.gaswater.gaswater.repository.EmpresaRepository;
 import com.gaswater.gaswater.repository.UsuarioRepository;
 import com.gaswater.gaswater.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UsuarioRepository usuarioRepository;
+    private final EmpresaRepository empresaRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
@@ -33,9 +36,29 @@ public class AuthService {
             throw new IllegalArgumentException("El username ya existe");
         }
 
+        Empresa empresa;
+        if (request.getRol() == Rol.ADMIN) {
+            String nombreEmpresa = request.getEmpresaNombre();
+            if (nombreEmpresa == null || nombreEmpresa.isBlank()) {
+                nombreEmpresa = "Empresa de " + request.getNombres() + " " + request.getApellidoPaterno();
+            }
+            empresa = empresaRepository.save(Empresa.builder()
+                    .nombre(nombreEmpresa.trim())
+                    .activo(true)
+                    .build());
+        } else {
+            if (request.getEmpresaId() == null) {
+                throw new IllegalArgumentException("Debe indicar la empresaId para registrar un empleado");
+            }
+            empresa = empresaRepository.findById(request.getEmpresaId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Empresa no encontrada con id: " + request.getEmpresaId()));
+        }
+
         Persona persona;
         if (request.getRol() == Rol.ADMIN) {
             persona = Admin.builder()
+                    .empresa(empresa)
                     .nombres(request.getNombres())
                     .apellidoPaterno(request.getApellidoPaterno())
                     .apellidoMaterno(request.getApellidoMaterno())
@@ -47,6 +70,7 @@ public class AuthService {
                     .build();
         } else {
             persona = Empleado.builder()
+                    .empresa(empresa)
                     .nombres(request.getNombres())
                     .apellidoPaterno(request.getApellidoPaterno())
                     .apellidoMaterno(request.getApellidoMaterno())
@@ -63,6 +87,7 @@ public class AuthService {
                 .username(request.getUsername())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .rol(request.getRol())
+                .empresa(empresa)
                 .persona(persona)
                 .activo(true)
                 .build();
@@ -97,6 +122,7 @@ public class AuthService {
                 .rol(usuario.getRol())
                 .personaId(usuario.getPersona().getId())
                 .nombreCompleto(usuario.getPersona().getNombreCompleto())
+                .empresaId(usuario.getEmpresa().getId())
                 .build();
     }
 }

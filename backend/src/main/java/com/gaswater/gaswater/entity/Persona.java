@@ -23,6 +23,11 @@ public abstract class Persona {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
+
     @Pattern(regexp = "\\d{8}", message = "El DNI debe tener 8 dígitos")
     @Column(unique = true, length = 8)
     private String dni;

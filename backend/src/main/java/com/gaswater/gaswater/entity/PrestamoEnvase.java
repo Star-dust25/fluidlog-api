@@ -13,7 +13,6 @@ import lombok.*;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 
-
 @Entity
 @Table(name = "prestamos_envase")
 @Getter
@@ -29,6 +28,11 @@ public class PrestamoEnvase {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
 
     @NotNull(message = "El tipo de entidad es obligatorio")
     @Enumerated(EnumType.STRING)

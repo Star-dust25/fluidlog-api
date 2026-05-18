@@ -42,6 +42,11 @@ public class Usuario implements UserDetails {
     @Column(nullable = false, length = 20)
     private Rol rol;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
+
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @JoinColumn(name = "persona_id", nullable = false, unique = true)
     private Persona persona;

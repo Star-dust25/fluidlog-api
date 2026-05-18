@@ -4,10 +4,13 @@ import com.gaswater.gaswater.dto.producto.ProductoRequest;
 import com.gaswater.gaswater.dto.producto.ProductoUpdateRequest;
 import com.gaswater.gaswater.dto.producto.ProductoResponse;
 import com.gaswater.gaswater.entity.Producto;
+import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.entity.enums.EstadoProducto;
 import com.gaswater.gaswater.entity.enums.TipoProducto;
 import com.gaswater.gaswater.repository.ProductoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
@@ -24,13 +27,17 @@ public class ProductoService {
 
     @Transactional
     public List<ProductoResponse> crear(ProductoRequest request) {
+        Long empresaId = getEmpresaId();
         String nombre = request.getNombre().trim();
 
-        if (productoRepository.existsByNombreIgnoreCaseAndTipoAndActivoTrue(nombre, request.getTipo())) {
+        if (productoRepository.existsByNombreIgnoreCaseAndTipoAndActivoTrueAndEmpresaId(
+                nombre, request.getTipo(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un producto registrado con esta marca y tipo");
         }
 
+        Usuario usuario = getUsuarioActual();
         Producto productoCarga = Producto.builder()
+                .empresa(usuario.getEmpresa())
                 .nombre(nombre)
                 .descripcion(request.getDescripcion())
                 .precio(request.getPrecio())
@@ -46,6 +53,7 @@ public class ProductoService {
                 : 0;
 
         Producto productoVacio = Producto.builder()
+                .empresa(usuario.getEmpresa())
                 .nombre(nombre)
                 .descripcion(request.getDescripcion())
                 .precio(request.getPrecio())
@@ -66,14 +74,16 @@ public class ProductoService {
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerTodos() {
-        return productoRepository.findAll().stream()
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerActivos() {
-        return productoRepository.findByActivoTrue().stream()
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByActivoTrueAndEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -90,7 +100,8 @@ public class ProductoService {
         LocalDateTime inicioDateTime = inicio.atStartOfDay();
         LocalDateTime finDateTime = fin.atTime(LocalTime.MAX);
 
-        return productoRepository.findByActivoTrueAndFechaIngresoBetween(inicioDateTime, finDateTime)
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByActivoTrueAndFechaIngresoBetween(inicioDateTime, finDateTime, empresaId)
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
@@ -98,21 +109,24 @@ public class ProductoService {
 
     @Transactional(readOnly = true)
     public List<ProductoResponse> obtenerPorTipo(TipoProducto tipo) {
-        return productoRepository.findByTipoAndActivoTrue(tipo).stream()
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByTipoAndActivoTrueAndEmpresaId(tipo, empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public Integer obtenerStockPorTipo(TipoProducto tipo) {
-        return productoRepository.findByTipoAndActivoTrue(tipo).stream()
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByTipoAndActivoTrueAndEmpresaId(tipo, empresaId).stream()
                 .mapToInt(Producto::getStockActual)
                 .sum();
     }
 
     @Transactional(readOnly = true)
     public Integer obtenerStockPorEstado(EstadoProducto estado) {
-        return productoRepository.findByEstadoAndActivoTrue(estado).stream()
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByEstadoAndActivoTrueAndEmpresaId(estado, empresaId).stream()
                 .mapToInt(Producto::getStockActual)
                 .sum();
     }
@@ -136,10 +150,12 @@ public class ProductoService {
 
     @Transactional
     public List<ProductoResponse> actualizarPar(Long idCarga, ProductoUpdateRequest request) {
+        Long empresaId = getEmpresaId();
         Producto carga = findProductoById(idCarga);
 
         Optional<Producto> vacioOpt = productoRepository
-                .findEquivalentePorTipoNombreYEstado(carga.getTipo(), carga.getNombre(), EstadoProducto.VACIO);
+                .findEquivalentePorTipoNombreYEstado(carga.getTipo(), carga.getNombre(), EstadoProducto.VACIO,
+                        empresaId);
 
         carga.setNombre(request.getNombre());
         carga.setDescripcion(request.getDescripcion());
@@ -187,12 +203,24 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public Integer obtenerStockVacioDisponible(Long productoCargaId) {
         Producto productoCarga = findProductoById(productoCargaId);
-        return productoRepository.getStockTotalByTipoAndEstado(productoCarga.getTipo(), EstadoProducto.VACIO);
+        Long empresaId = getEmpresaId();
+        return productoRepository.getStockTotalByTipoAndEstado(productoCarga.getTipo(), EstadoProducto.VACIO,
+                empresaId);
     }
 
     private Producto findProductoById(Long id) {
-        return productoRepository.findById(id)
+        Long empresaId = getEmpresaId();
+        return productoRepository.findByIdAndEmpresaId(id, empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado con id: " + id));
+    }
+
+    private Usuario getUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (Usuario) auth.getPrincipal();
+    }
+
+    private Long getEmpresaId() {
+        return getUsuarioActual().getEmpresa().getId();
     }
 
     private ProductoResponse mapToResponse(Producto producto) {

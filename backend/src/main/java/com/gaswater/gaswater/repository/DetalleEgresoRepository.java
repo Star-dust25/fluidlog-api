@@ -6,5 +6,5 @@ import java.util.List;
 
 public interface DetalleEgresoRepository extends JpaRepository<DetalleEgreso, Long> {
 
-    List<DetalleEgreso> findByEgresoId(Long egresoId);
+    List<DetalleEgreso> findByEgresoIdAndEmpresaId(Long egresoId, Long empresaId);
 }

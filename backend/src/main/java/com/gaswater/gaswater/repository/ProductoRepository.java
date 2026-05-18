@@ -12,35 +12,44 @@ import java.util.Optional;
 
 public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
-        List<Producto> findByActivoTrue();
+        Optional<Producto> findByIdAndEmpresaId(Long id, Long empresaId);
 
-        List<Producto> findByTipoAndActivoTrue(TipoProducto tipo);
+        List<Producto> findByActivoTrueAndEmpresaId(Long empresaId);
 
-        List<Producto> findByEstadoAndActivoTrue(EstadoProducto estado);
+        List<Producto> findByEmpresaId(Long empresaId);
 
-        List<Producto> findByTipoAndEstadoAndActivoTrue(TipoProducto tipo, EstadoProducto estado);
+        List<Producto> findByTipoAndActivoTrueAndEmpresaId(TipoProducto tipo, Long empresaId);
 
-        List<Producto> findByStockActualLessThanAndActivoTrue(Integer stockMinimo);
+        List<Producto> findByEstadoAndActivoTrueAndEmpresaId(EstadoProducto estado, Long empresaId);
 
-        @Query("SELECT p FROM Producto p WHERE p.activo = true " +
+        List<Producto> findByTipoAndEstadoAndActivoTrueAndEmpresaId(TipoProducto tipo, EstadoProducto estado,
+                        Long empresaId);
+
+        List<Producto> findByStockActualLessThanAndActivoTrueAndEmpresaId(Integer stockMinimo, Long empresaId);
+
+        @Query("SELECT p FROM Producto p WHERE p.activo = true AND p.empresa.id = :empresaId " +
                         "AND p.fechaIngreso BETWEEN :fechaInicio AND :fechaFin " +
                         "ORDER BY p.fechaIngreso DESC")
         List<Producto> findByActivoTrueAndFechaIngresoBetween(
                         @Param("fechaInicio") LocalDateTime fechaInicio,
-                        @Param("fechaFin") LocalDateTime fechaFin);
+                        @Param("fechaFin") LocalDateTime fechaFin,
+                        @Param("empresaId") Long empresaId);
 
-        boolean existsByNombreIgnoreCaseAndTipoAndActivoTrue(String nombre, TipoProducto tipo);
+        boolean existsByNombreIgnoreCaseAndTipoAndActivoTrueAndEmpresaId(String nombre, TipoProducto tipo,
+                        Long empresaId);
 
         @Query("SELECT p FROM Producto p WHERE p.tipo = :tipo AND p.nombre = :nombre " +
-                        "AND p.estado = :estado AND p.activo = true")
+                        "AND p.estado = :estado AND p.activo = true AND p.empresa.id = :empresaId")
         Optional<Producto> findEquivalentePorTipoNombreYEstado(
                         @Param("tipo") TipoProducto tipo,
                         @Param("nombre") String nombre,
-                        @Param("estado") EstadoProducto estado);
+                        @Param("estado") EstadoProducto estado,
+                        @Param("empresaId") Long empresaId);
 
         @Query("SELECT COALESCE(SUM(p.stockActual), 0) FROM Producto p " +
-                        "WHERE p.tipo = :tipo AND p.estado = :estado AND p.activo = true")
+                        "WHERE p.tipo = :tipo AND p.estado = :estado AND p.activo = true AND p.empresa.id = :empresaId")
         Integer getStockTotalByTipoAndEstado(
                         @Param("tipo") TipoProducto tipo,
-                        @Param("estado") EstadoProducto estado);
+                        @Param("estado") EstadoProducto estado,
+                        @Param("empresaId") Long empresaId);
 }

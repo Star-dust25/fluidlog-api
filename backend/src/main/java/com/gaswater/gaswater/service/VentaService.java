@@ -33,8 +33,9 @@ public class VentaService {
         public VentaResponse crear(VentaRequest request) {
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                 Usuario usuario = (Usuario) authentication.getPrincipal();
+                Long empresaId = usuario.getEmpresa().getId();
 
-                Cliente cliente = clienteRepository.findById(request.getClienteId())
+                Cliente cliente = clienteRepository.findByIdAndEmpresaId(request.getClienteId(), empresaId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Cliente no encontrado con id: " + request.getClienteId()));
 
@@ -44,7 +45,8 @@ public class VentaService {
 
                 // Validar stock antes de procesar
                 for (DetalleVentaRequest detalleRequest : request.getDetalles()) {
-                        Producto producto = productoRepository.findById(detalleRequest.getProductoId())
+                        Producto producto = productoRepository
+                                        .findByIdAndEmpresaId(detalleRequest.getProductoId(), empresaId)
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Producto no encontrado con id: "
                                                                         + detalleRequest.getProductoId()));
@@ -57,6 +59,7 @@ public class VentaService {
                 }
 
                 Venta venta = Venta.builder()
+                                .empresa(usuario.getEmpresa())
                                 .fechaVenta(LocalDateTime.now(ZoneId.of("America/Lima")))
                                 .usuario(usuario)
                                 .cliente(cliente)
@@ -67,7 +70,8 @@ public class VentaService {
                 BigDecimal total = BigDecimal.ZERO;
 
                 for (DetalleVentaRequest detalleRequest : request.getDetalles()) {
-                        Producto producto = productoRepository.findById(detalleRequest.getProductoId())
+                        Producto producto = productoRepository
+                                        .findByIdAndEmpresaId(detalleRequest.getProductoId(), empresaId)
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Producto no encontrado con id: "
                                                                         + detalleRequest.getProductoId()));
@@ -89,6 +93,7 @@ public class VentaService {
                         BigDecimal subtotal = precioEfectivo.multiply(BigDecimal.valueOf(detalleRequest.getCantidad()));
 
                         DetalleVenta detalle = DetalleVenta.builder()
+                                        .empresa(usuario.getEmpresa())
                                         .producto(producto)
                                         .cantidad(detalleRequest.getCantidad())
                                         .precioUnitario(precioUnitario)
@@ -103,7 +108,7 @@ public class VentaService {
                         productoService.actualizarStock(producto.getId(), -detalleRequest.getCantidad());
 
                         if (esCanje) {
-                                procesarCanjeEnvase(producto, detalleRequest.getCantidad());
+                                procesarCanjeEnvase(producto, detalleRequest.getCantidad(), empresaId);
                         } else {
                                 log.info("Canje omitido para producto '{}' (id={}): el cliente no entregó envase vacío.",
                                                 producto.getNombre(), producto.getId());
@@ -119,12 +124,13 @@ public class VentaService {
                 return mapToResponse(venta);
         }
 
-        private void procesarCanjeEnvase(Producto productoCarga, int cantidad) {
+        private void procesarCanjeEnvase(Producto productoCarga, int cantidad, Long empresaId) {
                 Optional<Producto> productoVacioOpt = productoRepository
                                 .findEquivalentePorTipoNombreYEstado(
                                                 productoCarga.getTipo(),
                                                 productoCarga.getNombre(),
-                                                EstadoProducto.VACIO);
+                                                EstadoProducto.VACIO,
+                                                empresaId);
 
                 if (productoVacioOpt.isPresent()) {
                         Producto productoVacio = productoVacioOpt.get();
@@ -140,28 +146,28 @@ public class VentaService {
 
         @Transactional(readOnly = true)
         public VentaResponse obtenerPorId(Long id) {
-                Venta venta = ventaRepository.findByIdWithDetails(id)
+                Venta venta = ventaRepository.findByIdWithDetails(id, getEmpresaId())
                                 .orElseThrow(() -> new IllegalArgumentException("Venta no encontrada con id: " + id));
                 return mapToResponse(venta);
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerTodas() {
-                return ventaRepository.findAllWithDetails().stream()
+                return ventaRepository.findAllWithDetails(getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorCliente(Long clienteId) {
-                return ventaRepository.findByClienteId(clienteId).stream()
+                return ventaRepository.findByClienteId(clienteId, getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorVendedor(Long usuarioId) {
-                return ventaRepository.findByUsuarioId(usuarioId).stream()
+                return ventaRepository.findByUsuarioId(usuarioId, getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
@@ -169,39 +175,41 @@ public class VentaService {
         @Transactional(readOnly = true)
         public List<VentaResponse> buscarConFiltros(Long usuarioId, Long clienteId, Long productoId,
                         LocalDateTime inicio, LocalDateTime fin) {
-                return ventaRepository.buscarConFiltros(usuarioId, clienteId, productoId, inicio, fin).stream()
+                return ventaRepository.buscarConFiltros(getEmpresaId(), usuarioId, clienteId, productoId, inicio, fin)
+                                .stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaResponse> obtenerPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                return ventaRepository.findByFechaVentaBetween(inicio, fin).stream()
+                return ventaRepository.findByFechaVentaBetween(inicio, fin, getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public BigDecimal obtenerTotalPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                BigDecimal total = ventaRepository.getTotalVentasPorPeriodo(inicio, fin);
+                BigDecimal total = ventaRepository.getTotalVentasPorPeriodo(inicio, fin, getEmpresaId());
                 return total != null ? total : BigDecimal.ZERO;
         }
 
         @Transactional(readOnly = true)
         public Long obtenerCantidadPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                Long count = ventaRepository.getCountVentasPorPeriodo(inicio, fin);
+                Long count = ventaRepository.getCountVentasPorPeriodo(inicio, fin, getEmpresaId());
                 return count != null ? count : 0L;
         }
 
         @Transactional(readOnly = true)
         public BigDecimal obtenerTotalPorPeriodoYUsuario(Long usuarioId, LocalDateTime inicio, LocalDateTime fin) {
-                BigDecimal total = ventaRepository.getTotalVentasPorPeriodoYUsuario(usuarioId, inicio, fin);
+                BigDecimal total = ventaRepository.getTotalVentasPorPeriodoYUsuario(usuarioId, inicio, fin,
+                                getEmpresaId());
                 return total != null ? total : BigDecimal.ZERO;
         }
 
         @Transactional(readOnly = true)
         public Long obtenerCantidadPorPeriodoYUsuario(Long usuarioId, LocalDateTime inicio, LocalDateTime fin) {
-                Long count = ventaRepository.getCountVentasPorPeriodoYUsuario(usuarioId, inicio, fin);
+                Long count = ventaRepository.getCountVentasPorPeriodoYUsuario(usuarioId, inicio, fin, getEmpresaId());
                 return count != null ? count : 0L;
         }
 
@@ -211,11 +219,11 @@ public class VentaService {
                 Usuario usuario = (Usuario) auth.getPrincipal();
 
                 if (usuario.getRol() == Rol.ADMIN) {
-                        return ventaRepository.findAllWithDetails().stream()
+                        return ventaRepository.findAllWithDetails(usuario.getEmpresa().getId()).stream()
                                         .map(this::mapToResponse)
                                         .toList();
                 }
-                return ventaRepository.findByUsuarioId(usuario.getId()).stream()
+                return ventaRepository.findByUsuarioId(usuario.getId(), usuario.getEmpresa().getId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
@@ -225,7 +233,7 @@ public class VentaService {
                 Authentication auth = SecurityContextHolder.getContext().getAuthentication();
                 Usuario usuario = (Usuario) auth.getPrincipal();
 
-                Venta venta = ventaRepository.findByIdWithDetails(id)
+                Venta venta = ventaRepository.findByIdWithDetails(id, usuario.getEmpresa().getId())
                                 .orElseThrow(() -> new IllegalArgumentException("Venta no encontrada con id: " + id));
 
                 if (usuario.getRol() != Rol.ADMIN && !venta.getUsuario().getId().equals(usuario.getId())) {
@@ -241,6 +249,11 @@ public class VentaService {
                 clienteRepository.save(cliente);
 
                 ventaRepository.delete(venta);
+        }
+
+        private Long getEmpresaId() {
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                return ((Usuario) auth.getPrincipal()).getEmpresa().getId();
         }
 
         private VentaResponse mapToResponse(Venta venta) {

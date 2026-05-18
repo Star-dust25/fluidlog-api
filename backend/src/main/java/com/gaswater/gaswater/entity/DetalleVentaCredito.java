@@ -24,6 +24,11 @@ public class DetalleVentaCredito {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "venta_credito_id", nullable = false)
     @NotNull(message = "La venta a crédito es obligatoria")
     private VentaCredito ventaCredito;

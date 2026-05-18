@@ -6,7 +6,6 @@ import lombok.*;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 
-
 @Entity
 @Table(name = "clientes_credito")
 @Getter
@@ -22,6 +21,11 @@ public class ClienteCredito {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
 
     @NotBlank(message = "El nombre es obligatorio")
     @Column(nullable = false, length = 100)

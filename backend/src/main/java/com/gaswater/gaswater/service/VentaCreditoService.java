@@ -35,8 +35,10 @@ public class VentaCreditoService {
         public VentaCreditoResponse crear(VentaCreditoRequest request) {
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                 Usuario usuario = (Usuario) authentication.getPrincipal();
+                Long empresaId = usuario.getEmpresa().getId();
 
-                ClienteCredito clienteCredito = clienteCreditoRepository.findById(request.getClienteCreditoId())
+                ClienteCredito clienteCredito = clienteCreditoRepository
+                                .findByIdAndEmpresaId(request.getClienteCreditoId(), empresaId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Cliente a crédito no encontrado con id: "
                                                                 + request.getClienteCreditoId()));
@@ -47,7 +49,8 @@ public class VentaCreditoService {
 
                 // Validar stock antes de procesar
                 for (DetalleVentaCreditoRequest detalleRequest : request.getDetalles()) {
-                        Producto producto = productoRepository.findById(detalleRequest.getProductoId())
+                        Producto producto = productoRepository
+                                        .findByIdAndEmpresaId(detalleRequest.getProductoId(), empresaId)
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Producto no encontrado con id: "
                                                                         + detalleRequest.getProductoId()));
@@ -60,6 +63,7 @@ public class VentaCreditoService {
                 }
 
                 VentaCredito ventaCredito = VentaCredito.builder()
+                                .empresa(usuario.getEmpresa())
                                 .clienteCredito(clienteCredito)
                                 .fechaVenta(LocalDateTime.now(ZoneId.of("America/Lima")))
                                 .fechaVencimiento(request.getFechaVencimiento())
@@ -73,7 +77,8 @@ public class VentaCreditoService {
                 BigDecimal total = BigDecimal.ZERO;
 
                 for (DetalleVentaCreditoRequest detalleRequest : request.getDetalles()) {
-                        Producto producto = productoRepository.findById(detalleRequest.getProductoId())
+                        Producto producto = productoRepository
+                                        .findByIdAndEmpresaId(detalleRequest.getProductoId(), empresaId)
                                         .orElseThrow(() -> new IllegalArgumentException(
                                                         "Producto no encontrado con id: "
                                                                         + detalleRequest.getProductoId()));
@@ -91,6 +96,7 @@ public class VentaCreditoService {
                         BigDecimal subtotal = precioEfectivo.multiply(BigDecimal.valueOf(detalleRequest.getCantidad()));
 
                         DetalleVentaCredito detalle = DetalleVentaCredito.builder()
+                                        .empresa(usuario.getEmpresa())
                                         .ventaCredito(ventaCredito)
                                         .producto(producto)
                                         .cantidad(detalleRequest.getCantidad())
@@ -106,7 +112,7 @@ public class VentaCreditoService {
                         productoService.actualizarStock(producto.getId(), -detalleRequest.getCantidad());
 
                         if (esCanje) {
-                                procesarCanjeEnvase(producto, detalleRequest.getCantidad());
+                                procesarCanjeEnvase(producto, detalleRequest.getCantidad(), empresaId);
                         } else {
                                 log.info("Canje omitido en venta crédito para producto '{}' (id={}): sin envase vacío.",
                                                 producto.getNombre(), producto.getId());
@@ -117,12 +123,13 @@ public class VentaCreditoService {
                 return convertirAResponse(ventaCreditoRepository.save(ventaCredito));
         }
 
-        private void procesarCanjeEnvase(Producto productoCarga, int cantidad) {
+        private void procesarCanjeEnvase(Producto productoCarga, int cantidad, Long empresaId) {
                 Optional<Producto> productoVacioOpt = productoRepository
                                 .findEquivalentePorTipoNombreYEstado(
                                                 productoCarga.getTipo(),
                                                 productoCarga.getNombre(),
-                                                EstadoProducto.VACIO);
+                                                EstadoProducto.VACIO,
+                                                empresaId);
 
                 if (productoVacioOpt.isPresent()) {
                         Producto productoVacio = productoVacioOpt.get();
@@ -137,14 +144,14 @@ public class VentaCreditoService {
 
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> listarTodas() {
-                return ventaCreditoRepository.findAllWithDetails().stream()
+                return ventaCreditoRepository.findAllWithDetails(getEmpresaId()).stream()
                                 .map(this::convertirAResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> listarPorVendedor(Long usuarioId) {
-                return ventaCreditoRepository.findByUsuarioRegistroId(usuarioId).stream()
+                return ventaCreditoRepository.findByUsuarioRegistroId(usuarioId, getEmpresaId()).stream()
                                 .map(this::convertirAResponse)
                                 .toList();
         }
@@ -153,7 +160,7 @@ public class VentaCreditoService {
         public List<VentaCreditoResponse> listarPorEstado(String estado) {
                 try {
                         EstadoCredito estadoCredito = EstadoCredito.valueOf(estado.toUpperCase());
-                        return ventaCreditoRepository.findByEstado(estadoCredito).stream()
+                        return ventaCreditoRepository.findByEstado(estadoCredito, getEmpresaId()).stream()
                                         .map(this::convertirAResponse)
                                         .toList();
                 } catch (IllegalArgumentException e) {
@@ -164,21 +171,22 @@ public class VentaCreditoService {
 
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> listarPorCliente(Long clienteCreditoId) {
-                return ventaCreditoRepository.findByClienteCreditoIdOrderByFechaVentaDesc(clienteCreditoId).stream()
+                return ventaCreditoRepository
+                                .findByClienteCreditoIdOrderByFechaVentaDesc(clienteCreditoId, getEmpresaId()).stream()
                                 .map(this::convertirAResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public VentaCreditoResponse obtenerPorId(Long id) {
-                return convertirAResponse(ventaCreditoRepository.findByIdWithDetails(id)
+                return convertirAResponse(ventaCreditoRepository.findByIdWithDetails(id, getEmpresaId())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Venta a crédito no encontrada con id: " + id)));
         }
 
         @Transactional
         public VentaCreditoResponse marcarComoPagado(Long id) {
-                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id)
+                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id, getEmpresaId())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Venta a crédito no encontrada con id: " + id));
 
@@ -191,7 +199,8 @@ public class VentaCreditoService {
 
         @Transactional
         public void actualizarVencidos() {
-                List<VentaCredito> pendientes = ventaCreditoRepository.findByEstado(EstadoCredito.PENDIENTE);
+                List<VentaCredito> pendientes = ventaCreditoRepository.findByEstado(EstadoCredito.PENDIENTE,
+                                getEmpresaId());
                 LocalDate hoy = LocalDate.now();
 
                 List<VentaCredito> vencidas = pendientes.stream()
@@ -207,19 +216,19 @@ public class VentaCreditoService {
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> obtenerProximasAVencer() {
                 LocalDate hoy = LocalDate.now();
-                return ventaCreditoRepository.findProximasAVencer(hoy, hoy.plusDays(3)).stream()
+                return ventaCreditoRepository.findProximasAVencer(hoy, hoy.plusDays(3), getEmpresaId()).stream()
                                 .map(this::convertirAResponse)
                                 .toList();
         }
 
         @Transactional
         public void registrarRecordatorio(Long id) {
-                VentaCredito ventaCredito = ventaCreditoRepository.findById(id)
+                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id, getEmpresaId())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Venta a crédito no encontrada con id: " + id));
                 ventaCredito.setUltimoRecordatorio(LocalDateTime.now(ZoneId.of("America/Lima")));
                 ventaCreditoRepository.save(ventaCredito);
-    }
+        }
 
         @Transactional(readOnly = true)
         public List<VentaCreditoResponse> obtenerSegunRol() {
@@ -227,11 +236,12 @@ public class VentaCreditoService {
                 Usuario usuario = (Usuario) auth.getPrincipal();
 
                 if (usuario.getRol() == Rol.ADMIN) {
-                        return ventaCreditoRepository.findAllWithDetails().stream()
+                        return ventaCreditoRepository.findAllWithDetails(usuario.getEmpresa().getId()).stream()
                                         .map(this::convertirAResponse)
                                         .toList();
                 }
-                return ventaCreditoRepository.findByUsuarioRegistroId(usuario.getId()).stream()
+                return ventaCreditoRepository.findByUsuarioRegistroId(usuario.getId(), usuario.getEmpresa().getId())
+                                .stream()
                                 .map(this::convertirAResponse)
                                 .toList();
         }
@@ -241,7 +251,7 @@ public class VentaCreditoService {
                 Authentication auth = SecurityContextHolder.getContext().getAuthentication();
                 Usuario usuario = (Usuario) auth.getPrincipal();
 
-                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id)
+                VentaCredito ventaCredito = ventaCreditoRepository.findByIdWithDetails(id, usuario.getEmpresa().getId())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Venta a crédito no encontrada con id: " + id));
 
@@ -251,6 +261,11 @@ public class VentaCreditoService {
                 }
 
                 ventaCreditoRepository.delete(ventaCredito);
+        }
+
+        private Long getEmpresaId() {
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                return ((Usuario) auth.getPrincipal()).getEmpresa().getId();
         }
 
         private VentaCreditoResponse convertirAResponse(VentaCredito ventaCredito) {

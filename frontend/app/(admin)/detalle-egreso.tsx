@@ -92,7 +92,9 @@ export default function DetalleEgresoScreen() {
   const cargarDetalle = async () => {
     setLoading(true);
     try {
-      const data = await apiClient<Egreso>(`${API_ENDPOINTS.EGRESOS}/${params.id}`);
+      const data = await apiClient<Egreso>(
+        `${API_ENDPOINTS.EGRESOS}/${params.id}`,
+      );
       setEgreso(data);
     } catch (error) {
       Alert.alert("Error", "No se pudo cargar el detalle del egreso.");
@@ -166,10 +168,13 @@ export default function DetalleEgresoScreen() {
     (egreso.detalles ?? []).forEach((d) => {
       const nombreVacio = d.productoOrigenNombre
         ? limpiarNombre(d.productoOrigenNombre)
-        : ((d.cantidadCanje ?? 0) > 0 ? limpiarNombre(d.productoNombre) : null);
+        : (d.cantidadCanje ?? 0) > 0
+          ? limpiarNombre(d.productoNombre)
+          : null;
 
       if (nombreVacio) {
-        resumen[nombreVacio] = (resumen[nombreVacio] || 0) + (d.cantidadCanje ?? 0);
+        resumen[nombreVacio] =
+          (resumen[nombreVacio] || 0) + (d.cantidadCanje ?? 0);
       }
     });
     return Object.entries(resumen).map(([nombre, cantidad]) => ({
@@ -200,7 +205,9 @@ export default function DetalleEgresoScreen() {
           style={[styles.btnBackError, { backgroundColor: colors.primary }]}
           onPress={() => router.back()}
         >
-          <Text style={{ color: colors.textOnPrimary, fontWeight: "600" }}>Volver</Text>
+          <Text style={{ color: colors.textOnPrimary, fontWeight: "600" }}>
+            Volver
+          </Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -215,7 +222,10 @@ export default function DetalleEgresoScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Detalle de Egreso</Text>
@@ -225,7 +235,10 @@ export default function DetalleEgresoScreen() {
       {/* Body Content */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, esPC && styles.scrollContentPC]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          esPC && styles.scrollContentPC,
+        ]}
         showsVerticalScrollIndicator={true}
       >
         <View style={styles.detalleCard}>
@@ -280,7 +293,8 @@ export default function DetalleEgresoScreen() {
                 </Text>
 
                 <View style={styles.resumenRecibidosCard}>
-                  {envasesEntregadosResumen && envasesEntregadosResumen.length > 0 ? (
+                  {envasesEntregadosResumen &&
+                  envasesEntregadosResumen.length > 0 ? (
                     envasesEntregadosResumen.map((item, idx) => (
                       <View key={idx} style={styles.resumenRecibidosRow}>
                         <View
@@ -291,9 +305,13 @@ export default function DetalleEgresoScreen() {
                             alignItems: "center",
                           }}
                         >
-                          <Text style={styles.resumenRecibidosNombre}>{item.nombre}</Text>
+                          <Text style={styles.resumenRecibidosNombre}>
+                            {item.nombre}
+                          </Text>
                           <Text style={styles.resumenRecibidosMonto}>
-                            {item.cantidad} unidad{item.cantidad !== 1 ? "es" : ""}
+                            {Number(item.cantidad ?? 0).toLocaleString("en-US")}{" "}
+                            unidad
+                            {item.cantidad !== 1 ? "es" : ""}
                           </Text>
                         </View>
                       </View>
@@ -313,123 +331,159 @@ export default function DetalleEgresoScreen() {
                   )}
                 </View>
 
-                <Text style={[styles.detalleVentaSeccionTitulo, { marginTop: 24 }]}>
+                <Text
+                  style={[styles.detalleVentaSeccionTitulo, { marginTop: 24 }]}
+                >
                   PRODUCTOS RECIBIDOS (CARGAS) Y CÁLCULOS
                 </Text>
 
-                {detalleOperacionEgreso && detalleOperacionEgreso.length > 0 && (
-                  <View style={styles.detalleOperacionCard}>
-                    {detalleOperacionEgreso.map((item, idx) => {
-                      const totalItem = item.costoGasTotal + item.sinCanjeCostoTotal;
-                      return (
-                        <View
-                          key={idx}
-                          style={[
-                            styles.detalleOperacionRow,
-                            {
-                              flexDirection: "column",
-                              alignItems: "stretch",
-                              marginBottom:
-                                idx === detalleOperacionEgreso.length - 1 ? 0 : 16,
-                              borderBottomWidth:
-                                idx === detalleOperacionEgreso.length - 1 ? 0 : 1,
-                              borderBottomColor: colors.border,
-                              paddingBottom:
-                                idx === detalleOperacionEgreso.length - 1 ? 0 : 12,
-                            },
-                          ]}
-                        >
+                {detalleOperacionEgreso &&
+                  detalleOperacionEgreso.length > 0 && (
+                    <View style={styles.detalleOperacionCard}>
+                      {detalleOperacionEgreso.map((item, idx) => {
+                        const totalItem =
+                          item.costoGasTotal + item.sinCanjeCostoTotal;
+                        return (
                           <View
-                            style={{
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              marginBottom: 4,
-                            }}
+                            key={idx}
+                            style={[
+                              styles.detalleOperacionRow,
+                              {
+                                flexDirection: "column",
+                                alignItems: "stretch",
+                                marginBottom:
+                                  idx === detalleOperacionEgreso.length - 1
+                                    ? 0
+                                    : 16,
+                                borderBottomWidth:
+                                  idx === detalleOperacionEgreso.length - 1
+                                    ? 0
+                                    : 1,
+                                borderBottomColor: colors.border,
+                                paddingBottom:
+                                  idx === detalleOperacionEgreso.length - 1
+                                    ? 0
+                                    : 12,
+                              },
+                            ]}
                           >
-                            <Text style={[styles.detalleOperacionText, { fontWeight: "bold", flex: 1, marginRight: 12 }]}>
-                              {item.nombre} (S/{" "}
-                              {item.precioUnitario.toLocaleString("en-US", {
-                                minimumFractionDigits: 2,
-                              })}
-                              ) x {item.cantidadTotal}
-                            </Text>
-                            <Text style={[styles.detalleOperacionMonto, { fontWeight: "bold" }]}>
-                              S/{" "}
-                              {totalItem.toLocaleString("en-US", {
-                                minimumFractionDigits: 2,
-                              })}
-                            </Text>
-                          </View>
-
-                          {item.canjeCantidad > 0 && (
                             <View
                               style={{
                                 flexDirection: "row",
                                 justifyContent: "space-between",
-                                paddingLeft: 12,
-                                marginTop: 6,
+                                marginBottom: 4,
                               }}
                             >
                               <Text
                                 style={[
                                   styles.detalleOperacionText,
-                                  { color: colors.textSecondary, flex: 1, marginRight: 12 },
+                                  {
+                                    fontWeight: "bold",
+                                    flex: 1,
+                                    marginRight: 12,
+                                  },
                                 ]}
                               >
-                                ↳ {item.canjeCantidad} Canje Total
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.detalleOperacionMonto,
-                                  { color: colors.textSecondary },
-                                ]}
-                              >
-                                S/ 0.00
-                              </Text>
-                            </View>
-                          )}
-
-                          {item.sinCanjeCantidad > 0 && (
-                            <View
-                              style={{
-                                flexDirection: "row",
-                                justifyContent: "space-between",
-                                paddingLeft: 12,
-                                marginTop: 6,
-                              }}
-                            >
-                              <Text
-                                style={[
-                                  styles.detalleOperacionText,
-                                  { color: colors.warning, flex: 1, marginRight: 12 },
-                                ]}
-                              >
-                                ↳ {item.sinCanjeCantidad} Sin Envase (+S/{" "}
-                                {(
-                                  item.sinCanjeCostoTotal / item.sinCanjeCantidad
-                                ).toLocaleString("en-US", {
+                                {item.nombre} (S/{" "}
+                                {item.precioUnitario.toLocaleString("en-US", {
                                   minimumFractionDigits: 2,
-                                })}{" "}
-                                c/u)
+                                })}
+                                ) x {item.cantidadTotal}
                               </Text>
                               <Text
                                 style={[
                                   styles.detalleOperacionMonto,
-                                  { color: colors.warning },
+                                  { fontWeight: "bold" },
                                 ]}
                               >
-                                +S/{" "}
-                                {item.sinCanjeCostoTotal.toLocaleString("en-US", {
+                                S/{" "}
+                                {totalItem.toLocaleString("en-US", {
                                   minimumFractionDigits: 2,
                                 })}
                               </Text>
                             </View>
-                          )}
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
+
+                            {item.canjeCantidad > 0 && (
+                              <View
+                                style={{
+                                  flexDirection: "row",
+                                  justifyContent: "space-between",
+                                  paddingLeft: 12,
+                                  marginTop: 6,
+                                }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.detalleOperacionText,
+                                    {
+                                      color: colors.textSecondary,
+                                      flex: 1,
+                                      marginRight: 12,
+                                    },
+                                  ]}
+                                >
+                                  ↳ {item.canjeCantidad} Canje Total
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.detalleOperacionMonto,
+                                    { color: colors.textSecondary },
+                                  ]}
+                                >
+                                  S/ 0.00
+                                </Text>
+                              </View>
+                            )}
+
+                            {item.sinCanjeCantidad > 0 && (
+                              <View
+                                style={{
+                                  flexDirection: "row",
+                                  justifyContent: "space-between",
+                                  paddingLeft: 12,
+                                  marginTop: 6,
+                                }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.detalleOperacionText,
+                                    {
+                                      color: colors.warning,
+                                      flex: 1,
+                                      marginRight: 12,
+                                    },
+                                  ]}
+                                >
+                                  ↳ {item.sinCanjeCantidad} Sin Envase (+S/{" "}
+                                  {(
+                                    item.sinCanjeCostoTotal /
+                                    item.sinCanjeCantidad
+                                  ).toLocaleString("en-US", {
+                                    minimumFractionDigits: 2,
+                                  })}{" "}
+                                  c/u)
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.detalleOperacionMonto,
+                                    { color: colors.warning },
+                                  ]}
+                                >
+                                  +S/{" "}
+                                  {item.sinCanjeCostoTotal.toLocaleString(
+                                    "en-US",
+                                    {
+                                      minimumFractionDigits: 2,
+                                    },
+                                  )}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
               </>
             ) : (
               <>
@@ -445,7 +499,9 @@ export default function DetalleEgresoScreen() {
             <View style={styles.detalleSeparadorPunteado} />
             <View style={styles.detalleTotalFilaFinal}>
               <Text style={styles.detalleTotalEtiquetaFinal}>TOTAL</Text>
-              <Text style={[styles.detalleTotalMontoFinal, { color: colors.error }]}>
+              <Text
+                style={[styles.detalleTotalMontoFinal, { color: colors.error }]}
+              >
                 -S/{" "}
                 {(egreso.monto ?? 0).toLocaleString("en-US", {
                   minimumFractionDigits: 2,

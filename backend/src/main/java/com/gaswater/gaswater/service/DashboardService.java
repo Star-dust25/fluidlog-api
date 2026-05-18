@@ -34,17 +34,20 @@ public class DashboardService {
 
         @Transactional(readOnly = true)
         public DashboardAdminResponse obtenerDashboardAdmin() {
+                Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                Usuario usuario = (Usuario) authentication.getPrincipal();
+                Long empresaId = usuario.getEmpresa().getId();
                 LocalDateTime[] hoy = periodoHoy();
                 LocalDateTime[] mes = periodoMes();
 
                 BigDecimal totalVentasMes = ventaService.obtenerTotalPorPeriodo(mes[0], mes[1])
-                                .add(ventaCreditoRepository.getTotalPagadasPorPeriodo(mes[0], mes[1]));
+                                .add(ventaCreditoRepository.getTotalPagadasPorPeriodo(mes[0], mes[1], empresaId));
                 BigDecimal totalVentasHoy = ventaService.obtenerTotalPorPeriodo(hoy[0], hoy[1])
-                                .add(ventaCreditoRepository.getTotalPagadasPorPeriodo(hoy[0], hoy[1]));
+                                .add(ventaCreditoRepository.getTotalPagadasPorPeriodo(hoy[0], hoy[1], empresaId));
                 Long cantidadVentasMes = ventaService.obtenerCantidadPorPeriodo(mes[0], mes[1])
-                                + ventaCreditoRepository.getCountPagadasPorPeriodo(mes[0], mes[1]);
+                                + ventaCreditoRepository.getCountPagadasPorPeriodo(mes[0], mes[1], empresaId);
                 Long cantidadVentasHoy = ventaService.obtenerCantidadPorPeriodo(hoy[0], hoy[1])
-                                + ventaCreditoRepository.getCountPagadasPorPeriodo(hoy[0], hoy[1]);
+                                + ventaCreditoRepository.getCountPagadasPorPeriodo(hoy[0], hoy[1], empresaId);
                 BigDecimal totalEgresosMes = egresoService.obtenerTotalPorPeriodo(mes[0], mes[1]);
                 BigDecimal totalEgresosHoy = egresoService.obtenerTotalPorPeriodo(hoy[0], hoy[1]);
 
@@ -61,12 +64,13 @@ public class DashboardService {
                                 .stockBalonesGas(productoService.obtenerStockPorTipo(TipoProducto.BALON_GAS))
                                 .stockListoParaVenta(productoService.obtenerStockPorEstado(EstadoProducto.CARGA))
                                 .stockVacio(productoService.obtenerStockPorEstado(EstadoProducto.VACIO))
-                                .totalClientes(Math.toIntExact(clienteRepository.count()))
-                                .totalEmpleados(Math.toIntExact(empleadoRepository.count()))
+                                .totalClientes(Math.toIntExact(clienteRepository.countByEmpresaId(empresaId)))
+                                .totalEmpleados(Math.toIntExact(empleadoRepository.countByEmpresaId(empresaId)))
                                 .envasesPrestados(Math.toIntExact(prestamoEnvaseRepository
-                                                .countByEstadoAndTipoMovimiento(
+                                                .countByEstadoAndTipoMovimientoAndEmpresaId(
                                                                 EstadoPrestamo.PENDIENTE,
-                                                                TipoMovimientoPrestamo.DAMOS_PRESTADO)))
+                                                                TipoMovimientoPrestamo.DAMOS_PRESTADO,
+                                                                empresaId)))
                                 .build();
         }
 
@@ -74,22 +78,23 @@ public class DashboardService {
         public DashboardEmpleadoResponse obtenerDashboardEmpleado() {
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                 Long usuarioId = ((Usuario) authentication.getPrincipal()).getId();
+                Long empresaId = ((Usuario) authentication.getPrincipal()).getEmpresa().getId();
 
                 LocalDateTime[] hoy = periodoHoy();
                 LocalDateTime[] mes = periodoMes();
 
                 BigDecimal totalVentasHoy = ventaService.obtenerTotalPorPeriodoYUsuario(usuarioId, hoy[0], hoy[1])
                                 .add(ventaCreditoRepository.getTotalPagadasPorPeriodoYUsuario(usuarioId,
-                                                hoy[0], hoy[1]));
+                                                hoy[0], hoy[1], empresaId));
                 Long cantidadVentasHoy = ventaService.obtenerCantidadPorPeriodoYUsuario(usuarioId, hoy[0], hoy[1])
                                 + ventaCreditoRepository.getCountPagadasPorPeriodoYUsuario(usuarioId, hoy[0],
-                                                hoy[1]);
+                                                hoy[1], empresaId);
                 BigDecimal totalVentasMes = ventaService.obtenerTotalPorPeriodoYUsuario(usuarioId, mes[0], mes[1])
                                 .add(ventaCreditoRepository.getTotalPagadasPorPeriodoYUsuario(usuarioId,
-                                                mes[0], mes[1]));
+                                                mes[0], mes[1], empresaId));
                 Long cantidadVentasMes = ventaService.obtenerCantidadPorPeriodoYUsuario(usuarioId, mes[0], mes[1])
                                 + ventaCreditoRepository.getCountPagadasPorPeriodoYUsuario(usuarioId, mes[0],
-                                                mes[1]);
+                                                mes[1], empresaId);
 
                 return DashboardEmpleadoResponse.builder()
                                 .totalVentasHoy(totalVentasHoy)

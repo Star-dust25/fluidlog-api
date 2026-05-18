@@ -3,8 +3,11 @@ package com.gaswater.gaswater.service;
 import com.gaswater.gaswater.dto.cliente.ClienteRequest;
 import com.gaswater.gaswater.dto.cliente.ClienteResponse;
 import com.gaswater.gaswater.entity.Cliente;
+import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.repository.ClienteRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -17,16 +20,19 @@ public class ClienteService {
 
     @Transactional
     public ClienteResponse crear(ClienteRequest request) {
+        Long empresaId = getEmpresaId();
         if (request.getDni() != null && !request.getDni().isBlank()
-                && clienteRepository.existsByDni(request.getDni())) {
+                && clienteRepository.existsByDniAndEmpresaId(request.getDni(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un cliente con el DNI: " + request.getDni());
         }
 
-        if (request.getEmail() != null && clienteRepository.existsByEmail(request.getEmail())) {
+        if (request.getEmail() != null && clienteRepository.existsByEmailAndEmpresaId(request.getEmail(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un cliente con el email: " + request.getEmail());
         }
 
+        Usuario usuario = getUsuarioActual();
         Cliente cliente = Cliente.builder()
+                .empresa(usuario.getEmpresa())
                 .dni(request.getDni())
                 .nombres(request.getNombres())
                 .apellidoPaterno(request.getApellidoPaterno())
@@ -48,37 +54,41 @@ public class ClienteService {
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> obtenerTodos() {
-        return clienteRepository.findAll().stream()
+        Long empresaId = getEmpresaId();
+        return clienteRepository.findByEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> obtenerActivos() {
-        return clienteRepository.findByActivoTrue().stream()
+        Long empresaId = getEmpresaId();
+        return clienteRepository.findByActivoTrueAndEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ClienteResponse> buscar(String searchTerm) {
-        return clienteRepository.searchClientes(searchTerm).stream()
+        Long empresaId = getEmpresaId();
+        return clienteRepository.searchClientes(empresaId, searchTerm).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional
     public ClienteResponse actualizar(Long id, ClienteRequest request) {
+        Long empresaId = getEmpresaId();
         Cliente cliente = findClienteById(id);
 
         if (request.getDni() != null && !request.getDni().isBlank()
                 && !request.getDni().equals(cliente.getDni())
-                && clienteRepository.existsByDni(request.getDni())) {
+                && clienteRepository.existsByDniAndEmpresaId(request.getDni(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un cliente con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && !request.getEmail().equals(cliente.getEmail())
-                && clienteRepository.existsByEmail(request.getEmail())) {
+                && clienteRepository.existsByEmailAndEmpresaId(request.getEmail(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un cliente con el email: " + request.getEmail());
         }
 
@@ -108,8 +118,18 @@ public class ClienteService {
     }
 
     private Cliente findClienteById(Long id) {
-        return clienteRepository.findById(id)
+        Long empresaId = getEmpresaId();
+        return clienteRepository.findByIdAndEmpresaId(id, empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado con id: " + id));
+    }
+
+    private Usuario getUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (Usuario) auth.getPrincipal();
+    }
+
+    private Long getEmpresaId() {
+        return getUsuarioActual().getEmpresa().getId();
     }
 
     private ClienteResponse mapToResponse(Cliente cliente) {

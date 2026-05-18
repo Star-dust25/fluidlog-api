@@ -3,8 +3,11 @@ package com.gaswater.gaswater.service;
 import com.gaswater.gaswater.dto.proveedor.ProveedorRequest;
 import com.gaswater.gaswater.dto.proveedor.ProveedorResponse;
 import com.gaswater.gaswater.entity.Proveedor;
+import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.repository.ProveedorRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -17,7 +20,8 @@ public class ProveedorService {
 
     @Transactional(readOnly = true)
     public List<ProveedorResponse> listarTodos() {
-        return proveedorRepository.findAll().stream()
+        Long empresaId = getEmpresaId();
+        return proveedorRepository.findByEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -29,13 +33,16 @@ public class ProveedorService {
 
     @Transactional
     public ProveedorResponse crear(ProveedorRequest request) {
+        Long empresaId = getEmpresaId();
         String nombre = request.getNombre().trim();
 
-        if (proveedorRepository.existsByNombreIgnoreCase(nombre)) {
+        if (proveedorRepository.existsByNombreIgnoreCaseAndEmpresaId(nombre, empresaId)) {
             throw new IllegalArgumentException("Ya existe un proveedor con el nombre: " + nombre);
         }
 
+        Usuario usuario = getUsuarioActual();
         Proveedor proveedor = Proveedor.builder()
+                .empresa(usuario.getEmpresa())
                 .nombre(nombre)
                 .telefono(request.getTelefono() != null ? request.getTelefono().trim() : null)
                 .build();
@@ -49,7 +56,7 @@ public class ProveedorService {
         String nombre = request.getNombre().trim();
 
         if (!nombre.equalsIgnoreCase(proveedor.getNombre())
-                && proveedorRepository.existsByNombreIgnoreCase(nombre)) {
+                && proveedorRepository.existsByNombreIgnoreCaseAndEmpresaId(nombre, getEmpresaId())) {
             throw new IllegalArgumentException("Ya existe un proveedor con el nombre: " + nombre);
         }
 
@@ -60,8 +67,18 @@ public class ProveedorService {
     }
 
     private Proveedor findProveedorById(Long id) {
-        return proveedorRepository.findById(id)
+        Long empresaId = getEmpresaId();
+        return proveedorRepository.findByIdAndEmpresaId(id, empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado con id: " + id));
+    }
+
+    private Usuario getUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (Usuario) auth.getPrincipal();
+    }
+
+    private Long getEmpresaId() {
+        return getUsuarioActual().getEmpresa().getId();
     }
 
     private ProveedorResponse mapToResponse(Proveedor p) {

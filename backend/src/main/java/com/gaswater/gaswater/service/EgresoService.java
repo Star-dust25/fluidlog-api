@@ -32,8 +32,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EgresoService {
 
-
-
         private final EgresoRepository egresoRepository;
         private final ProductoRepository productoRepository;
         private final ProductoService productoService;
@@ -59,17 +57,22 @@ public class EgresoService {
 
         private Egreso construirCompraProductos(EgresoRequest request, Usuario usuario, LocalDateTime fecha) {
                 if (request.getProveedorId() == null) {
-                        throw new IllegalArgumentException("Debe indicar el proveedor para una compra de productos (proveedorId requerido)");
+                        throw new IllegalArgumentException(
+                                        "Debe indicar el proveedor para una compra de productos (proveedorId requerido)");
                 }
 
                 if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
-                        throw new IllegalArgumentException("Debe indicar los productos comprados al proveedor (detalles requeridos)");
+                        throw new IllegalArgumentException(
+                                        "Debe indicar los productos comprados al proveedor (detalles requeridos)");
                 }
 
-                Proveedor proveedor = proveedorRepository.findById(request.getProveedorId())
-                                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado con id: " + request.getProveedorId()));
+                Proveedor proveedor = proveedorRepository
+                                .findByIdAndEmpresaId(request.getProveedorId(), usuario.getEmpresa().getId())
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Proveedor no encontrado con id: " + request.getProveedorId()));
 
                 Egreso egreso = Egreso.builder()
+                                .empresa(usuario.getEmpresa())
                                 .tipo(request.getTipo())
                                 .fechaEgreso(fecha)
                                 .usuarioRegistro(usuario)
@@ -80,31 +83,42 @@ public class EgresoService {
                                 .build();
 
                 BigDecimal montoTotal = BigDecimal.ZERO;
-                boolean usaEntregasSeleccionadas = request.getEntregasVacio() != null && !request.getEntregasVacio().isEmpty();
+                boolean usaEntregasSeleccionadas = request.getEntregasVacio() != null
+                                && !request.getEntregasVacio().isEmpty();
 
                 Map<TipoProducto, Integer> creditosCanje = new HashMap<>();
                 List<Producto> vaciosEntregados = new ArrayList<>();
 
-                // 1. Procesar Entregas (Vacios que salen fisicamente de nuestro almacen hacia el camion)
+                // 1. Procesar Entregas (Vacios que salen fisicamente de nuestro almacen hacia
+                // el camion)
                 if (usaEntregasSeleccionadas) {
                         for (EntregaVacioRequest entrega : request.getEntregasVacio()) {
                                 int cantidadEntregada = entrega.getCantidad() != null ? entrega.getCantidad() : 0;
-                                if (cantidadEntregada <= 0) continue;
+                                if (cantidadEntregada <= 0)
+                                        continue;
 
-                                Producto productoVacio = productoRepository.findById(entrega.getProductoId())
-                                                .orElseThrow(() -> new IllegalArgumentException("Producto vacio no encontrado con id: " + entrega.getProductoId()));
+                                Producto productoVacio = productoRepository
+                                                .findByIdAndEmpresaId(entrega.getProductoId(),
+                                                                usuario.getEmpresa().getId())
+                                                .orElseThrow(() -> new IllegalArgumentException(
+                                                                "Producto vacio no encontrado con id: "
+                                                                                + entrega.getProductoId()));
 
                                 if (productoVacio.getEstado() != EstadoProducto.VACIO) {
-                                        throw new IllegalArgumentException("El producto seleccionado para entrega no es VACIO: " + productoVacio.getNombre());
+                                        throw new IllegalArgumentException(
+                                                        "El producto seleccionado para entrega no es VACIO: "
+                                                                        + productoVacio.getNombre());
                                 }
 
                                 // Descontar el stock fisico del almacen directamente
                                 productoService.actualizarStock(productoVacio.getId(), -cantidadEntregada);
-                                
-                                // Acumulamos estos "vacios" como una bolsa de creditos globales (moneda de cambio) para este tipo de producto
+
+                                // Acumulamos estos "vacios" como una bolsa de creditos globales (moneda de
+                                // cambio) para este tipo de producto
                                 creditosCanje.merge(productoVacio.getTipo(), cantidadEntregada, Integer::sum);
-                                log.info("Entrega fisica de vacios: -{} de '{}'. Creditos acumulados para tipo {}: {}", 
-                                        cantidadEntregada, productoVacio.getNombre(), productoVacio.getTipo(), creditosCanje.get(productoVacio.getTipo()));
+                                log.info("Entrega fisica de vacios: -{} de '{}'. Creditos acumulados para tipo {}: {}",
+                                                cantidadEntregada, productoVacio.getNombre(), productoVacio.getTipo(),
+                                                creditosCanje.get(productoVacio.getTipo()));
 
                                 for (int i = 0; i < cantidadEntregada; i++) {
                                         vaciosEntregados.add(productoVacio);
@@ -116,45 +130,60 @@ public class EgresoService {
 
                 // 2. Procesar Recepciones (Llenos que entran a nuestro almacen desde el camion)
                 for (DetalleEgresoRequest detalleReq : request.getDetalles()) {
-                        Producto productoCarga = productoRepository.findById(detalleReq.getProductoId())
-                                        .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado con id: " + detalleReq.getProductoId()));
+                        Producto productoCarga = productoRepository
+                                        .findByIdAndEmpresaId(detalleReq.getProductoId(), usuario.getEmpresa().getId())
+                                        .orElseThrow(() -> new IllegalArgumentException(
+                                                        "Producto no encontrado con id: "
+                                                                        + detalleReq.getProductoId()));
 
                         if (productoCarga.getEstado() != EstadoProducto.CARGA) {
-                                throw new IllegalArgumentException("Solo se pueden registrar productos CARGA en compra. Producto inválido: " + productoCarga.getNombre());
+                                throw new IllegalArgumentException(
+                                                "Solo se pueden registrar productos CARGA en compra. Producto inválido: "
+                                                                + productoCarga.getNombre());
                         }
 
                         TipoProducto tipoProducto = productoCarga.getTipo();
                         int cantidadSolicitada = detalleReq.getCantidad() != null ? detalleReq.getCantidad() : 0;
-                        if (cantidadSolicitada <= 0) continue;
+                        if (cantidadSolicitada <= 0)
+                                continue;
 
                         // Aumento del stock de llenos que ingresan fisicamente
                         productoService.actualizarStock(productoCarga.getId(), cantidadSolicitada);
 
                         // Lógica Financiera y de Canje
                         boolean canjeActivo = Boolean.TRUE.equals(detalleReq.getEntregaEnvaseVacio());
-                        int cantidadCanjeRequerida = canjeActivo && detalleReq.getCantidadCanje() != null ? detalleReq.getCantidadCanje() : (canjeActivo ? cantidadSolicitada : 0);
-                        
+                        int cantidadCanjeRequerida = canjeActivo && detalleReq.getCantidadCanje() != null
+                                        ? detalleReq.getCantidadCanje()
+                                        : (canjeActivo ? cantidadSolicitada : 0);
+
                         int creditosDisponibles = creditosCanje.getOrDefault(tipoProducto, 0);
                         int canjeAplicado = 0;
-                        
+
                         if (canjeActivo) {
-                                // Aplicar canje limitandolo a los creditos disponibles reales (vacios entregados previamente)
-                                canjeAplicado = Math.min(cantidadCanjeRequerida, Math.min(cantidadSolicitada, creditosDisponibles));
+                                // Aplicar canje limitandolo a los creditos disponibles reales (vacios
+                                // entregados previamente)
+                                canjeAplicado = Math.min(cantidadCanjeRequerida,
+                                                Math.min(cantidadSolicitada, creditosDisponibles));
                                 creditosCanje.put(tipoProducto, creditosDisponibles - canjeAplicado);
-                                
+
                                 if (cantidadCanjeRequerida > canjeAplicado) {
-                                        log.warn("No hay suficientes vacios entregados para cubrir todo el canje solicitado en {}. Se aplico: {}", productoCarga.getNombre(), canjeAplicado);
+                                        log.warn("No hay suficientes vacios entregados para cubrir todo el canje solicitado en {}. Se aplico: {}",
+                                                        productoCarga.getNombre(), canjeAplicado);
                                 }
                         }
 
                         int cantSinCanje = Math.max(0, cantidadSolicitada - canjeAplicado);
 
-                        BigDecimal precioGas = detalleReq.getPrecioUnitario() != null ? detalleReq.getPrecioUnitario() : BigDecimal.ZERO;
-                        BigDecimal precioEnvase = detalleReq.getPrecioEnvaseAplicado() != null ? detalleReq.getPrecioEnvaseAplicado() : BigDecimal.ZERO;
+                        BigDecimal precioGas = detalleReq.getPrecioUnitario() != null ? detalleReq.getPrecioUnitario()
+                                        : BigDecimal.ZERO;
+                        BigDecimal precioEnvase = detalleReq.getPrecioEnvaseAplicado() != null
+                                        ? detalleReq.getPrecioEnvaseAplicado()
+                                        : BigDecimal.ZERO;
 
-                        // Distribuimos los canjes en detalles reales usando los vacios entregados de este tipo
+                        // Distribuimos los canjes en detalles reales usando los vacios entregados de
+                        // este tipo
                         int canjesPorAsignar = canjeAplicado;
-                        
+
                         while (canjesPorAsignar > 0) {
                                 Producto vacioElegido = null;
                                 for (int i = 0; i < vaciosDisponibles.size(); i++) {
@@ -164,13 +193,13 @@ public class EgresoService {
                                                 break;
                                         }
                                 }
-                                
+
                                 if (vacioElegido == null) {
                                         break;
                                 }
-                                
+
                                 int qtyAsignada = 1;
-                                for (int i = 0; i < vaciosDisponibles.size() && qtyAsignada < canjesPorAsignar; ) {
+                                for (int i = 0; i < vaciosDisponibles.size() && qtyAsignada < canjesPorAsignar;) {
                                         Producto v = vaciosDisponibles.get(i);
                                         if (v.getId().equals(vacioElegido.getId())) {
                                                 vaciosDisponibles.remove(i);
@@ -179,11 +208,12 @@ public class EgresoService {
                                                 i++;
                                         }
                                 }
-                                
+
                                 BigDecimal subtotalCanje = precioGas.multiply(BigDecimal.valueOf(qtyAsignada));
                                 montoTotal = montoTotal.add(subtotalCanje);
-                                
+
                                 DetalleEgreso detalle = DetalleEgreso.builder()
+                                                .empresa(usuario.getEmpresa())
                                                 .producto(productoCarga)
                                                 .productoOrigen(vacioElegido)
                                                 .cantidad(qtyAsignada)
@@ -194,15 +224,17 @@ public class EgresoService {
                                                 .subtotal(subtotalCanje)
                                                 .build();
                                 egreso.addDetalle(detalle);
-                                
+
                                 canjesPorAsignar -= qtyAsignada;
                         }
-                        
-                        // Si quedan canjes por asignar que no tenían vacío físico correspondiente en vaciosDisponibles
+
+                        // Si quedan canjes por asignar que no tenían vacío físico correspondiente en
+                        // vaciosDisponibles
                         if (canjesPorAsignar > 0) {
                                 BigDecimal subtotalCanje = precioGas.multiply(BigDecimal.valueOf(canjesPorAsignar));
                                 montoTotal = montoTotal.add(subtotalCanje);
                                 DetalleEgreso detalle = DetalleEgreso.builder()
+                                                .empresa(usuario.getEmpresa())
                                                 .producto(productoCarga)
                                                 .productoOrigen(null)
                                                 .cantidad(canjesPorAsignar)
@@ -217,10 +249,12 @@ public class EgresoService {
 
                         // Y finalmente creamos el detalle sin canje si existe
                         if (cantSinCanje > 0) {
-                                BigDecimal subtotalSinCanje = (precioGas.add(precioEnvase)).multiply(BigDecimal.valueOf(cantSinCanje));
+                                BigDecimal subtotalSinCanje = (precioGas.add(precioEnvase))
+                                                .multiply(BigDecimal.valueOf(cantSinCanje));
                                 montoTotal = montoTotal.add(subtotalSinCanje);
-                                
+
                                 DetalleEgreso detalle = DetalleEgreso.builder()
+                                                .empresa(usuario.getEmpresa())
                                                 .producto(productoCarga)
                                                 .productoOrigen(null)
                                                 .cantidad(cantSinCanje)
@@ -246,7 +280,8 @@ public class EgresoService {
                                         "Debe indicar el empleado para un pago de sueldo (empleadoId requerido)");
                 }
 
-                Empleado empleado = empleadoRepository.findById(request.getEmpleadoId())
+                Empleado empleado = empleadoRepository
+                                .findByIdAndEmpresaId(request.getEmpleadoId(), usuario.getEmpresa().getId())
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Empleado no encontrado con id: " + request.getEmpleadoId()));
 
@@ -256,6 +291,7 @@ public class EgresoService {
                                                 .replaceAll("(?i)\\b(na|null|-)\\b", "").replaceAll("\\s+", " ").trim();
 
                 return Egreso.builder()
+                                .empresa(usuario.getEmpresa())
                                 .tipo(request.getTipo())
                                 .fechaEgreso(fecha)
                                 .usuarioRegistro(usuario)
@@ -274,50 +310,55 @@ public class EgresoService {
 
         @Transactional(readOnly = true)
         public EgresoResponse obtenerPorId(Long id) {
-                Egreso egreso = egresoRepository.findByIdWithDetails(id)
+                Egreso egreso = egresoRepository.findByIdWithDetails(id, getEmpresaId())
                                 .orElseThrow(() -> new IllegalArgumentException("Egreso no encontrado con id: " + id));
                 return mapToResponse(egreso);
         }
 
         @Transactional(readOnly = true)
         public List<EgresoResponse> obtenerTodos() {
-                return egresoRepository.findAllWithDetails().stream()
+                return egresoRepository.findAllWithDetails(getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<EgresoResponse> obtenerPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                return egresoRepository.findByFechaEgresoBetween(inicio, fin).stream()
+                return egresoRepository.findByFechaEgresoBetween(inicio, fin, getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public List<EgresoResponse> obtenerPorTipo(TipoEgreso tipo) {
-                return egresoRepository.findByTipo(tipo).stream()
+                return egresoRepository.findByTipo(tipo, getEmpresaId()).stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         @Transactional(readOnly = true)
         public BigDecimal obtenerTotalPorPeriodo(LocalDateTime inicio, LocalDateTime fin) {
-                BigDecimal total = egresoRepository.getTotalEgresosPorPeriodo(inicio, fin);
+                BigDecimal total = egresoRepository.getTotalEgresosPorPeriodo(inicio, fin, getEmpresaId());
                 return total != null ? total : BigDecimal.ZERO;
         }
 
         @Transactional(readOnly = true)
         public BigDecimal obtenerTotalPorTipoYPeriodo(TipoEgreso tipo, LocalDateTime inicio, LocalDateTime fin) {
-                BigDecimal total = egresoRepository.getTotalEgresosByTipoYPeriodo(tipo, inicio, fin);
+                BigDecimal total = egresoRepository.getTotalEgresosByTipoYPeriodo(tipo, inicio, fin, getEmpresaId());
                 return total != null ? total : BigDecimal.ZERO;
         }
 
         @Transactional
         public void eliminar(Long id) {
-                if (!egresoRepository.existsById(id)) {
+                if (!egresoRepository.findByIdWithDetails(id, getEmpresaId()).isPresent()) {
                         throw new IllegalArgumentException("Egreso no encontrado con id: " + id);
                 }
                 egresoRepository.deleteById(id);
+        }
+
+        private Long getEmpresaId() {
+                Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                return ((Usuario) authentication.getPrincipal()).getEmpresa().getId();
         }
 
         private EgresoResponse mapToResponse(Egreso egreso) {

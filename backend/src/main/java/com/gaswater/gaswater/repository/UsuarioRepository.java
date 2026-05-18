@@ -8,7 +8,7 @@ import java.util.Optional;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-    @Query("SELECT u FROM Usuario u JOIN FETCH u.persona WHERE u.username = :username")
+    @Query("SELECT u FROM Usuario u JOIN FETCH u.persona JOIN FETCH u.empresa WHERE u.username = :username")
     Optional<Usuario> findByUsernameWithPersona(@Param("username") String username);
 
     Optional<Usuario> findByUsername(String username);
@@ -16,4 +16,6 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsByUsername(String username);
 
     Optional<Usuario> findByPersonaId(Long personaId);
+
+    Optional<Usuario> findByPersonaIdAndEmpresaId(Long personaId, Long empresaId);
 }

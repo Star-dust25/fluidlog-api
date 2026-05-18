@@ -24,6 +24,11 @@ public class DetalleEgreso {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "empresa_id", nullable = false)
+    @ToString.Exclude
+    private Empresa empresa;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "egreso_id", nullable = false)
     private Egreso egreso;
 
@@ -61,6 +66,5 @@ public class DetalleEgreso {
     @Builder.Default
     @Column(name = "precio_envase_aplicado", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioEnvaseAplicado = BigDecimal.ZERO;
-
 
 }

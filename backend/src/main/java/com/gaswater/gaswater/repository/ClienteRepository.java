@@ -9,17 +9,24 @@ import java.util.Optional;
 
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
-    Optional<Cliente> findByDni(String dni);
+    Optional<Cliente> findByIdAndEmpresaId(Long id, Long empresaId);
 
-    boolean existsByDni(String dni);
+    Optional<Cliente> findByDniAndEmpresaId(String dni, Long empresaId);
 
-    boolean existsByEmail(String email);
+    boolean existsByDniAndEmpresaId(String dni, Long empresaId);
 
-    List<Cliente> findByActivoTrue();
+    boolean existsByEmailAndEmpresaId(String email, Long empresaId);
 
-    @Query("SELECT c FROM Cliente c WHERE LOWER(c.nombres) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
+    List<Cliente> findByActivoTrueAndEmpresaId(Long empresaId);
+
+    List<Cliente> findByEmpresaId(Long empresaId);
+
+    long countByEmpresaId(Long empresaId);
+
+    @Query("SELECT c FROM Cliente c WHERE c.empresa.id = :empresaId AND " +
+            "(LOWER(c.nombres) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
             "OR LOWER(c.apellidoPaterno) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
             "OR LOWER(c.apellidoMaterno) LIKE LOWER(CONCAT('%', :searchTerm, '%')) " +
-            "OR c.dni LIKE CONCAT('%', :searchTerm, '%')")
-    List<Cliente> searchClientes(@Param("searchTerm") String searchTerm);
+            "OR c.dni LIKE CONCAT('%', :searchTerm, '%'))")
+    List<Cliente> searchClientes(@Param("empresaId") Long empresaId, @Param("searchTerm") String searchTerm);
 }

@@ -3,8 +3,11 @@ package com.gaswater.gaswater.service;
 import com.gaswater.gaswater.dto.clientecredito.ClienteCreditoRequest;
 import com.gaswater.gaswater.dto.clientecredito.ClienteCreditoResponse;
 import com.gaswater.gaswater.entity.ClienteCredito;
+import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.repository.ClienteCreditoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -17,14 +20,16 @@ public class ClienteCreditoService {
 
     @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> listarActivos() {
-        return clienteCreditoRepository.findByActivoTrue().stream()
+        Long empresaId = getEmpresaId();
+        return clienteCreditoRepository.findByActivoTrueAndEmpresaId(empresaId).stream()
                 .map(this::convertirAResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> listarTodos() {
-        return clienteCreditoRepository.findAll().stream()
+        Long empresaId = getEmpresaId();
+        return clienteCreditoRepository.findByEmpresaId(empresaId).stream()
                 .map(this::convertirAResponse)
                 .toList();
     }
@@ -36,7 +41,9 @@ public class ClienteCreditoService {
 
     @Transactional
     public ClienteCreditoResponse crear(ClienteCreditoRequest request) {
+        Usuario usuario = getUsuarioActual();
         ClienteCredito cliente = ClienteCredito.builder()
+                .empresa(usuario.getEmpresa())
                 .nombre(request.getNombre())
                 .telefono(request.getTelefono())
                 .activo(true)
@@ -62,16 +69,27 @@ public class ClienteCreditoService {
 
     @Transactional(readOnly = true)
     public List<ClienteCreditoResponse> buscar(String termino) {
+        Long empresaId = getEmpresaId();
         return clienteCreditoRepository
-                .findByNombreContainingIgnoreCaseOrTelefonoContaining(termino, termino)
+                .searchByNombreOrTelefono(empresaId, termino)
                 .stream()
                 .map(this::convertirAResponse)
                 .toList();
     }
 
     private ClienteCredito findClienteCreditoById(Long id) {
-        return clienteCreditoRepository.findById(id)
+        Long empresaId = getEmpresaId();
+        return clienteCreditoRepository.findByIdAndEmpresaId(id, empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Cliente a crédito no encontrado con id: " + id));
+    }
+
+    private Usuario getUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (Usuario) auth.getPrincipal();
+    }
+
+    private Long getEmpresaId() {
+        return getUsuarioActual().getEmpresa().getId();
     }
 
     private ClienteCreditoResponse convertirAResponse(ClienteCredito cliente) {

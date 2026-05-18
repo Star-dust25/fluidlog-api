@@ -40,4 +40,8 @@ public class RegisterRequest {
 
     @Email(message = "El email debe ser válido")
     private String email;
+
+    private Long empresaId;
+
+    private String empresaNombre;
 }

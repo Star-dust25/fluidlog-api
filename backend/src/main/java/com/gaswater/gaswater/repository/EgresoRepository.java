@@ -15,40 +15,44 @@ public interface EgresoRepository extends JpaRepository<Egreso, Long> {
 
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
                         "empleado", "usuarioRegistro" })
-        @Query("SELECT e FROM Egreso e ORDER BY e.fechaEgreso DESC")
-        List<Egreso> findAllWithDetails();
+        @Query("SELECT e FROM Egreso e WHERE e.empresa.id = :empresaId ORDER BY e.fechaEgreso DESC")
+        List<Egreso> findAllWithDetails(@Param("empresaId") Long empresaId);
 
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
                         "empleado", "usuarioRegistro" })
-        @Query("SELECT e FROM Egreso e WHERE e.id = :id")
-        Optional<Egreso> findByIdWithDetails(@Param("id") Long id);
+        @Query("SELECT e FROM Egreso e WHERE e.id = :id AND e.empresa.id = :empresaId")
+        Optional<Egreso> findByIdWithDetails(@Param("id") Long id, @Param("empresaId") Long empresaId);
 
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
                         "empleado", "usuarioRegistro" })
-        @Query("SELECT e FROM Egreso e WHERE e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
+        @Query("SELECT e FROM Egreso e WHERE e.empresa.id = :empresaId AND e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
         List<Egreso> findByFechaEgresoBetween(@Param("inicio") LocalDateTime inicio,
-                        @Param("fin") LocalDateTime fin);
+                        @Param("fin") LocalDateTime fin,
+                        @Param("empresaId") Long empresaId);
 
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
                         "empleado", "usuarioRegistro" })
-        @Query("SELECT e FROM Egreso e WHERE e.tipo = :tipo ORDER BY e.fechaEgreso DESC")
-        List<Egreso> findByTipo(@Param("tipo") TipoEgreso tipo);
+        @Query("SELECT e FROM Egreso e WHERE e.tipo = :tipo AND e.empresa.id = :empresaId ORDER BY e.fechaEgreso DESC")
+        List<Egreso> findByTipo(@Param("tipo") TipoEgreso tipo, @Param("empresaId") Long empresaId);
 
-        @Query("SELECT SUM(e.monto) FROM Egreso e WHERE e.fechaEgreso BETWEEN :inicio AND :fin")
+        @Query("SELECT SUM(e.monto) FROM Egreso e WHERE e.empresa.id = :empresaId AND e.fechaEgreso BETWEEN :inicio AND :fin")
         BigDecimal getTotalEgresosPorPeriodo(@Param("inicio") LocalDateTime inicio,
-                        @Param("fin") LocalDateTime fin);
+                        @Param("fin") LocalDateTime fin,
+                        @Param("empresaId") Long empresaId);
 
         @EntityGraph(attributePaths = { "detalles", "detalles.producto", "detalles.productoOrigen", "proveedor",
                         "empleado", "usuarioRegistro" })
         @Query("SELECT e FROM Egreso e WHERE e.tipo = :tipo " +
-                        "AND e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
+                        "AND e.empresa.id = :empresaId AND e.fechaEgreso BETWEEN :inicio AND :fin ORDER BY e.fechaEgreso DESC")
         List<Egreso> findEgresosByTipoAndPeriodo(@Param("tipo") TipoEgreso tipo,
                         @Param("inicio") LocalDateTime inicio,
-                        @Param("fin") LocalDateTime fin);
+                        @Param("fin") LocalDateTime fin,
+                        @Param("empresaId") Long empresaId);
 
         @Query("SELECT SUM(e.monto) FROM Egreso e WHERE e.tipo = :tipo " +
-                        "AND e.fechaEgreso BETWEEN :inicio AND :fin")
+                        "AND e.empresa.id = :empresaId AND e.fechaEgreso BETWEEN :inicio AND :fin")
         BigDecimal getTotalEgresosByTipoYPeriodo(@Param("tipo") TipoEgreso tipo,
                         @Param("inicio") LocalDateTime inicio,
-                        @Param("fin") LocalDateTime fin);
+                        @Param("fin") LocalDateTime fin,
+                        @Param("empresaId") Long empresaId);
 }

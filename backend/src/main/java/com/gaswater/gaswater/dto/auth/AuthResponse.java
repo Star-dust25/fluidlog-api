@@ -18,4 +18,5 @@ public class AuthResponse {
     Rol rol;
     Long personaId;
     String nombreCompleto;
+    Long empresaId;
 }

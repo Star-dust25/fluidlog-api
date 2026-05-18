@@ -3,8 +3,11 @@ package com.gaswater.gaswater.service;
 import com.gaswater.gaswater.dto.empleado.EmpleadoRequest;
 import com.gaswater.gaswater.dto.empleado.EmpleadoResponse;
 import com.gaswater.gaswater.entity.Empleado;
+import com.gaswater.gaswater.entity.Usuario;
 import com.gaswater.gaswater.repository.EmpleadoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -20,15 +23,18 @@ public class EmpleadoService {
 
     @Transactional
     public EmpleadoResponse crear(EmpleadoRequest request) {
-        if (empleadoRepository.existsByDni(request.getDni())) {
+        Long empresaId = getEmpresaId();
+        if (empleadoRepository.existsByDniAndEmpresaId(request.getDni(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un empleado con el DNI: " + request.getDni());
         }
 
-        if (request.getEmail() != null && empleadoRepository.existsByEmail(request.getEmail())) {
+        if (request.getEmail() != null && empleadoRepository.existsByEmailAndEmpresaId(request.getEmail(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un empleado con el email: " + request.getEmail());
         }
 
+        Usuario usuario = getUsuarioActual();
         Empleado empleado = Empleado.builder()
+                .empresa(usuario.getEmpresa())
                 .dni(request.getDni())
                 .nombres(request.getNombres())
                 .apellidoPaterno(request.getApellidoPaterno())
@@ -51,36 +57,40 @@ public class EmpleadoService {
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> obtenerTodos() {
-        return empleadoRepository.findAll().stream()
+        Long empresaId = getEmpresaId();
+        return empleadoRepository.findByEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> obtenerActivos() {
-        return empleadoRepository.findByActivoTrue().stream()
+        Long empresaId = getEmpresaId();
+        return empleadoRepository.findByActivoTrueAndEmpresaId(empresaId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<EmpleadoResponse> buscar(String searchTerm) {
-        return empleadoRepository.searchEmpleados(searchTerm).stream()
+        Long empresaId = getEmpresaId();
+        return empleadoRepository.searchEmpleados(empresaId, searchTerm).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Transactional
     public EmpleadoResponse actualizar(Long id, EmpleadoRequest request) {
+        Long empresaId = getEmpresaId();
         Empleado empleado = findEmpleadoById(id);
 
         if (!empleado.getDni().equals(request.getDni())
-                && empleadoRepository.existsByDni(request.getDni())) {
+                && empleadoRepository.existsByDniAndEmpresaId(request.getDni(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un empleado con el DNI: " + request.getDni());
         }
 
         if (request.getEmail() != null && !request.getEmail().equals(empleado.getEmail())
-                && empleadoRepository.existsByEmail(request.getEmail())) {
+                && empleadoRepository.existsByEmailAndEmpresaId(request.getEmail(), empresaId)) {
             throw new IllegalArgumentException("Ya existe un empleado con el email: " + request.getEmail());
         }
 
@@ -109,7 +119,7 @@ public class EmpleadoService {
         Empleado empleado = findEmpleadoById(id);
         empleado.setActivo(activo);
         empleadoRepository.save(empleado);
-        usuarioRepository.findByPersonaId(id).ifPresent(usuario -> {
+        usuarioRepository.findByPersonaIdAndEmpresaId(id, getEmpresaId()).ifPresent(usuario -> {
             usuario.setActivo(activo);
             usuarioRepository.save(usuario);
         });
@@ -129,8 +139,18 @@ public class EmpleadoService {
     }
 
     private Empleado findEmpleadoById(Long id) {
-        return empleadoRepository.findById(id)
+        Long empresaId = getEmpresaId();
+        return empleadoRepository.findByIdAndEmpresaId(id, empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Empleado no encontrado con id: " + id));
+    }
+
+    private Usuario getUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (Usuario) auth.getPrincipal();
+    }
+
+    private Long getEmpresaId() {
+        return getUsuarioActual().getEmpresa().getId();
     }
 
     private EmpleadoResponse mapToResponse(Empleado empleado) {

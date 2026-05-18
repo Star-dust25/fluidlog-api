@@ -27,6 +27,17 @@ const THEME_OPTIONS: {
 
 // ─── Componente principal ──────────────────────────────────────────────────────
 
+function limpiarNombre(nombre: string): string {
+  return (nombre ?? "")
+    .split(" ")
+    .filter((p) => {
+      const t = p.toLowerCase().trim();
+      return t !== "na" && t !== "null" && t !== "-" && t !== "";
+    })
+    .join(" ")
+    .trim();
+}
+
 export default function ProfileContent() {
   const { user, logout } = useAuth();
   const { colors, mode, setMode } = useTheme();
@@ -41,7 +52,10 @@ export default function ProfileContent() {
     await logout();
   };
 
-  const initials = (user?.nombreCompleto ?? "")
+  const nombreMostrar = limpiarNombre(user?.nombreCompleto ?? "");
+  const nombreFinal = nombreMostrar || "Usuario";
+
+  const initials = nombreFinal
     .split(" ")
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
@@ -59,7 +73,7 @@ export default function ProfileContent() {
               <Text style={s.avatarText}>{initials || "?"}</Text>
             </View>
             <Text style={s.name} numberOfLines={2}>
-              {user?.nombreCompleto}
+              {nombreFinal}
             </Text>
           </View>
 
@@ -70,7 +84,7 @@ export default function ProfileContent() {
               <InfoItem
                 icon="person-outline"
                 label="Nombre"
-                value={user?.nombreCompleto ?? "—"}
+                value={nombreFinal}
                 colors={colors}
                 s={s}
               />
@@ -102,7 +116,9 @@ export default function ProfileContent() {
                         <Ionicons
                           name={opt.icon}
                           size={esPC ? 20 : 18}
-                          color={active ? colors.textOnPrimary : colors.textMuted}
+                          color={
+                            active ? colors.textOnPrimary : colors.textMuted
+                          }
                         />
                         <Text
                           style={[
@@ -124,7 +140,11 @@ export default function ProfileContent() {
                 onPress={() => setModalVisible(true)}
                 activeOpacity={0.65}
               >
-                <Ionicons name="log-out-outline" size={20} color={colors.error} />
+                <Ionicons
+                  name="log-out-outline"
+                  size={20}
+                  color={colors.error}
+                />
                 <Text style={s.logoutText}>Cerrar sesión</Text>
               </TouchableOpacity>
             </View>
