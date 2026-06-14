@@ -8,6 +8,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   DashboardIcon,
   ProductosIcon,
@@ -23,6 +24,7 @@ export default function AdminLayout() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
+  const insets = useSafeAreaInsets();
 
   if (isLoading) {
     return (
@@ -47,8 +49,8 @@ export default function AdminLayout() {
           borderTopWidth: esPC ? 2 : 1,
           borderTopColor: esPC ? colors.borderStrong : colors.border,
           paddingHorizontal: 20,
-          paddingBottom: 8,
-          height: esPC ? 72 : 65,
+          paddingBottom: Math.max(insets.bottom, 8),
+          height: (esPC ? 72 : 65) + insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: esPC ? 16 : 12,

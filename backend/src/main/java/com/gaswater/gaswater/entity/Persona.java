@@ -62,6 +62,7 @@ public abstract class Persona {
     @Column(name = "fecha_nacimiento")
     private LocalDate fechaNacimiento;
 
+    @Builder.Default
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
 

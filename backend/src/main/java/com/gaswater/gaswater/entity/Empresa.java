@@ -24,6 +24,7 @@ public class Empresa {
     @Column(nullable = false, length = 150)
     private String nombre;
 
+    @Builder.Default
     @Column(nullable = false)
     private Boolean activo = true;
 

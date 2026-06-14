@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { View, ActivityIndicator, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function EmpleadoLayout() {
   const { user, isLoading, isAuthenticated } = useAuth();
@@ -10,6 +11,7 @@ export default function EmpleadoLayout() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const esPC = width > 768;
+  const insets = useSafeAreaInsets();
 
   if (isLoading) {
     return (
@@ -33,8 +35,8 @@ export default function EmpleadoLayout() {
           borderTopWidth: esPC ? 2 : 1,
           borderTopColor: esPC ? colors.borderStrong : colors.border,
           paddingHorizontal: 20,
-          paddingBottom: 8,
-          height: esPC ? 72 : 65,
+          paddingBottom: Math.max(insets.bottom, 8),
+          height: (esPC ? 72 : 65) + insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: esPC ? 16 : 12,
