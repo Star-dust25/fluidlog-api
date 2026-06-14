@@ -5,8 +5,7 @@ export const API_BASE_URL =
   API_BASE_URL_FROM_ENV && API_BASE_URL_FROM_ENV.length > 0
     ? API_BASE_URL_FROM_ENV
     : DEFAULT_SERVER_API_BASE_URL;
-console.log("API URL:", process.env.EXPO_PUBLIC_API_BASE_URL);
-console.log("API BASE:", API_BASE_URL);
+
 export const API_ENDPOINTS = {
   LOGIN: "/auth/login",
   REGISTER: "/auth/register",
