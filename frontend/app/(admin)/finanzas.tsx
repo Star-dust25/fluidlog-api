@@ -2060,11 +2060,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     tabText: { fontSize: 15, fontWeight: "500", color: textMuted },
     tabTextActive: { color: actionText, fontWeight: "600" },
     searchFiltrosRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      flexDirection: "column",
       backgroundColor: c.surface,
       borderBottomWidth: 1,
       borderBottomColor: c.border,
