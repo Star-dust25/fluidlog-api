@@ -95,6 +95,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     paddingHorizontal: 12,
+    overflow: 'hidden',
   },
   leftIcon: {
     marginRight: 8,
@@ -103,6 +104,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     fontSize: 15,
+    minWidth: 0,
   },
   inputWithLeftIcon: {},
   inputWithRightIcon: {

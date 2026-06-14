@@ -2147,6 +2147,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
       borderRadius: 12,
       paddingHorizontal: 12,
       paddingVertical: 10,
+      minWidth: 150,
     },
     searchInputInner: { flex: 1, fontSize: 14, color: textPrimary, padding: 0 },
     filtroTipoChip: {
@@ -2678,6 +2679,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) => {
     searchFiltrosInner: {
       flexDirection: "row" as const,
       alignItems: "center" as const,
+      flexWrap: "wrap" as const,
       gap: 6,
       paddingHorizontal: 16,
       paddingVertical: 10,
